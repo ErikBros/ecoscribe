@@ -9,6 +9,7 @@ history, so it skips.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -20,6 +21,9 @@ import pytest
 from ecoscribe import paths
 
 REPO = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("privacy_guard", REPO / "tools" / "privacy_guard.py")
+guard = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(guard)
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".ruff_cache", ".pytest_cache", "shots", "embeddeddolt", "dolt"}  # the tracker DB is local, never in git
 TEXT_EXT = {".py", ".md", ".js", ".mjs", ".html", ".css", ".json", ".jsonl", ".toml", ".yml", ".yaml", ".txt",
             ".iss", ".spec", ".sh", ".swift", ".srt", ""}
@@ -100,6 +104,21 @@ def _repo_text() -> str:
     return _norm("\n".join(out))
 
 
+def _leaks(texts: list[str], repo: str, allowed: set[str]) -> list[str]:
+    """Pieces of the user's own text that are in the repo. Whisper's stock inventions on silence (the list in
+    ecoscribe/text.py) are public phrases, nobody's speech: the same exception the privacy guard makes (dictado-2vu2)."""
+    mine = set().union(*(_pieces(t) for t in texts)) - allowed
+    return sorted(p for p in mine if p in repo and not guard.is_invention_run(p))
+
+
+def test_stock_inventions_on_silence_are_not_a_leak_but_real_speech_still_is():
+    said = "Gracias. Gracias. Gracias por ver el video. Then the purple walrus ordered seven lemon cakes."
+    repo = _norm('said = "Gracias. Gracias. Gracias por ver el video." and nothing else')
+    assert _leaks([said], repo, set()) == []
+    assert _leaks([said], repo + " the purple walrus ordered seven lemon cakes", set()) == [
+        "purple walrus ordered seven lemon cakes", "the purple walrus ordered seven lemon"]
+
+
 def test_no_dictation_or_meeting_text_in_the_repo():
     texts = _history() + _transcripts()
     if not texts:
@@ -107,7 +126,5 @@ def test_no_dictation_or_meeting_text_in_the_repo():
     allowed = set()
     for f in [REPO / "tools" / "make_fixtures.py", *(REPO / "tests" / "fixtures").glob("*.txt")]:
         allowed |= _pieces(f.read_text(encoding="utf-8", errors="ignore"))
-    mine = set().union(*(_pieces(t) for t in texts)) - allowed
-    repo = _repo_text()
-    leaked = sorted(p for p in mine if p in repo)
+    leaked = _leaks(texts, _repo_text(), allowed)
     assert not leaked, f"{len(leaked)} piece(s) of real dictations or meetings are in the repo (first: {leaked[0]!r}): remove them"
