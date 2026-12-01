@@ -382,7 +382,7 @@ def main(argv=None) -> int:
     if args.ui:
         winutil.set_dpi_aware()
         from .window import main as window_main
-        return window_main(args.page)
+        winutil.hard_exit(window_main(args.page))  # dictado-jaty: never wait on a leftover thread once it closed
     winutil.set_dpi_aware()
     data = paths.data_dir()
     log_path = Path(args.log) if args.log else data / ("ecoscribe-test.log" if args.test else "ecoscribe.log")

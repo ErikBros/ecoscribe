@@ -161,6 +161,10 @@ CAPABILITIES: dict[str, dict] = {
         "windows": "ecoscribe.claude_cli:default_command",  # wsl.exe + bash login shell
         "macos": ("ticket", "dictado-1xg"),  # zsh login shell, not yet tried on the Mac
     },
+    "Open ends a window process left without its window (it held the one-window lock)": {  # dictado-jaty
+        "windows": "ecoscribe.platform.windows.ipc:end_stale_ui",
+        "macos": ("ticket", "dictado-jaty.1"),  # the shared end-after-close already stops new leftovers
+    },
     "Claude app connection (MCP)": {
         "windows": "ecoscribe.platform.windows.claude_link:config_files",
         "macos": "ecoscribe.platform.macos.claude_link:config_files",  # connect() is shared

@@ -89,3 +89,48 @@ def focus_ui() -> bool:
     except Exception:
         pass
     return True
+
+
+def _same_program(a: str, b: str) -> bool:
+    """Same executable; pythonw.exe counts as python.exe (the window runs under pythonw in dev)."""
+    import os
+
+    def norm(p):
+        p = os.path.normcase(os.path.abspath(p))
+        return p[:-len("w.exe")] + ".exe" if p.endswith("pythonw.exe") else p
+    return norm(a) == norm(b)
+
+
+def end_stale_ui(pid: int | None, exe: str | None = None) -> bool:
+    """dictado-jaty: end the process that holds the one-window lock with no window, only when it is a copy of
+    this same program, and wait for it to go. True when it went. Called only after focus_ui() found no window."""
+    import ctypes
+    import os
+    from ctypes import wintypes
+    if not pid or int(pid) == os.getpid():
+        return False
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                ctypes.POINTER(wintypes.DWORD))
+    k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k32.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    h = k32.OpenProcess(0x1000 | 0x0001 | 0x00100000, False, int(pid))  # query limited | terminate | synchronize
+    if not h:
+        return False
+    try:
+        if k32.WaitForSingleObject(h, 0) == 0:  # already gone
+            return False
+        buf, size = ctypes.create_unicode_buffer(32768), wintypes.DWORD(32768)
+        if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return False
+        if not _same_program(buf.value, exe or sys.executable):
+            log.warning("window lock: pid %s is %s, not ours: left alone", pid, buf.value)
+            return False
+        if not k32.TerminateProcess(h, 1):
+            return False
+        return k32.WaitForSingleObject(h, 3000) == 0
+    finally:
+        k32.CloseHandle(h)
