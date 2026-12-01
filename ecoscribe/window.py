@@ -1626,14 +1626,76 @@ QUIET_ENV = "ECOSCRIBE_QUIET_WINDOW"
 OFF_SCREEN = -32000
 
 
+WINDOW_PID = "window.pid"  # the process holding the one-window lock (dictado-jaty)
+LINGER_S = 5.0  # a closed window's process is gone by then, or it is ended
+
+
+def _holder_pid() -> int | None:
+    try:
+        return int((paths.data_dir() / WINDOW_PID).read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _end_stale() -> bool:
+    """The lock's holder has no window: end it when it's a copy of this program (Windows)."""
+    end = getattr(ipc, "end_stale_ui", None)
+    pid = _holder_pid()
+    ok = bool(end and end(pid))
+    log.warning("window lock held by pid %s with no window: %s", pid, "ended it" if ok else "could not end it")
+    return ok
+
+
+def _claim(single_instance, focus, end_stale) -> bool:
+    """dictado-jaty: True when this process opens the window. An open window only comes forward; a process
+    that holds the lock with no window (it outlived its window) is ended, so Open never does nothing."""
+    if single_instance(ipc.UI_MUTEX):
+        return True
+    if focus():
+        return False
+    return bool(end_stale()) and single_instance(ipc.UI_MUTEX)
+
+
+def _end_after_close(delay: float = LINGER_S, dump=None, exit_=None) -> None:
+    """dictado-jaty: once the window closes, the process is gone within `delay`. If something still holds it,
+    every thread's stack goes to window.log (that is the cause) and the process ends anyway."""
+    import threading
+
+    def run():
+        time.sleep(delay)
+        log.error("window closed %.0f s ago and the process is still here: every thread's stack follows, then it ends",
+                  delay)
+        try:
+            (dump or _dump_stacks)()
+        except Exception:
+            log.exception("stack dump failed")
+        from . import winutil
+        (exit_ or winutil.hard_exit)(0)
+    threading.Thread(target=run, name="ecoscribe-ui-linger", daemon=True).start()
+
+
+def _dump_stacks() -> None:
+    import faulthandler
+    for h in logging.getLogger().handlers:
+        h.flush()
+    with open(paths.data_dir() / "window.log", "a", encoding="utf-8") as f:
+        faulthandler.dump_traceback(file=f, all_threads=True)
+
+
 def main(page: str | None = None) -> int:
     from . import palette as P
     from . import winutil
     winutil.setup_logging(paths.data_dir() / "window.log")
     quiet = os.environ.get(QUIET_ENV)
-    if not quiet and not winutil.single_instance(ipc.UI_MUTEX):
-        ipc.focus_ui()
-        return 0
+    if not quiet:
+        if not _claim(winutil.single_instance, ipc.focus_ui, _end_stale):
+            log.info("window already open: brought it forward")
+            return 0
+        try:
+            (paths.data_dir() / WINDOW_PID).write_text(str(os.getpid()), encoding="utf-8")
+        except OSError:
+            pass
+    log.info("window opening pid=%d page=%s quiet=%s", os.getpid(), page, bool(quiet))
     import webview
     api = Api(page=page)
     url = (web_dir() / "index.html").as_uri()
@@ -1644,7 +1706,12 @@ def main(page: str | None = None) -> int:
     dark = theme_is_dark(api._load().ui.theme)  # the window's colour before the page paints (dictado-u9h)
     win = webview.create_window(ipc.UI_TITLE, url, js_api=api, width=980, height=720, min_size=(820, 560),
                                 background_color=P.PAPER_DARK if dark else P.PAPER, text_select=True, **kw)
-    win.events.closed += lambda: api.mic_test_stop()
+
+    def on_closed():
+        log.info("window closed")
+        _end_after_close()
+        api.mic_test_stop()
+    win.events.closed += on_closed
 
     def on_drop(e):  # pywebview fills pywebviewFullPath only for drops handled from Python
         paths = [f.get("pywebviewFullPath") for f in (e.get("dataTransfer") or {}).get("files", [])]
@@ -1659,4 +1726,5 @@ def main(page: str | None = None) -> int:
     webview.start(gui=WEBVIEW_GUI, private_mode=False,
                   storage_path=str(paths.data_dir() / "webview"), debug=bool(os.environ.get("ECOSCRIBE_DEVTOOLS")))
     api.mic_test_stop()
+    log.info("window process ending")
     return 0
