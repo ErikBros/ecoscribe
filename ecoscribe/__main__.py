@@ -508,6 +508,8 @@ def main(argv=None) -> int:
               spool=Spool(data / ("spool-test" if args.test else "spool")),
               undo=getattr(_deliver, "undo_paste", None), window_now=getattr(_deliver, "foreground_window", None),
               copy_selection=getattr(_deliver, "copy_selection", None))
+    if overlay:  # dictado-eeta: the pill shows the language picked for this dictation (key + L)
+        overlay.lang_fn = lambda: app.next_lang
     app.ready = False
     if not args.test:
         try:

@@ -116,6 +116,7 @@ class Overlay:
 
     def __init__(self, root: tk.Tk, level_fn=lambda: 0.0, hint: str = "Right Ctrl + Esc to cancel"):
         self.level_fn = level_fn
+        self.lang_fn = lambda: None  # the language picked for this dictation, or None (auto): App.next_lang
         self.hint = hint
         self.top = tk.Toplevel(root)
         self.top.overrideredirect(True)
@@ -211,7 +212,8 @@ class Overlay:
         del self._levels[:-art.WAVE_N]
         self._drawn = None
         keys = self.hint.split(" to ")[0].split(" + ")
-        self._present(art.dictating(secs, self._levels, keys, self.live_text))
+        lang = (getattr(self, "lang_fn", lambda: None)() or "").upper()  # dictado-eeta: key + L shows at once
+        self._present(art.dictating(secs, self._levels, keys, self.live_text, lang=lang))
 
     @staticmethod
     def _cursor() -> tuple[int, int] | None:

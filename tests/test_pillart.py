@@ -48,3 +48,21 @@ def test_a_frame_is_quick_enough_for_the_20_per_second_tick():
     for i in range(20):
         A.dictating(3 + i, [0.1 * (i % 9)] * 24, None, live="words " * i, now=0.0)
     assert (time.perf_counter() - t) / 20 < 0.03  # well under the 50 ms between ticks
+
+
+def _has(im, rgb, box):
+    px = im.crop(box).convert("RGB").getdata()
+    return any(abs(p[0] - rgb[0]) + abs(p[1] - rgb[1]) + abs(p[2] - rgb[2]) < 30 for p in px)
+
+
+def test_a_picked_language_shows_as_a_badge_while_recording():
+    """dictado-eeta: dictation key + L during a recording showed nothing; the pill now carries the code."""
+    from ecoscribe import palette as P
+    plain = A.dictating(12, [0.3] * 24, None, now=0.0)
+    picked = A.dictating(12, [0.3] * 24, None, now=0.0, lang="EL")
+    assert picked.size[0] > plain.size[0] and picked.size[1] == plain.size[1]  # room for the badge, same height
+    rgb = tuple(int(P.AEGEAN.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    w, h = picked.size
+    assert _has(picked, rgb, (w // 2, 0, w, h)) and not _has(plain, rgb, (plain.size[0] // 2, 0, plain.size[0], h))
+    live = A.dictating(12, [0.3], None, live="some words", now=0.0, lang="EL")
+    assert live.size == (A.LW + 2 * A.M, A.LH + 2 * A.M) and _has(live, rgb, (live.size[0] // 2, 0, live.size[0], A.RH))
