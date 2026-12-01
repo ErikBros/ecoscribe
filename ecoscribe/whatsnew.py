@@ -35,6 +35,10 @@ NOTES: dict[str, list[dict]] = {
         {"title": "Auto tags are off until you turn them on", "text": "rules you made are kept. Switch them on in Settings > Meetings.",
          "show": {"page": "ajustes", "card": "autotags", "y": 0.75, "spots": [  # dictado-ng5i.1: the opt-in switch
              ["#at-head", "Turn auto tags on here."]]}},
+        {"title": "The pill shows the language you picked", "text": "press the dictation key + L while recording "
+         "and the pill shows EL, ES, SV or EN next to the timer. On Auto it shows nothing."},
+        {"title": "Open Ecoscribe always opens", "text": "a window that closed but stayed running in the background "
+         "no longer blocks Open from the tray."},
     ],
     "1.29.0": [
         {"title": "Auto tags", "text": "tag one recurring meeting and Ecoscribe offers to tag every one; a meeting "
