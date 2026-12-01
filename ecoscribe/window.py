@@ -1628,6 +1628,7 @@ OFF_SCREEN = -32000
 
 WINDOW_PID = "window.pid"  # the process holding the one-window lock (dictado-jaty)
 LINGER_S = 5.0  # a closed window's process is gone by then, or it is ended
+STARTING_S = 15.0  # a holder younger than this may still be opening its window (a double-click on Open)
 
 
 def _holder_pid() -> int | None:
@@ -1638,9 +1639,17 @@ def _holder_pid() -> int | None:
 
 
 def _end_stale() -> bool:
-    """The lock's holder has no window: end it when it's a copy of this program (Windows)."""
+    """The lock's holder has no window: end it when it's a copy of this program (Windows; the Mac:
+    dictado-jaty.1). Never one that took the lock less than STARTING_S ago: it may still be opening."""
     end = getattr(ipc, "end_stale_ui", None)
     pid = _holder_pid()
+    try:
+        age = time.time() - (paths.data_dir() / WINDOW_PID).stat().st_mtime
+    except OSError:
+        age = None
+    if age is not None and age < STARTING_S:
+        log.info("window lock held by pid %s for %.0f s: still opening, left alone", pid, age)
+        return False
     ok = bool(end and end(pid))
     log.warning("window lock held by pid %s with no window: %s", pid, "ended it" if ok else "could not end it")
     return ok
