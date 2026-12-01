@@ -144,19 +144,27 @@ def _keycaps(a: Art, x: float, mid: float, keys) -> float:
     return x
 
 
-def dictating(secs: int, levels: list[float], hint_keys=None, live: str = "", now: float | None = None) -> Image.Image:
+def dictating(secs: int, levels: list[float], hint_keys=None, live: str = "", now: float | None = None,
+              lang: str = "") -> Image.Image:
     """The recording dot, a waveform of the last second of the voice, the timer. The first 2 s show
-    how to cancel (the keys) in the waveform's place. With live text, the newest words under it."""
+    how to cancel (the keys) in the waveform's place. With live text, the newest words under it. A language
+    picked for this dictation (dictation key + L) shows as the notices' badge before the timer (dictado-eeta)."""
     now = time.monotonic() if now is None else now
     level = levels[-1] if levels else 0.0
-    w_, h_ = (LW, LH) if live else (RW, RH)
+    badge_w = round(measure(lang, 11, 700) + 16) if lang else 0
+    w_, h_ = (LW, LH) if live else (RW + (badge_w + 10 if lang else 0), RH)
     a = Art(w_, h_)
     mid = RH / 2
     on = int(now * 2) % 2 == 0 or level > 0.05  # the dot breathes while it's quiet
     if on:
         a.dot(21, mid, 9, P.TILE_HALO)
     a.dot(21, mid, 5, P.CLAY_BRIGHT if on else P.TILE_DIM)
-    a.text(w_ - 16, mid, f"{secs // 60}:{secs % 60:02d}", P.PAPER, 13.5, 700, anchor="rm")
+    clock = f"{secs // 60}:{secs % 60:02d}"
+    a.text(w_ - 16, mid, clock, P.PAPER, 13.5, 700, anchor="rm")
+    if lang:
+        bx = w_ - 16 - measure(clock, 13.5, 700) - 10 - badge_w
+        a.rrect(bx, mid - 11, bx + badge_w, mid + 11, 11, fill=P.AEGEAN)
+        a.text(bx + badge_w / 2, mid, lang, P.PAPER, 11, 700, anchor="mm")
     x0 = 38
     if secs < 2 and hint_keys:
         x = _keycaps(a, x0, mid, hint_keys)

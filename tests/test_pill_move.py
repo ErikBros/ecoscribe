@@ -85,3 +85,20 @@ def test_the_dictating_pill_can_be_dragged_too():  # dictado-dr5s
     o._flash_until = 1.0  # a notice on the pill: hands off
     o.tick()
     assert ("clickable", False) in calls and not any(c[0] == "mouse" for c in calls)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows pill")
+def test_the_recording_pill_draws_the_language_picked_for_it():  # dictado-eeta
+    from ecoscribe.platform.windows import shell
+    o = object.__new__(shell.Overlay)
+    o._levels, o.live_text, o.hint, drawn = [], "", "Right Ctrl + Esc to cancel", []
+    o._present = lambda img: drawn.append(img.size[0])
+    picked = [None]
+    o.lang_fn = lambda: picked[0]
+    o._dictating_pill(12, 0.3)
+    picked[0] = "el"
+    o._dictating_pill(12, 0.3)
+    assert drawn[1] > drawn[0]  # the badge appears at the next frame (every 50 ms)
+    picked[0] = None
+    o._dictating_pill(12, 0.3)
+    assert drawn[2] == drawn[0]  # back to auto: no badge

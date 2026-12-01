@@ -22,7 +22,7 @@ Built once for both. "Check on Mac" = works in tests, still to be tried for real
 | One look: every colour, corner and font size of the window from the tokens in app.css (matching palette.py), checked by tests/test_look_tokens.py; dark mode that follows the system or Settings > Appearance (dictado-u9h) | done | check on Mac (shared page; WKWebView follows the system) |
 | Languages: English + Swedish built in, "Add a language" for any of Whisper's 100; dictation auto-detects among the ticked ones | done | done (auto-detect: English + Spanish at the Mac desktop, 100 % recall; "Add a language": German + Finnish added in the real Settings page, saved, in the menu bar and meeting lists, removed again (tools/mac_lang_check.py); dictated at the desktop, 100 % recall, Finnish moves dictation to large-v3) |
 | Several languages in one dictation (Spanish + Greek...): each piece between pauses in its own language | done (a breath at the switch is enough; +0.1-0.6 s) | done (mlx quick piece check, ~0.1 s a piece; es + el on large-v3: 12 s mixed dictation in 2.3-2.9 s, right in 7 of 8 real clips) |
-| Pill shows the language it heard, tray "Next dictation in" | done | check on Mac |
+| Pill shows the language it heard, tray "Next dictation in"; while recording, a language picked with the key + L shows as a badge before the timer (dictado-eeta) | done | check on Mac (the badge while recording: dictado-eeta.1) |
 | Your words (spelling list) | done | done |
 | Snippets | done | done |
 | Voice commands + full list in Settings | done | done (real desktop run: line break + Enter, no command words typed) |
