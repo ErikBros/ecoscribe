@@ -1,0 +1,126 @@
+"""The speech model check (tools/model_check_bench.py, dictado-vxs4): scoring, resume and the recommendation.
+
+Every text here is invented; real clips and results stay on the PC (never in git)."""
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("model_check_bench", REPO / "tools" / "model_check_bench.py")
+mcb = importlib.util.module_from_spec(spec)
+sys.modules["model_check_bench"] = mcb  # dataclasses look their module up
+spec.loader.exec_module(mcb)
+
+
+def rec(model, set_id, wer, rtf=0.1, words=1000, vram=3000, **kw):
+    return {"model": model, "set": set_id, "clips": 50, "ref_words": words, "errors": round(wer * words),
+            "audio_s": 500.0, "proc_s": 500.0 * rtf, "vram_mb": vram, **kw}
+
+
+def store(*recs):
+    return {(r["model"], r["set"]): r for r in recs}
+
+
+# ---------------- the candidates and the test sets ----------------
+
+def test_candidates_cover_their_languages_only():
+    by = {c.key: c for c in mcb.CANDIDATES}
+    assert mcb.BASELINE == "large-v3" and "turbo" in by
+    assert by["kb-whisper-large"].covers("sv") and not by["kb-whisper-large"].covers("el")
+    assert not by["cohere-transcribe"].covers("sv") and by["cohere-transcribe"].covers("el")
+    assert all(by[k].covers(lang) for k in ("large-v3", "qwen3-asr-1.7b", "canary-1b-v2") for lang in "sv el en es".split())
+
+
+def test_set_language():
+    assert mcb.lang_of("fleurs-sv") == "sv" and mcb.lang_of("voice-el") == "el"
+
+
+# ---------------- the results store ----------------
+
+def test_store_keeps_the_last_line_per_model_and_set(tmp_path):
+    path = tmp_path / "results.jsonl"
+    mcb.save_result(path, rec("large-v3", "fleurs-sv", 0.10))
+    mcb.save_result(path, rec("turbo", "fleurs-sv", 0.12))
+    mcb.save_result(path, rec("large-v3", "fleurs-sv", 0.08))
+    got = mcb.load_results(path)
+    assert set(got) == {("large-v3", "fleurs-sv"), ("turbo", "fleurs-sv")}
+    assert got[("large-v3", "fleurs-sv")]["errors"] == 80
+
+
+def test_store_skips_a_torn_line(tmp_path):
+    path = tmp_path / "results.jsonl"
+    path.write_text(json.dumps(rec("turbo", "fleurs-en", 0.1)) + "\n{\"model\": \"tur", encoding="utf-8")
+    assert list(mcb.load_results(path)) == [("turbo", "fleurs-en")]
+    assert mcb.load_results(tmp_path / "missing.jsonl") == {}
+
+
+def test_score_is_corpus_wer_and_real_time_factor():
+    s = mcb.score(rec("turbo", "fleurs-sv", 0.125, rtf=0.05))
+    assert s["wer"] == 0.125 and s["rtf"] == 0.05 and s["vram_mb"] == 3000
+    assert mcb.score({"model": "x", "set": "fleurs-sv", "error": "boom"}) == {"error": "boom"}
+
+
+def test_pending_resumes_after_the_finished_sets():
+    sets = ["fleurs-sv", "fleurs-el"]
+    done = store(rec("large-v3", "fleurs-sv", 0.1), {"model": "cohere-transcribe", "set": "fleurs-el", "error": "gated"})
+    todo = mcb.pending(done, sets)
+    assert ("large-v3", "fleurs-sv") not in todo and ("large-v3", "fleurs-el") in todo
+    assert ("cohere-transcribe", "fleurs-el") not in todo  # could not run: not retried every round
+    assert ("cohere-transcribe", "fleurs-sv") not in todo  # Cohere has no Swedish
+    assert ("kb-whisper-large", "fleurs-sv") in todo and ("kb-whisper-large", "fleurs-el") not in todo
+    assert todo[0][0] == "large-v3"  # the baseline first: nothing can be recommended without it
+
+
+# ---------------- the recommendation: accuracy first ----------------
+
+def test_waiting_until_large_v3_is_measured():
+    r = mcb.recommend(store(rec("turbo", "fleurs-sv", 0.05)), "fleurs-sv")
+    assert r["verdict"] == "waiting" and "waiting for an idle PC" in r["text"]
+
+
+def test_keep_large_v3_when_nothing_beats_it_clearly():
+    r = mcb.recommend(store(rec("large-v3", "fleurs-el", 0.100), rec("qwen3-asr-1.7b", "fleurs-el", 0.095, rtf=0.01)),
+                      "fleurs-el")
+    assert r["verdict"] == "keep" and r["model"] == "large-v3"  # 0.5 points better is not clear, faster or not
+
+
+def test_a_clear_wer_gain_wins():
+    r = mcb.recommend(store(rec("large-v3", "fleurs-sv", 0.080), rec("kb-whisper-large", "fleurs-sv", 0.054),
+                            rec("turbo", "fleurs-sv", 0.090, rtf=0.01)), "fleurs-sv")
+    assert r["verdict"] == "switch" and r["model"] == "kb-whisper-large"
+    assert "5.4 %" in r["text"] and "8.0 %" in r["text"] and "yes" in r["text"]
+
+
+def test_faster_model_never_wins_on_speed_alone():
+    r = mcb.recommend(store(rec("large-v3", "fleurs-en", 0.050, rtf=0.20), rec("turbo", "fleurs-en", 0.052, rtf=0.02)),
+                      "fleurs-en")
+    assert r["verdict"] == "keep"
+
+
+def test_speed_breaks_a_tie_between_clear_winners():
+    r = mcb.recommend(store(rec("large-v3", "fleurs-es", 0.100), rec("qwen3-asr-1.7b", "fleurs-es", 0.060, rtf=0.30),
+                            rec("canary-1b-v2", "fleurs-es", 0.063, rtf=0.05)), "fleurs-es")
+    assert r["model"] == "canary-1b-v2"  # within half a point of the best: the faster one
+    r = mcb.recommend(store(rec("large-v3", "fleurs-es", 0.100), rec("qwen3-asr-1.7b", "fleurs-es", 0.050, rtf=0.30),
+                            rec("canary-1b-v2", "fleurs-es", 0.063, rtf=0.05)), "fleurs-es")
+    assert r["model"] == "qwen3-asr-1.7b"  # clearly more accurate: speed does not matter
+
+
+def test_recommendation_says_when_it_is_provisional():
+    r = mcb.recommend(store(rec("large-v3", "fleurs-sv", 0.08)), "fleurs-sv")
+    assert r["verdict"] == "keep" and r["provisional"] and "so far" in r["text"]
+    full = store(*(rec(c.key, "fleurs-el", 0.1) if c.key != "cohere-transcribe" else
+                   {"model": c.key, "set": "fleurs-el", "error": "gated"} for c in mcb.CANDIDATES if c.covers("el")))
+    assert not mcb.recommend(full, "fleurs-el")["provisional"]
+
+
+def test_summary_rows_per_set():
+    res = store(rec("large-v3", "fleurs-sv", 0.08), {"model": "canary-1b-v2", "set": "fleurs-sv", "error": "no NeMo"})
+    s = mcb.summary(res, ["fleurs-sv"])
+    rows = {r["key"]: r for r in s["sets"][0]["rows"]}
+    assert s["sets"][0]["lang"] == "sv" and rows["large-v3"]["wer"] == 0.08 and rows["large-v3"]["baseline"]
+    assert rows["canary-1b-v2"]["status"] == "could not run: no NeMo"
+    assert rows["turbo"]["status"] == "waiting for an idle PC"
+    assert "cohere-transcribe" not in rows
+    assert s["sets"][0]["recommendation"]["verdict"] == "keep"
