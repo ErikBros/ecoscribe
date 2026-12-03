@@ -246,13 +246,229 @@ def voice_tests_dir() -> Path:
     return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ecoscribe" / "voice-tests"
 
 
+# ---------------- measuring (inside one child process per model) ----------------
+
+RETRY_S = 300  # a busy PC: try again five minutes later
+CHILD_TIMEOUT_S = 3 * 3600
+VENVS = {"qwen": "venv", "cohere": "venv", "nemo": "venv-nemo"}  # bench-only Pythons, never the app's own
+GATED = "gated on Hugging Face (needs an account login)"
+
+
+def reason(e: BaseException) -> str:
+    """Why a model could not run, in plain words (shown on the page)."""
+    msg = str(e)
+    low = msg.lower()
+    if isinstance(e, ModuleNotFoundError) and getattr(e, "name", None):
+        return f"{e.name.split('.')[0]} is not installed"
+    if "gated" in low or "401" in low or "403" in low or "awaiting a review" in low:
+        return GATED
+    if "out of memory" in low:
+        return "out of graphics memory (8 GB card, the running app holds part of it)"
+    return f"{type(e).__name__}: {msg.strip().splitlines()[0][:160] if msg.strip() else ''}".rstrip(": ")
+
+
+def python_for(c: Candidate, bench: Path) -> str:
+    venv = VENVS.get(c.backend)
+    return sys.executable if venv is None else str(Path(bench) / venv / "Scripts" / "python.exe")
+
+
+def vram_mb() -> int:
+    import subprocess
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=20).stdout
+        return int(out.strip().splitlines()[0])
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return 0
+
+
+def measure_set(key: str, set_id: str, clip_list: list[dict], transcribe, store_path: Path, vram=vram_mb) -> dict:
+    """Transcribe every clip of a set and save one record: errors over reference words, time, peak VRAM.
+    Only numbers are saved, never what was said."""
+    import time
+    from ecoscribe.wer import words, wer
+    lang = lang_of(set_id)
+    errors = ref_words = 0
+    audio_s = proc_s = 0.0
+    peak = vram()
+    for clip in clip_list:
+        t0 = time.monotonic()
+        text = transcribe(clip["path"], lang)
+        proc_s += time.monotonic() - t0
+        n = len(words(clip["ref"]))
+        errors += round(wer(clip["ref"], text) * n)
+        ref_words += n
+        audio_s += clip.get("audio_s") or 0
+        peak = max(peak, vram())
+    record = {"model": key, "set": set_id, "clips": len(clip_list), "ref_words": ref_words, "errors": errors,
+              "audio_s": round(audio_s, 2), "proc_s": round(proc_s, 2), "vram_mb": peak}
+    save_result(store_path, record)
+    return record
+
+
+def load_transcriber(c: Candidate, bench: Path):
+    """(path, lang) -> text for one candidate, loaded on the GPU."""
+    if c.backend == "faster_whisper":
+        from ecoscribe import config, models, paths, winutil
+        winutil.add_cuda_dll_dirs()
+        from faster_whisper import WhisperModel, decode_audio
+        cfg = config.load(paths.config_path()).transcribe
+        m = WhisperModel(str(models.for_transcribe(c.repo, cfg)), device="cuda", compute_type=cfg.compute_type)
+        _KEEP.append(m)  # never destroy a CTranslate2 model in-process (runbook §10)
+
+        def run(path, lang):
+            segs, _ = m.transcribe(decode_audio(path, sampling_rate=16000), language=lang, beam_size=cfg.beam_size,
+                                   vad_filter=True, condition_on_previous_text=False)
+            return " ".join(s.text.strip() for s in segs)
+        return run
+    if c.backend == "qwen":
+        import torch
+        from qwen_asr import Qwen3ASRModel
+        m = Qwen3ASRModel.from_pretrained(c.repo, dtype=torch.bfloat16, device_map="cuda:0",
+                                          max_inference_batch_size=1, max_new_tokens=448)
+        return lambda path, lang: m.transcribe(audio=path, language=LANGS[lang])[0].text
+    if c.backend == "cohere":
+        import torch  # noqa: F401  (transformers needs it)
+        from transformers import AutoProcessor, CohereAsrForConditionalGeneration
+        from transformers.audio_utils import load_audio
+        proc = AutoProcessor.from_pretrained(c.repo)
+        m = CohereAsrForConditionalGeneration.from_pretrained(c.repo, device_map="cuda:0")
+
+        def run(path, lang):
+            inputs = proc(load_audio(path, sampling_rate=16000), sampling_rate=16000, return_tensors="pt", language=lang)
+            inputs.to(m.device, dtype=m.dtype)
+            return proc.decode(m.generate(**inputs, max_new_tokens=448)[0], skip_special_tokens=True)
+        return run
+    if c.backend == "nemo":
+        from nemo.collections.asr.models import ASRModel
+        m = ASRModel.from_pretrained(model_name=c.repo).to("cuda").eval()
+
+        def run(path, lang):
+            out = m.transcribe([path], source_lang=lang, target_lang=lang, verbose=False)
+            return out[0].text if hasattr(out[0], "text") else str(out[0])
+        return run
+    raise ValueError(f"unknown backend {c.backend}")
+
+
+_KEEP: list = []
+
+
+def one(key: str, sets: list[str], bench: Path) -> int:
+    """The child: load one model, measure each set and save it at once (a stop keeps what is done)."""
+    c = BY_KEY[key]
+    try:
+        transcribe = load_transcriber(c, bench)
+        first = next((cl for s in sets for cl in clips(bench, s)), None)
+        if first:
+            transcribe(first["path"], lang_of(sets[0]))  # warm-up, not timed
+    except BaseException as e:  # noqa: BLE001  (any failure is a 'could not run' row)
+        print(f"ERROR {reason(e)}", flush=True)
+        return 1
+    for s in sets:
+        try:
+            r = measure_set(key, s, [cl for cl in clips(bench, s) if Path(cl["path"]).exists()], transcribe,
+                            Path(bench) / "results.jsonl")
+            print(f"{key} {s}: WER {r['errors'] / max(r['ref_words'], 1):.3f}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            save_result(Path(bench) / "results.jsonl", {"model": key, "set": s, "error": reason(e)})
+    return 0
+
+
+# ---------------- the run: every pending model, one child each; the loop retries on the next idle window ----------------
+
+def _spawn(key: str, sets: list[str], bench: Path) -> tuple[int, str]:
+    import subprocess
+    c = BY_KEY[key]
+    py = python_for(c, bench)
+    if not Path(py).exists():
+        return 1, f"ERROR its Python environment is not set up ({Path(py).parent.parent.name})"
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ECOSCRIBE_BENCH_DIR": str(bench)}
+    if c.backend != "faster_whisper":
+        env["HF_HOME"] = str(Path(bench) / "hf")  # bench models stay in the bench folder
+    try:
+        p = subprocess.run([py, __file__, "one", key, *sets, "--bench", str(bench)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=CHILD_TIMEOUT_S, cwd=str(APP), env=env)
+    except subprocess.TimeoutExpired:
+        return 1, "ERROR took longer than three hours"
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+def counts(results: dict, sets: list[str]) -> tuple[int, int]:
+    total = [(c.key, s) for c in CANDIDATES for s in sets if c.covers(lang_of(s))]
+    return sum(1 for k in total if k in results), len(total)
+
+
+def write_page(bench: Path, page: Path, state: str = "") -> None:
+    import datetime
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import model_check_page
+    results, sets = load_results(Path(bench) / "results.jsonl"), available_sets(bench)
+    done, total = counts(results, sets)
+    html = model_check_page.build(summary(results, sets), updated=datetime.datetime.now().strftime("%d %b %H:%M"),
+                                  done=done, total=total, state=state)
+    Path(page).parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(page).with_suffix(".tmp")
+    tmp.write_text(html, encoding="utf-8")
+    os.replace(tmp, page)
+
+
+def run_all(bench: Path, page: Path, spawn=_spawn, on_page=None) -> int:
+    """Each candidate with sets still to measure, in its own child; the page is rebuilt after each model.
+    Exit 4: someone is using the PC again (the child stopped), nothing is marked."""
+    sets = available_sets(bench)
+    store_path = Path(bench) / "results.jsonl"
+    for c in CANDIDATES:
+        todo = [s for k, s in pending(load_results(store_path), sets) if k == c.key]
+        if not todo:
+            continue
+        print(f"{c.key}: {', '.join(todo)}", flush=True)
+        rc, out = spawn(c.key, todo, bench)
+        if rc == 4:
+            return 4
+        left = [s for k, s in pending(load_results(store_path), sets) if k == c.key]
+        if left:
+            why = next((l[6:].strip() for l in reversed(out.splitlines()) if l.startswith("ERROR ")), None)
+            why = why or (out.strip().splitlines() or [f"stopped with exit code {rc}"])[-1][:160]
+            for s in left:
+                save_result(store_path, {"model": c.key, "set": s, "error": why})
+        (on_page or (lambda: write_page(bench, page)))()
+    return 0
+
+
+def loop(bench: Path, page: Path, run_once=None, sleep=None, retry_s: float = RETRY_S, max_rounds: int = 2000) -> int:
+    """Not heavy itself: reruns the gated `run` until every model is measured. Each `run` waits for an idle PC
+    and stops when input comes back; the next round resumes from results.jsonl."""
+    import subprocess
+    import time
+    sleep = sleep or time.sleep
+
+    def default_run():
+        env = {**os.environ, "ECOSCRIBE_IDLE_WAIT": os.environ.get("ECOSCRIBE_IDLE_WAIT", "14400")}
+        return subprocess.run([sys.executable, __file__, "run", "--bench", str(bench), "--page", str(page)],
+                              cwd=str(APP), env=env).returncode
+    run_once = run_once or default_run
+    for _ in range(max_rounds):
+        write_page(bench, page)
+        if not pending(load_results(Path(bench) / "results.jsonl"), available_sets(bench)):
+            write_page(bench, page, state="Every model is measured.")
+            return 0
+        rc = run_once()
+        if not pending(load_results(Path(bench) / "results.jsonl"), available_sets(bench)):
+            continue
+        print(f"run ended with {rc}; next try in {retry_s:.0f} s", flush=True)
+        sleep(retry_s)
+    return 1
+
+
 # ---------------- command line ----------------
 
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=["prep", "run"])
+    ap.add_argument("command", choices=["prep", "run", "loop", "page", "one"])
+    ap.add_argument("args", nargs="*", help="one: MODEL SET [SET ...] (used by run)")
     ap.add_argument("--bench", type=Path, default=BENCH)
+    ap.add_argument("--page", type=Path, default=BENCH / "model-check.html")
     ap.add_argument("--per-lang", type=int, default=80)
     a = ap.parse_args(argv)
     if a.command == "prep":
@@ -261,9 +477,20 @@ def main(argv=None) -> int:
         for lang, n in prep_voice(voice_tests_dir(), a.bench).items():
             print(f"voice-{lang}: {n} clips", flush=True)
         return 0
+    if a.command == "page":
+        write_page(a.bench, a.page)
+        return 0
+    if a.command == "loop":
+        return loop(a.bench, a.page)
     from tests.idle import heavy_run_gate
-    heavy_run_gate(Path(__file__).name)  # GPU run: idle PC only, stops when someone is back
-    raise SystemExit("run: not built yet")
+    # GPU run: idle PC only, stops the moment someone is back; a child only watches, so it stops with its parent
+    heavy_run_gate(Path(__file__).name, wait=a.command != "one")
+    if a.command == "one":
+        rc = one(a.args[0], a.args[1:], a.bench)
+        sys.stdout.flush()
+        os._exit(rc)  # never destroy a model at exit (runbook §10)
+    return run_all(a.bench, a.page)
+
 
 if __name__ == "__main__":
     sys.exit(main())

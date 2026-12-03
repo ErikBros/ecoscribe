@@ -226,3 +226,100 @@ def test_prep_voice_reads_the_private_set_in_place(tmp_path):
     assert mcb.prep_voice(tmp_path / "missing", out) == {}
     assert mcb.available_sets(out) == ["voice-sv", "voice-el"]
     assert mcb.clips(out, "voice-sv")[0]["path"] == str(vt / "r1.wav")
+
+
+# ---------------- the runner: one model per child, resume, stop, retry ----------------
+
+def _bench_with_sets(tmp_path, langs=("sv", "el")):
+    bench = tmp_path / "bench"
+    for lang in langs:
+        mcb._write_manifest(bench / "clips" / f"fleurs-{lang}", [{"file": "a.wav", "sid": "1", "ref": "x", "audio_s": 1}])
+    return bench
+
+
+def test_measure_set_scores_every_clip_and_saves_the_set(tmp_path):
+    heard = {"a.wav": "we meet on tuesday", "b.wav": "hello there"}
+    clip_list = [{"path": str(tmp_path / "a.wav"), "ref": "We meet on Thursday.", "audio_s": 4.0},
+                 {"path": str(tmp_path / "b.wav"), "ref": "Hello there!", "audio_s": 2.0}]
+    store_path = tmp_path / "results.jsonl"
+    mcb.measure_set("turbo", "fleurs-en", clip_list, lambda path, lang: heard[Path(path).name], store_path,
+                    vram=lambda: 1234)
+    r = mcb.load_results(store_path)[("turbo", "fleurs-en")]
+    assert r["errors"] == 1 and r["ref_words"] == 6 and r["clips"] == 2 and r["audio_s"] == 6.0
+    assert r["vram_mb"] == 1234 and r["proc_s"] >= 0 and "text" not in json.dumps(r)  # numbers only
+
+
+def test_run_resumes_and_rebuilds_the_page_after_each_model(tmp_path):
+    bench = _bench_with_sets(tmp_path)
+    store_path = bench / "results.jsonl"
+    for s in ("fleurs-sv", "fleurs-el"):
+        mcb.save_result(store_path, rec("large-v3", s, 0.1))
+    calls, pages = [], []
+
+    def spawn(key, sets, bench_dir):
+        calls.append((key, sets))
+        for s in sets:
+            mcb.save_result(store_path, rec(key, s, 0.09))
+        return 0, ""
+    rc = mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, on_page=lambda: pages.append(1))
+    assert rc == 0
+    assert [k for k, _ in calls] == ["turbo", "kb-whisper-large", "qwen3-asr-1.7b", "cohere-transcribe", "canary-1b-v2"]
+    assert dict(calls)["kb-whisper-large"] == ["fleurs-sv"] and dict(calls)["cohere-transcribe"] == ["fleurs-el"]
+    assert len(pages) == len(calls)
+    assert mcb.pending(mcb.load_results(store_path), ["fleurs-sv", "fleurs-el"]) == []
+
+
+def test_a_model_that_cannot_run_gets_its_reason(tmp_path):
+    bench = _bench_with_sets(tmp_path, ("el",))
+
+    def spawn(key, sets, bench_dir):
+        if key == "cohere-transcribe":
+            return 1, "loading...\nERROR gated on Hugging Face (needs an account login)\n"
+        for s in sets:
+            mcb.save_result(bench / "results.jsonl", rec(key, s, 0.1))
+        return 0, ""
+    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn) == 0
+    r = mcb.load_results(bench / "results.jsonl")[("cohere-transcribe", "fleurs-el")]
+    assert r["error"] == "gated on Hugging Face (needs an account login)"
+    assert "could not run: gated" in (tmp_path / "page.html").read_text(encoding="utf-8")
+
+
+def test_someone_back_stops_the_run_without_marking_anything(tmp_path):
+    bench = _bench_with_sets(tmp_path, ("sv",))
+    calls = []
+
+    def spawn(key, sets, bench_dir):
+        calls.append(key)
+        return 4, "someone is using the PC again, stopping"
+    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn) == 4
+    assert calls == ["large-v3"] and mcb.load_results(bench / "results.jsonl") == {}
+
+
+def test_reasons_are_plain():
+    assert mcb.reason(OSError("401 Client Error ... gated repo")) == "gated on Hugging Face (needs an account login)"
+    assert "graphics memory" in mcb.reason(RuntimeError("CUDA out of memory. Tried to allocate"))
+    assert mcb.reason(ModuleNotFoundError("No module named 'nemo'", name="nemo")) == "nemo is not installed"
+
+
+def test_child_python_per_backend(tmp_path):
+    assert mcb.python_for(mcb.BY_KEY["large-v3"], tmp_path) == mcb.sys.executable  # the app's own path
+    assert mcb.python_for(mcb.BY_KEY["qwen3-asr-1.7b"], tmp_path) == str(tmp_path / "venv" / "Scripts" / "python.exe")
+    assert mcb.python_for(mcb.BY_KEY["canary-1b-v2"], tmp_path) == str(tmp_path / "venv-nemo" / "Scripts" / "python.exe")
+
+
+def test_loop_retries_until_everything_is_measured(tmp_path):
+    bench = _bench_with_sets(tmp_path, ("sv",))
+    rounds, slept = [], []
+
+    def run_once():
+        rounds.append(1)
+        if len(rounds) == 3:  # the third idle window finishes the work
+            for c in mcb.CANDIDATES:
+                if c.covers("sv"):
+                    mcb.save_result(bench / "results.jsonl", rec(c.key, "fleurs-sv", 0.1))
+            return 0
+        return 4
+    assert mcb.loop(bench, tmp_path / "page.html", run_once=run_once, sleep=slept.append, retry_s=60) == 0
+    assert len(rounds) == 3 and slept == [60, 60]
+    assert "3 of 3" not in (tmp_path / "page.html").read_text(encoding="utf-8")  # 5 Swedish candidates
+    assert "5 of 5" in (tmp_path / "page.html").read_text(encoding="utf-8")
