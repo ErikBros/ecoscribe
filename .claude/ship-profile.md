@@ -27,6 +27,9 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
 - A PR that touches shared code also runs the GPU suite (`-m gpu`) and the real-desktop suite (`-m win`, it waits
   for 45 s of idle), but only while Erik is away from the PC. While he is at it, merge on green CI and note the
   owed local suites in the ticket.
+- Heavy runs (GPU tests, model comparisons, `tools/*_bench.py`, batches) start only after 45 s of idle and stop
+  when Erik is back: scripts call `heavy_run_gate()` from `tests/idle.py` first, `-m gpu`/`-m win` tests wait in
+  `tests/conftest.py`. A new heavy script adds that call (`tests/test_heavy_gate.py` lists the gated scripts).
 - Only one Windows test run at a time. A bug fix ships with a test that fails before the fix. OS-specific work
   keeps `tests/test_platform_contract.py` green (it checks `ecoscribe/platform/base.py` and `FEATURES.md`).
 

@@ -1,8 +1,12 @@
 """Is someone using the PC? Desktop tests (keys, clipboard, windows) must only run when nobody is.
 
 On 2026-10-01 desktop tests ran while the developer was typing and pasted test words into their work.
+On 2026-11-09 a GPU model comparison ran while they worked: heavy runs go through heavy_run_gate() too.
 """
 import ctypes
+import os
+import sys
+import threading
 import time
 
 
@@ -24,6 +28,46 @@ def wait_idle(min_idle_s: float = 45, max_wait_s: float = 600) -> bool:
             return False
         time.sleep(2)
     return True
+
+
+def _can_read_idle() -> bool:
+    return hasattr(ctypes, "windll")
+
+
+def _stop_now(what: str) -> None:
+    print(f"{what}: someone is using the PC again, stopping (rerun when it is idle)", flush=True)
+    os._exit(4)
+
+
+def heavy_run_gate(what: str, *, wait: bool = True, min_idle_s: float = 45, max_wait_s: float | None = None,
+                   back_s: float = 5, poll_s: float = 2, stop=None):
+    """Heavy runs (GPU benches, model comparisons, batches) only while nobody uses the PC.
+
+    wait=True: block until min_idle_s of idle (up to ECOSCRIBE_IDLE_WAIT, default 1800 s), else exit without
+    starting. Then a watcher calls stop() (default: exit at once) the moment keyboard or mouse input comes back.
+    Child processes of a gated run pass wait=False: they only watch, so they stop together with the parent.
+    ECOSCRIBE_FORCE_HEAVY=1 skips the gate (the user asked for the run while at the PC)."""
+    if os.environ.get("ECOSCRIBE_FORCE_HEAVY"):
+        return None
+    if not _can_read_idle():
+        print(f"{what}: no idle check on this OS, running", flush=True)
+        return None
+    if wait:
+        if max_wait_s is None:
+            max_wait_s = float(os.environ.get("ECOSCRIBE_IDLE_WAIT", "1800"))
+        print(f"{what}: waiting for {min_idle_s:.0f} s of idle", flush=True)
+        if not wait_idle(min_idle_s, max_wait_s):
+            sys.exit(f"{what}: someone is using the PC, not started (heavy runs wait for {min_idle_s:.0f} s of idle)")
+    stop = stop or (lambda: _stop_now(what))
+
+    def watch():
+        while idle_seconds() >= back_s:
+            time.sleep(poll_s)
+        stop()
+
+    t = threading.Thread(target=watch, daemon=True, name="heavy-run-idle-watch")
+    t.start()
+    return t
 
 
 class RealInputGuard:
