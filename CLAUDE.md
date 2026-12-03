@@ -60,6 +60,9 @@ wpy "$APP_W\\tools\\build.py" --installer          # Windows installer
 wpy "$APP_W\\tools\\build.py" --installer --install  # installer, release gate, install only on all PASS
 python tools/build_mac.py                          # macOS .app + .dmg (on the Mac; releases: GitHub mac-release)
 tools/mac_check.sh                                 # macOS test suite (on the Mac)
+wpy "$APP_W\\tools\\model_check_bench.py" prep     # speech model check: FLEURS clips into %USERPROFILE%\ecoscribe-bench
+wpy "$APP_W\\tools\\model_check_bench.py" fetch    # its models (no GPU); bench-only Pythons in ecoscribe-bench\venv*
+wpy "$APP_W\\tools\\model_check_bench.py" loop --page <page.html>  # newer models vs large-v3, idle PC only; results stay local
 ```
 
 **Heavy runs wait until Erik is away.** GPU tests, model comparisons and benches (`tools/*_bench.py`), batch
