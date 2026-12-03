@@ -155,17 +155,115 @@ def summary(results: dict, sets: list[str]) -> dict:
     return {"sets": out}
 
 
+# ---------------- clip prep (no GPU: runs any time) ----------------
+
+FLEURS = {"sv": "sv_se", "el": "el_gr", "en": "en_us", "es": "es_419"}
+FLEURS_URL = "https://huggingface.co/datasets/google/fleurs/resolve/main/data/{cfg}/{part}"
+SET_ORDER = [f"{src}-{lang}" for src in ("fleurs", "voice") for lang in LANGS]
+
+
+def _urlopen(url: str):
+    from urllib.request import urlopen
+    return urlopen(url, timeout=60)
+
+
+def _seconds(path) -> float:
+    import wave
+    try:
+        with wave.open(str(path), "rb") as w:
+            return round(w.getnframes() / w.getframerate(), 2)
+    except (OSError, EOFError, wave.Error):
+        return 0.0
+
+
+def _write_manifest(folder: Path, entries: list[dict]) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "manifest.json").write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def clips(bench: Path, set_id: str) -> list[dict]:
+    folder = Path(bench) / "clips" / set_id
+    try:
+        entries = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [{**e, "path": e.get("path") or str(folder / e["file"])} for e in entries]
+
+
+def available_sets(bench: Path) -> list[str]:
+    return [s for s in SET_ORDER if (Path(bench) / "clips" / s / "manifest.json").exists()]
+
+
+def prep_fleurs(lang: str, bench: Path, per_lang: int = 80, opener=_urlopen) -> int:
+    """The first per_lang FLEURS test clips with a sentence not seen yet (each sentence has up to 3 readers).
+    The audio archive is streamed and dropped once enough clips are in, so only part of it is downloaded."""
+    import csv
+    import io
+    import tarfile
+    folder = Path(bench) / "clips" / f"fleurs-{lang}"
+    have = clips(bench, f"fleurs-{lang}")
+    if len(have) >= per_lang:
+        return len(have)
+    cfg = FLEURS[lang]
+    with opener(FLEURS_URL.format(cfg=cfg, part="test.tsv")) as f:
+        text = io.TextIOWrapper(f, encoding="utf-8").read()
+    rows = {r[1]: (r[0], r[2]) for r in csv.reader(io.StringIO(text), delimiter="\t", quoting=csv.QUOTE_NONE)
+            if len(r) >= 3}
+    folder.mkdir(parents=True, exist_ok=True)
+    seen, entries = set(), []
+    with opener(FLEURS_URL.format(cfg=cfg, part="audio/test.tar.gz")) as f, tarfile.open(fileobj=f, mode="r|gz") as t:
+        for m in t:
+            name = m.name.rsplit("/", 1)[-1]
+            if not m.isfile() or name not in rows or rows[name][0] in seen:
+                continue
+            sid, ref = rows[name]
+            (folder / name).write_bytes(t.extractfile(m).read())
+            seen.add(sid)
+            entries.append({"file": name, "sid": sid, "ref": ref, "audio_s": _seconds(folder / name)})
+            if len(entries) >= per_lang:
+                break
+    _write_manifest(folder, entries)
+    return len(entries)
+
+
+def prep_voice(src: Path, bench: Path) -> dict:
+    """The private voice test set (dictado-2zln), read where the app keeps it: audio is never copied."""
+    by_lang: dict[str, list] = {}
+    for meta in sorted(Path(src).glob("*.json")) if Path(src).is_dir() else []:
+        wav = meta.with_suffix(".wav")
+        try:
+            d = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if d.get("lang") in LANGS and wav.exists() and str(d.get("text", "")).strip():
+            by_lang.setdefault(d["lang"], []).append({"path": str(wav), "ref": d["text"], "audio_s": _seconds(wav)})
+    for lang, entries in by_lang.items():
+        _write_manifest(Path(bench) / "clips" / f"voice-{lang}", entries)
+    return {lang: len(e) for lang, e in by_lang.items()}
+
+
+def voice_tests_dir() -> Path:
+    return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ecoscribe" / "voice-tests"
+
+
 # ---------------- command line ----------------
 
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=["run"])
+    ap.add_argument("command", choices=["prep", "run"])
+    ap.add_argument("--bench", type=Path, default=BENCH)
+    ap.add_argument("--per-lang", type=int, default=80)
     a = ap.parse_args(argv)
+    if a.command == "prep":
+        for lang in LANGS:
+            print(f"fleurs-{lang}: {prep_fleurs(lang, a.bench, a.per_lang)} clips", flush=True)
+        for lang, n in prep_voice(voice_tests_dir(), a.bench).items():
+            print(f"voice-{lang}: {n} clips", flush=True)
+        return 0
     from tests.idle import heavy_run_gate
     heavy_run_gate(Path(__file__).name)  # GPU run: idle PC only, stops when someone is back
     raise SystemExit("run: not built yet")
-
 
 if __name__ == "__main__":
     sys.exit(main())

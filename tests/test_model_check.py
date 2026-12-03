@@ -166,3 +166,63 @@ def test_page_marks_the_voice_set_and_is_plain_text_safe():
 
 def test_page_has_no_em_dashes():
     assert "—" not in _page({})
+
+
+# ---------------- clip prep: FLEURS test split and the private voice set ----------------
+
+def _wav(path: Path, seconds: float = 1.0) -> Path:
+    import wave
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+        w.writeframes(b"\0\0" * int(16000 * seconds))
+    return path
+
+
+def _fake_fleurs(tmp_path: Path, lang_cfg: str) -> dict:
+    """A FLEURS-shaped test.tsv and audio/test.tar.gz: 3 sentences, the first read by 3 speakers."""
+    import tarfile
+    rows = [("1", "a1.wav", "Hej, och välkommen!"), ("1", "a2.wav", "Hej, och välkommen!"),
+            ("1", "a3.wav", "Hej, och välkommen!"), ("2", "b1.wav", "Vi ses på torsdag."), ("3", "c1.wav", "Tre ord här.")]
+    tsv = tmp_path / "test.tsv"
+    tsv.write_text("".join(f"{i}\t{f}\t{t}\t{t.lower()}\tx\t16000\tMALE\n" for i, f, t in rows), encoding="utf-8")
+    tgz = tmp_path / "test.tar.gz"
+    with tarfile.open(tgz, "w:gz") as t:
+        for _, f, _ in sorted(rows, key=lambda r: r[1]):
+            t.add(_wav(tmp_path / f, 1.5), arcname=f"test/{f}")
+    base = f"https://huggingface.co/datasets/google/fleurs/resolve/main/data/{lang_cfg}"
+    return {f"{base}/test.tsv": tsv, f"{base}/audio/test.tar.gz": tgz}
+
+
+def test_prep_fleurs_keeps_one_clip_per_sentence(tmp_path):
+    files = _fake_fleurs(tmp_path, "sv_se")
+    opened = []
+
+    def opener(url):
+        opened.append(url)
+        return open(files[url], "rb")
+    out = tmp_path / "bench"
+    n = mcb.prep_fleurs("sv", out, per_lang=2, opener=opener)
+    man = json.loads((out / "clips" / "fleurs-sv" / "manifest.json").read_text(encoding="utf-8"))
+    assert n == 2 and len(man) == 2 and len({m["sid"] for m in man}) == 2
+    assert man[0] == {"file": "a1.wav", "sid": "1", "ref": "Hej, och välkommen!", "audio_s": 1.5}
+    assert (out / "clips" / "fleurs-sv" / "a1.wav").exists() and not (out / "clips" / "fleurs-sv" / "a2.wav").exists()
+    opened.clear()
+    assert mcb.prep_fleurs("sv", out, per_lang=2, opener=opener) == 2 and opened == []  # already there: no download
+    assert mcb.available_sets(out) == ["fleurs-sv"]
+
+
+def test_prep_voice_reads_the_private_set_in_place(tmp_path):
+    vt = tmp_path / "voice-tests"
+    vt.mkdir()
+    for name, lang in (("r1", "sv"), ("r2", "el"), ("r3", None), ("r4", "sv")):
+        _wav(vt / f"{name}.wav", 2.0)
+        (vt / f"{name}.json").write_text(json.dumps({"text": f"invented text {name}", "heard": "x", "lang": lang}),
+                                         encoding="utf-8")
+    (vt / "r4.wav").unlink()  # deleted from History: its test is gone
+    out = tmp_path / "bench"
+    assert mcb.prep_voice(vt, out) == {"sv": 1, "el": 1}
+    man = json.loads((out / "clips" / "voice-sv" / "manifest.json").read_text(encoding="utf-8"))
+    assert man == [{"path": str(vt / "r1.wav"), "ref": "invented text r1", "audio_s": 2.0}]
+    assert mcb.prep_voice(tmp_path / "missing", out) == {}
+    assert mcb.available_sets(out) == ["voice-sv", "voice-el"]
+    assert mcb.clips(out, "voice-sv")[0]["path"] == str(vt / "r1.wav")
