@@ -25,9 +25,9 @@ MAX_LINES = 6  # a card, not the release page: the rest is behind "All release n
 
 NOTES: dict[str, list[dict]] = {
     "1.31.0": [
-        {"title": "Your corrections help pick the next speech model", "text": "when you edit a recent dictation in "
-         "History, its recording and your fixed text stay on this computer, so a new model can be tested on your own "
-         "voice before it replaces today's. Delete the dictation and its copy goes too."},
+        {"title": "Your fixes test new speech models", "text": "editing a recent dictation in History keeps its "
+         "recording and your fixed text on this computer, to test new speech models on your voice. Deleting the "
+         "dictation deletes it."},
     ],
     "1.30.0": [
         {"title": "Install updates when you choose", "text": "Install now on Home gets the new version and installs it "
