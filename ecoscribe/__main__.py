@@ -501,6 +501,7 @@ def main(argv=None) -> int:
         engine = EngineProxy(cfg.whisper, cfg.text, on_device=on_device,
                              spawn=lambda: spawn_worker(args.config))  # the worker reads the same config
     else:
+        winutil.full_speed()  # the model runs in this process: keep it off the efficiency cores too (dictado-n2gd)
         engine = Engine(cfg.whisper, cfg.text)
     from .spool import Spool
     from . import deliver as _deliver
