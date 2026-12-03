@@ -119,9 +119,10 @@ def _verdict(s: dict) -> str:
             f'<p>{escape(rec["text"])}</p></div>')
 
 
-def build(summary: dict, *, updated: str, done: int, total: int, state: str = "") -> str:
+def build(summary: dict, *, updated: str, done: int, total: int, failed: int = 0, state: str = "") -> str:
     sets = summary["sets"]
     pct = 100 * done / total if total else 0
+    failed_note = f" · {failed} could not run" if failed else ""
     state = state or "Runs only while the PC is idle and stops the moment you use it; the page fills itself in."
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Speech model check</title>
@@ -133,7 +134,7 @@ def build(summary: dict, *, updated: str, done: int, total: int, state: str = ""
 Accuracy comes first: a model is recommended only when its word error rate is clearly lower (at least 10 % fewer
 errors and a full point less). Speed only breaks a tie. Nothing in the app changes without your yes.</p></div>
 <div class="progress"><div class="count">{done} of {total}</div><div class="bar"><i style="width:{pct:.0f}%"></i></div>
-<small>measurements done · updated {escape(updated)}<br>{escape(state)}</small></div></header>
+<small>measurements done{escape(failed_note)} · updated {escape(updated)}<br>{escape(state)}</small></div></header>
 <div class="verdicts">{"".join(_verdict(s) for s in sets)}</div>
 <div class="sets">{"".join(_section(s) for s in sets)}</div>
 <footer><p>Word error rate: wrong, missing and extra words divided by the words in the reference text, over all

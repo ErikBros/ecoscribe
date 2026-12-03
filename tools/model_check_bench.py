@@ -264,7 +264,7 @@ def voice_tests_dir() -> Path:
 RETRY_S = 300  # a busy PC: try again five minutes later
 CHILD_TIMEOUT_S = 3 * 3600
 VENVS = {"qwen": "venv", "cohere": "venv", "nemo": "venv-nemo"}  # bench-only Pythons, never the app's own
-GATED = "gated on Hugging Face (needs an account login)"
+GATED = "its makers ask for a sign-in and accepting their terms first"
 
 
 def reason(e: BaseException) -> str:
@@ -495,9 +495,11 @@ def write_page(bench: Path, page: Path, state: str = "") -> None:
     import model_check_page
     results, sets = load_results(Path(bench) / "results.jsonl"), available_sets(bench)
     done, total = counts(results, sets)
+    failed = sum(1 for c in CANDIDATES for st in sets
+                 if c.covers(lang_of(st)) and results.get((c.key, st), {}).get("error"))
     not_ready = {c.key for c in CANDIDATES if not is_ready(c, bench)}
     html = model_check_page.build(summary(results, sets, not_ready), updated=datetime.datetime.now().strftime("%d %b %H:%M"),
-                                  done=done, total=total, state=state)
+                                  done=done - failed, total=total - failed, failed=failed, state=state)
     for target in dict.fromkeys([Path(bench) / "model-check.html", Path(page)]):
         try:  # the bench folder always gets a copy; a page on an unreachable share never stops the run
             target.parent.mkdir(parents=True, exist_ok=True)

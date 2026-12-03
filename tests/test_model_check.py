@@ -279,14 +279,14 @@ def test_a_model_that_cannot_run_gets_its_reason(tmp_path):
 
     def spawn(key, sets, bench_dir):
         if key == "cohere-transcribe":
-            return 1, "loading...\nERROR gated on Hugging Face (needs an account login)\n"
+            return 1, f"loading...\nERROR {mcb.GATED}\n"
         for s in sets:
             mcb.save_result(bench / "results.jsonl", rec(key, s, 0.1))
         return 0, ""
     assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING, ready=ALL_READY) == 0
     r = mcb.load_results(bench / "results.jsonl")[("cohere-transcribe", "fleurs-el")]
-    assert r["error"] == "gated on Hugging Face (needs an account login)"
-    assert "could not run: gated" in (tmp_path / "page.html").read_text(encoding="utf-8")
+    assert r["error"] == mcb.GATED
+    assert "could not run: its makers ask for a sign-in" in (tmp_path / "page.html").read_text(encoding="utf-8")
 
 
 def test_someone_back_stops_the_run_without_marking_anything(tmp_path):
@@ -301,7 +301,7 @@ def test_someone_back_stops_the_run_without_marking_anything(tmp_path):
 
 
 def test_reasons_are_plain():
-    assert mcb.reason(OSError("401 Client Error ... gated repo")) == "gated on Hugging Face (needs an account login)"
+    assert mcb.reason(OSError("401 Client Error ... gated repo")) == mcb.GATED
     assert mcb.reason(RuntimeError("Access to model x/y is restricted. You must have access to it and be authenticated "
                                    "to access it. Please log in.")) == mcb.GATED  # the real Hugging Face wording
     assert "graphics memory" in mcb.reason(RuntimeError("CUDA out of memory. Tried to allocate"))
@@ -455,3 +455,10 @@ def test_vram_is_what_the_model_added_not_the_whole_card(tmp_path, monkeypatch):
 
 def test_page_says_how_vram_is_measured():
     assert "minus what the app and the desktop held before it loaded" in _page({})
+
+
+def test_header_counts_could_not_run_apart_from_measured():
+    sys.path.insert(0, str(REPO / "tools"))
+    import model_check_page as mcp
+    html = mcp.build({"sets": []}, updated="now", done=0, total=17, failed=3)
+    assert "0 of 17" in html and "3 could not run" in html
