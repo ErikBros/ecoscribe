@@ -13,6 +13,10 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP))
 
+from tests.idle import heavy_run_gate  # noqa: E402
+
+heavy_run_gate("lang_bench")  # GPU run: idle PC only, before anything heavy loads
+
 from faster_whisper import decode_audio  # noqa: E402
 
 from ecoscribe import winutil  # noqa: E402

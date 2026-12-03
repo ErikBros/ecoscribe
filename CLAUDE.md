@@ -62,6 +62,12 @@ python tools/build_mac.py                          # macOS .app + .dmg (on the M
 tools/mac_check.sh                                 # macOS test suite (on the Mac)
 ```
 
+**Heavy runs wait until Erik is away.** GPU tests, model comparisons and benches (`tools/*_bench.py`), batch
+jobs: anything that loads the GPU or runs for minutes starts only after 45 s of idle and stops the moment he
+touches the PC again. New heavy scripts call `heavy_run_gate()` from `tests/idle.py` before they start (children
+of a gated run pass `wait=False`); `-m gpu` and `-m win` tests wait in `tests/conftest.py`. Only when he asks for
+the run while at the PC: `ECOSCRIBE_FORCE_HEAVY=1`. (Since 2026-11-09, when a GPU run slowed the PC while it was in use.)
+
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:7510c1e2 -->
 ## Beads Issue Tracker

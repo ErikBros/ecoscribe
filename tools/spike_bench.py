@@ -90,6 +90,8 @@ def main(argv=None) -> int:
     ap.add_argument("--one", nargs=2, metavar=("MODEL", "COMPUTE"))
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
+    from tests.idle import heavy_run_gate
+    heavy_run_gate(Path(__file__).name, wait=not a.one)  # GPU run: idle PC only; the child stops with it
     if a.one:
         from ecoscribe import winutil
         try:
