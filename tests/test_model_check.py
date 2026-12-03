@@ -151,7 +151,8 @@ def test_page_shows_numbers_waiting_and_could_not_run():
                        rec("kb-whisper-large", "fleurs-sv", 0.0541, rtf=0.06),
                        {"model": "canary-1b-v2", "set": "fleurs-sv", "error": "NeMo does not install on Windows"}))
     assert "8.1 %" in html and "5.4 %" in html and "3.1 GB" in html
-    assert "20× real time" in html  # rtf 0.05: one minute of audio in three seconds
+    assert ">20×<" in html  # rtf 0.05: one minute of audio in three seconds
+    assert "So far: a clear gain" in html  # Qwen3-ASR and turbo not measured yet
     assert "could not run: NeMo does not install on Windows" in html
     assert "waiting for an idle PC" in html
     assert "KB-Whisper large for Swedish" in html  # the computed recommendation

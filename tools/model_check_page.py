@@ -34,21 +34,21 @@ h1 { font-size:34px; line-height:1.15; margin:0 0 10px; font-weight:600; letter-
 .verdict b { display:block; font-size:19px; margin-bottom:6px; }
 .verdict.win b { color:var(--green); } .verdict.keep b { color:var(--blue); } .verdict.wait b { color:var(--mute); }
 .verdict p { margin:0; font-size:14px; }
-.sets { display:grid; grid-template-columns:repeat(auto-fit, minmax(760px, 1fr)); gap:24px; }
+.sets { display:grid; grid-template-columns:repeat(auto-fit, minmax(640px, 1fr)); gap:24px; align-items:start; }
 section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px 26px 18px; }
 section h2 { margin:0; font-size:22px; font-weight:600; }
 section .src { color:var(--mute); font-size:13px; margin:2px 0 14px; }
-table { width:100%; border-collapse:collapse; }
+table { width:100%; border-collapse:collapse; table-layout:fixed; }
+col.m { width:32%; } col.w { width:30%; } col.d { width:11%; } col.s { width:9%; } col.v { width:10%; } col.c { width:8%; }
 th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute);
   font-weight:500; padding:6px 10px 8px; border-bottom:1px solid var(--line); }
-td { padding:10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+td { padding:10px; overflow-wrap:anywhere; border-bottom:1px solid var(--line); vertical-align:middle; }
 tr:last-child td { border-bottom:0; }
 td.num, th.num { text-align:right; font-family:"IBM Plex Mono", monospace; white-space:nowrap; }
 .model b { font-weight:600; } .model small { display:block; color:var(--mute); font-size:12px; }
-tr.base td { background:#f7f9fb; } tr.base .model b::after { content:"baseline"; margin-left:8px; font-size:11px;
-  font-weight:500; color:var(--blue); background:var(--blue-soft); padding:1px 7px; border-radius:9px; }
+tr.base td { background:#f7f9fb; } tr.base .model small { color:var(--blue); }
 tr.best td { background:var(--green-soft); }
-.wer { display:flex; align-items:center; gap:10px; min-width:240px; }
+.wer { display:flex; align-items:center; gap:10px; }
 .wer .track { flex:1; height:10px; background:var(--grey-soft); border-radius:5px; overflow:hidden; }
 .wer .track i { display:block; height:100%; background:var(--blue); border-radius:5px; }
 tr.best .wer .track i { background:var(--green); }
@@ -68,7 +68,7 @@ def _speed(rtf: float) -> str:
     if not rtf:
         return ""
     x = 1 / rtf
-    return f"{x:.0f}× real time" if x >= 10 else f"{x:.1f}× real time"
+    return f"{x:.0f}×" if x >= 10 else f"{x:.1f}×"
 
 
 def _gb(mb) -> str:
@@ -103,7 +103,8 @@ def _section(s: dict) -> str:
     best = rec["model"] if rec["verdict"] == "switch" else None
     body = "".join(_row(r, base["wer"] if base else None, top, best) for r in rows)
     return (f'<section><h2>{escape(s["name"])}</h2><p class="src">{escape(title)}. {escape(about)}</p>'
-            '<table><thead><tr><th>Model</th><th>Word error rate (lower is better)</th><th class="num">vs large-v3</th>'
+            '<table><colgroup><col class="m"><col class="w"><col class="d"><col class="s"><col class="v"><col class="c">'
+            '</colgroup><thead><tr><th>Model</th><th>Word error rate</th><th class="num">Change</th>'
             '<th class="num">Speed</th><th class="num">VRAM</th><th class="num">Clips</th></tr></thead>'
             f'<tbody>{body}</tbody></table></section>')
 
@@ -111,6 +112,8 @@ def _section(s: dict) -> str:
 def _verdict(s: dict) -> str:
     rec = s["recommendation"]
     head, cls = VERDICTS[rec["verdict"]]
+    if rec["provisional"] and rec["verdict"] != "waiting":
+        head = f"So far: {head[0].lower()}{head[1:]}"
     title, _ = SOURCES.get(s["source"], (s["source"], ""))
     return (f'<div class="verdict {cls}"><h3>{escape(s["name"])} · {escape(title)}</h3><b>{head}</b>'
             f'<p>{escape(rec["text"])}</p></div>')
@@ -134,9 +137,9 @@ errors and a full point less). Speed only breaks a tie. Nothing in the app chang
 <div class="verdicts">{"".join(_verdict(s) for s in sets)}</div>
 <div class="sets">{"".join(_section(s) for s in sets)}</div>
 <footer><p>Word error rate: wrong, missing and extra words divided by the words in the reference text, over all
-clips of the language, after lower-casing and removing punctuation (Greek accents count). Speed: seconds of audio
-transcribed per second on the RTX 3070 Ti, one clip at a time, language given. VRAM: graphics memory the model
-added while it ran.</p>
+clips of the language, after lower-casing and removing punctuation (Greek accents count); lower is better. Speed: seconds of audio
+transcribed per second on the RTX 3070 Ti (12× means a minute of audio in 5 seconds), one clip at a time, language given. VRAM: graphics memory the model
+added while it ran. Change: errors compared with large-v3 (minus is fewer errors).</p>
 <p>Each model runs in its own process, one at a time, only on an idle PC. A model that would not install or run
 on Windows shows why instead of numbers.</p></footer>
 </main></body></html>

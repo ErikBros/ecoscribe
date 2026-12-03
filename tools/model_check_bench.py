@@ -44,7 +44,7 @@ class Candidate:
 
 CANDIDATES = [
     Candidate("large-v3", "Whisper large-v3", "faster_whisper", "Systran/faster-whisper-large-v3",
-              note="today's model"),
+              note="today's model, the baseline"),
     Candidate("turbo", "Whisper large-v3 turbo", "faster_whisper", "large-v3-turbo", note="today's dictation model"),
     Candidate("kb-whisper-large", "KB-Whisper large", "faster_whisper", "KBLab/kb-whisper-large", ("sv",),
               note="large-v3 fine-tuned on Swedish by the National Library of Sweden"),
