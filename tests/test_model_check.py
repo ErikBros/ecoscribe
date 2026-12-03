@@ -404,3 +404,14 @@ def test_a_model_whose_python_is_still_installing_waits_unmarked(tmp_path):
     rows = {r["key"]: r for r in mcb.summary(mcb.load_results(bench / "results.jsonl"), ["fleurs-sv"],
                                              not_ready={"canary-1b-v2"})["sets"][0]["rows"]}
     assert rows["canary-1b-v2"]["status"] == mcb.NOT_READY
+
+
+def test_ready_means_the_package_is_installed_not_just_the_python(tmp_path):
+    canary = mcb.BY_KEY["canary-1b-v2"]
+    py = Path(mcb.python_for(canary, tmp_path))
+    py.parent.mkdir(parents=True)
+    py.write_bytes(b"")
+    assert not mcb.is_ready(canary, tmp_path)  # pip is still installing NeMo
+    (tmp_path / "venv-nemo" / "Lib" / "site-packages" / "nemo").mkdir(parents=True)
+    assert mcb.is_ready(canary, tmp_path)
+    assert mcb.is_ready(mcb.BY_KEY["large-v3"], tmp_path)  # the app's own Python

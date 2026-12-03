@@ -453,9 +453,16 @@ def _spawn(key: str, sets: list[str], bench: Path) -> tuple[int, str]:
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
+PACKAGES = {"qwen": "qwen_asr", "cohere": "transformers", "nemo": "nemo"}
+
+
 def is_ready(c: Candidate, bench: Path) -> bool:
-    """Its Python is installed (a bench venv may still be installing: the model waits, nothing is marked)."""
-    return Path(python_for(c, bench)).exists()
+    """Its Python and model library are installed (a bench venv may still be installing: the model waits,
+    nothing is marked)."""
+    venv = VENVS.get(c.backend)
+    if venv is None:
+        return True
+    return Path(python_for(c, bench)).exists() and (Path(bench) / venv / "Lib" / "site-packages" / PACKAGES[c.backend]).is_dir()
 
 
 def todo(results: dict, sets: list[str], ready) -> list[tuple[str, str]]:
