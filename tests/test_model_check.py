@@ -301,6 +301,8 @@ def test_someone_back_stops_the_run_without_marking_anything(tmp_path):
 
 def test_reasons_are_plain():
     assert mcb.reason(OSError("401 Client Error ... gated repo")) == "gated on Hugging Face (needs an account login)"
+    assert mcb.reason(RuntimeError("Access to model x/y is restricted. You must have access to it and be authenticated "
+                                   "to access it. Please log in.")) == mcb.GATED  # the real Hugging Face wording
     assert "graphics memory" in mcb.reason(RuntimeError("CUDA out of memory. Tried to allocate"))
     assert mcb.reason(ModuleNotFoundError("No module named 'nemo'", name="nemo")) == "nemo is not installed"
 

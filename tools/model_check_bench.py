@@ -265,7 +265,7 @@ def reason(e: BaseException) -> str:
     missing = re.search(r"no module named '([\w.]+)'", low)
     if missing:
         return f"{missing.group(1).split('.')[0]} is not installed"
-    if "gated" in low or "401" in low or "403" in low or "awaiting a review" in low:
+    if any(w in low for w in ("gated", "401", "403", "awaiting a review", "is restricted", "be authenticated")):
         return GATED
     if "out of memory" in low:
         return "out of graphics memory (8 GB card, the running app holds part of it)"
