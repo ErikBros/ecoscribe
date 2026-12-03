@@ -97,6 +97,10 @@ CAPABILITIES: dict[str, dict] = {
         "windows": "ecoscribe.platform.windows.desktop:reveal",
         "macos": "ecoscribe.platform.macos.desktop:reveal",
     },
+    "Speech processes run at full speed in the background": {  # dictado-n2gd
+        "windows": "ecoscribe.platform.windows.sysutil:full_speed",  # power throttling off: not on the efficiency cores
+        "macos": ("ticket", "dictado-ygi6"),  # does background QoS put the mlx work on the efficiency cores?
+    },
     "Mic list in Settings": {
         "windows": "ecoscribe.platform.windows.desktop:input_names",
         "macos": "ecoscribe.platform.macos.desktop:input_names",
