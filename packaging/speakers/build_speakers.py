@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 VERSION = "1.2.0"
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent.parent / "tools"))
+import build_cleanup  # noqa: E402  (dictado-7plc: builds clean up after themselves)
+
 OUT = Path(os.environ["USERPROFILE"]) / "ecoscribe-build"
 _OLD = Path(os.environ["USERPROFILE"]) / "dictado-build"  # where the venv and weights were made before the rename
 VENV_PY = next((d / "speakers-venv" / "Scripts" / "python.exe" for d in (OUT, _OLD)
@@ -28,6 +31,7 @@ def freeze() -> Path:
     env = dict(os.environ, DICTADO_SPEAKERS_MODEL=str(MODEL))
     subprocess.run([str(VENV_PY), "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(OUT / "speakers-dist"),
                     "--workpath", str(OUT / "speakers-work"), str(HERE / "speakers.spec")], check=True, env=env, cwd=str(HERE))
+    build_cleanup.remove([OUT / "speakers-work"])  # PyInstaller's scratch, rebuilt by --clean anyway
     exe = OUT / "speakers-dist" / "EcoscribeSpeakers" / "EcoscribeSpeakers.exe"
     size = sum(f.stat().st_size for f in exe.parent.rglob("*") if f.is_file())
     print(f"built {exe}  ({size / 1e9:.2f} GB)")
@@ -38,9 +42,10 @@ def installer() -> Path:
     subprocess.run([str(ISCC), f"/DAppVersion={VERSION}", f"/DDistDir={OUT / 'speakers-dist' / 'EcoscribeSpeakers'}",
                     f"/O{OUT}", str(HERE / "speakers.iss")], check=True)
     setup = OUT / f"Ecoscribe-Speakers-Setup-{VERSION}.exe"
-    dl = Path(os.environ["USERPROFILE"]) / "Downloads" / setup.name
-    shutil.copy2(setup, dl)
-    print(f"installer {setup}  ({setup.stat().st_size / 1e9:.2f} GB) -> {dl}")
+    # The installer holds the app now: the frozen app and the other installers go (no copy in Downloads)
+    old = build_cleanup.others(OUT, "Ecoscribe-Speakers-Setup-", keep=setup)
+    freed = build_cleanup.remove([*old, OUT / "speakers-dist", OUT / "speakers-work"])
+    print(f"installer {setup}  ({setup.stat().st_size / 1e9:.2f} GB); cleaned {freed / 1e9:.1f} GB")
     return setup
 
 

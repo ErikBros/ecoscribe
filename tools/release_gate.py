@@ -5,7 +5,12 @@
 
 The build folder is the installer's folder (dist\\Ecoscribe and the GPU runtime pack are next to it).
 Nothing is installed unless every line says PASS. The last lines always say plainly whether it was
-installed and whether it runs now. Old installers are listed for a delete OK, never deleted here.
+installed and whether it runs now.
+
+Cleanup (dictado-7plc): when the gate is done the build folder keeps only the Ecoscribe-Setup it checked, and the
+gate's unpacked runtime and PyInstaller's work folder go. dist\\Ecoscribe and the runtime pack go too, except
+after a FAIL (a rerun needs them; the next build overwrites them). Installers elsewhere (old copies in
+Downloads) are only listed for a delete OK.
 
 GPU runtime pack (dictado-7e1): the app has no CUDA DLLs; the gate checks the pack matches the manifest,
 is published where the app downloads it, and that the built app runs on the GPU with only the pack.
@@ -25,7 +30,9 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP))
+sys.path.insert(0, str(APP / "tools"))
 from ecoscribe import gpu_runtime  # noqa: E402
+import build_cleanup  # noqa: E402
 LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home()))
 DATA = LOCAL / "ecoscribe"
 APPDIR = LOCAL / "Programs" / "Ecoscribe"
@@ -220,6 +227,17 @@ def old_installers(keep: Path) -> list[Path]:
                   key=lambda p: tuple(int(x) for x in (setup_version(p) or "0").split(".")))
 
 
+def clean_build(setup: Path, m: dict | None, failed: bool) -> str:
+    """The build folder after the gate: one installer, no scratch; the build itself stays after a FAIL."""
+    gone = build_cleanup.others(OUT, "Ecoscribe-Setup-", keep=setup)
+    paths = [*gone, OUT / "gate-runtime", OUT / "work"]
+    if not failed:
+        paths += [OUT / "dist"] + ([runtime_zip(m)] if m else [])
+    freed = build_cleanup.remove(paths)
+    kept = " (dist and the runtime pack kept for a rerun)" if failed else ""
+    return f"Cleaned the build folder: {freed / 1e9:.1f} GB freed, {len(gone)} old installer(s) deleted{kept}"
+
+
 def status() -> dict:
     try:
         return json.loads((DATA / "status.json").read_text(encoding="utf-8"))
@@ -293,6 +311,10 @@ def run(setup: Path, do_install: bool) -> int:
         print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}", flush=True)
         if not ok:
             failed.append(name)
+    try:
+        print(clean_build(setup, m, bool(failed)), flush=True)
+    except OSError as e:  # a file in use; the gate's verdict stands
+        print(f"warning: build folder not fully cleaned ({type(e).__name__}: {e})")
     old = old_installers(setup)
     if old:
         print(f"\nOld installers ({sum(p.stat().st_size for p in old) / 1e9:.1f} GB), delete them (the owner's standing yes):")
