@@ -82,6 +82,11 @@ def add_cuda_dll_dirs() -> list[str]:
     return []
 
 
+def full_speed() -> bool:
+    """Windows' power-throttling opt-out (dictado-n2gd); macOS: nothing done here yet (FEATURES.md row)."""
+    return False
+
+
 def set_dpi_aware() -> None:
     pass
 

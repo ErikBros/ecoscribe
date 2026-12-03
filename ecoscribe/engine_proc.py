@@ -118,6 +118,7 @@ def worker_main(config_path: str | None = None) -> int:
     data = paths.data_dir()
     winutil.setup_logging(data / "engine-worker.log", logging.INFO)
     fault_log(data)
+    fast = winutil.full_speed()  # off the efficiency cores: large-v3 ~1.1 s there, ~0.73 s here (dictado-n2gd)
     winutil.add_cuda_dll_dirs()
     from .engine import Engine
     cfg = config.load(Path(config_path) if config_path else paths.config_path())
@@ -133,7 +134,8 @@ def worker_main(config_path: str | None = None) -> int:
         log.error("whisper on %s failed (%s; driver supports CUDA %s): noted, the next worker runs on the CPU",
                   cfg.whisper.device, reason, driver)
         return gpu.FAILED_RC
-    log.info("engine worker ready pid=%d device=%s load_s=%.1f", os.getpid(), engine.device, time.monotonic() - t0)
+    log.info("engine worker ready pid=%d device=%s load_s=%.1f full_speed=%s", os.getpid(), engine.device,
+             time.monotonic() - t0, "yes" if fast else "no")
     serve(engine, *std_pipes())
     return 0
 
