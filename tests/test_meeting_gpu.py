@@ -71,7 +71,7 @@ def test_dictation_latency_unchanged_during_a_job(tmp_path):
     if busy:
         pytest.skip(f"{busy}: latency can't be measured next to it")
     from ecoscribe.engine import dictation_model
-    from tests.engine_cfg import latency_limit_ms, latency_whisper, pinned_proxy
+    from tests.engine_cfg import job_transcribing, latency_limit_ms, latency_whisper, pinned_proxy
     e = pinned_proxy(tmp_path, whisper=latency_whisper(os.environ))
     clip = read_wav(FIX / "en_long.wav")
     e.transcribe(clip)  # cold start out of the way
@@ -88,7 +88,8 @@ def test_dictation_latency_unchanged_during_a_job(tmp_path):
     os.link(paths.data_dir() / "bench" / "long_60min.wav", d / "audio" / "long.wav")
     job = subprocess.Popen([sys.executable, "-m", "ecoscribe", "--transcribe", str(d)], cwd=str(APP))
     try:
-        time.sleep(15)  # job past loading, transcribing
+        if not job_transcribing(d, job):  # past its model load: a fixed 15 s ended inside it (dictado-cjfi)
+            pytest.fail("the file job never started transcribing: nothing to time dictation next to")
         busy = median_ms()
     finally:
         job.kill()

@@ -9,6 +9,8 @@ own, so the number is the same on every PC, whatever languages its user dictates
 """
 from __future__ import annotations
 
+import json
+import time
 from pathlib import Path
 
 from ecoscribe import config, paths, tomlw
@@ -55,3 +57,22 @@ def latency_limit_ms(whisper: WhisperCfg) -> int | None:
     (large-v3, for languages turbo handles poorly) has no fixed limit: the user's call, dictado-fgdc."""
     from ecoscribe.engine import dictation_model
     return LIMIT_MS if dictation_model(whisper) == dictation_model(WhisperCfg()) else None
+
+
+def job_transcribing(session_dir: Path, job, timeout_s: float = 300, clock=time.monotonic, sleep=time.sleep,
+                     poll_s: float = 0.5) -> bool:
+    """Wait until a --transcribe job has finished its first segment (progress.json done_s > 0), so a timing
+    taken next to it runs next to a transcribing job, not one still loading its model (dictado-cjfi: a fixed
+    15 s ended inside the load). False when the job exits first or nothing lands within timeout_s."""
+    end = clock() + timeout_s
+    path = Path(session_dir) / "progress.json"
+    while clock() < end:
+        if job.poll() is not None:
+            return False
+        try:
+            if json.loads(path.read_text(encoding="utf-8")).get("done_s", 0) > 0:
+                return True
+        except (OSError, ValueError):
+            pass
+        sleep(poll_s)
+    return False
