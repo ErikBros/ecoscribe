@@ -172,11 +172,29 @@ def _urlopen(url: str):
 
 
 def _seconds(path) -> float:
-    import wave
+    """Length of a WAV file. The wave module reads only integer PCM; FLEURS clips are 32-bit float, so the RIFF
+    chunks are read by hand: the data chunk's size over the format chunk's bytes per second."""
+    import struct
     try:
-        with wave.open(str(path), "rb") as w:
-            return round(w.getnframes() / w.getframerate(), 2)
-    except (OSError, EOFError, wave.Error):
+        with open(path, "rb") as f:
+            head = f.read(12)
+            if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+                return 0.0
+            byte_rate = 0
+            while True:
+                chunk = f.read(8)
+                if len(chunk) < 8:
+                    return 0.0
+                cid, size = chunk[:4], struct.unpack("<I", chunk[4:])[0]
+                if cid == b"fmt ":
+                    fmt = f.read(size)
+                    byte_rate = struct.unpack("<I", fmt[8:12])[0]
+                    f.seek(size % 2, 1)
+                elif cid == b"data":
+                    return round(size / byte_rate, 2) if byte_rate else 0.0
+                else:
+                    f.seek(size + size % 2, 1)
+    except (OSError, struct.error):
         return 0.0
 
 
@@ -317,7 +335,7 @@ def measure_set(key: str, set_id: str, clip_list: list[dict], transcribe, store_
         n = len(words(clip["ref"]))
         errors += round(wer(clip["ref"], text) * n)
         ref_words += n
-        audio_s += clip.get("audio_s") or 0
+        audio_s += clip.get("audio_s") or _seconds(clip["path"])  # manifests written before the float-WAV fix say 0
         peak = max(peak, vram())
     record = {"model": key, "set": set_id, "clips": len(clip_list), "ref_words": ref_words, "errors": errors,
               "audio_s": round(audio_s, 2), "proc_s": round(proc_s, 2), "vram_mb": max(peak - base_mb, 0),
@@ -443,9 +461,13 @@ def one(key: str, sets: list[str], bench: Path) -> int:
         try:
             r = measure_set(key, s, [cl for cl in clips(bench, s) if Path(cl["path"]).exists()], transcribe,
                             Path(bench) / "results.jsonl", vram=vram_mb, base_mb=base_mb)
-            print(f"{key} {s}: WER {r['errors'] / max(r['ref_words'], 1):.3f}", flush=True)
         except Exception as e:  # noqa: BLE001
             save_result(Path(bench) / "results.jsonl", {"model": key, "set": s, "error": reason(e)})
+            continue
+        try:  # a saved result stays: a parent that already stopped leaves no stdout (Errno 22 on Windows)
+            print(f"{key} {s}: WER {r['errors'] / max(r['ref_words'], 1):.3f}", flush=True)
+        except OSError:
+            pass
     return 0
 
 

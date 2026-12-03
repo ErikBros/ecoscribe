@@ -462,3 +462,33 @@ def test_header_counts_could_not_run_apart_from_measured():
     import model_check_page as mcp
     html = mcp.build({"sets": []}, updated="now", done=0, total=17, failed=3)
     assert "0 of 17" in html and "3 could not run" in html
+
+
+def test_seconds_reads_float_wav(tmp_path):
+    import struct
+    sr, n = 16000, 8000  # half a second of 32-bit float mono, as FLEURS ships it
+    data = b"\0" * (n * 4)
+    fmt = struct.pack("<HHIIHH", 3, 1, sr, sr * 4, 4, 32) + b"\0\0"
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"fact" + struct.pack("<I", 4) + struct.pack("<I", n) \
+        + b"data" + struct.pack("<I", len(data)) + data
+    p = tmp_path / "f.wav"
+    p.write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
+    assert mcb._seconds(p) == 0.5
+
+
+def test_a_print_failure_after_saving_keeps_the_result(tmp_path, monkeypatch, capsys):
+    bench = _bench_with_sets(tmp_path, ("sv",))
+    (bench / "clips" / "fleurs-sv" / "a.wav").write_bytes(b"x")
+    monkeypatch.setattr(mcb, "vram_mb", lambda: 0)
+    monkeypatch.setattr(mcb, "load_transcriber", lambda c, b: (lambda path, lang: "text"))
+    import builtins
+    real = builtins.print
+
+    def broken(*a, **k):
+        if a and "WER" in str(a[0]):
+            raise OSError(22, "Invalid argument")
+        return real(*a, **k)
+    monkeypatch.setattr(builtins, "print", broken)
+    assert mcb.one("large-v3", ["fleurs-sv"], bench) == 0
+    r = mcb.load_results(bench / "results.jsonl")[("large-v3", "fleurs-sv")]
+    assert "error" not in r and r["clips"] >= 1
