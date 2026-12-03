@@ -35,8 +35,12 @@ def _can_read_idle() -> bool:
 
 
 def _stop_now(what: str) -> None:
-    print(f"{what}: someone is using the PC again, stopping (rerun when it is idle)", flush=True)
-    os._exit(4)
+    try:  # a child's parent may have stopped first: its stdout pipe is gone and print raises (Errno 22 on Windows)
+        print(f"{what}: someone is using the PC again, stopping (rerun when it is idle)", flush=True)
+    except (OSError, ValueError):
+        pass
+    finally:
+        os._exit(4)  # always: a watcher that died on the print left the child running on the GPU
 
 
 def heavy_run_gate(what: str, *, wait: bool = True, min_idle_s: float = 45, max_wait_s: float | None = None,
