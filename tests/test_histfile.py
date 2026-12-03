@@ -42,3 +42,42 @@ def test_the_command_reaches_the_dictation_app():
     h("delete_dictation", {"ts": "2026-01-01T10:00:00"})
     assert calls[-1] == ("", "2026-01-01T10:00:00")
     assert commands.handler_for(object(), None)("delete_dictation", {"id": "a"})["ok"] is False
+
+
+def test_a_corrected_dictation_is_kept_as_a_voice_test(tmp_path):
+    """dictado-2zln: History > Edit keeps the audio and both texts, on this computer, for speech model checks."""
+    p = _hist(tmp_path, [{"id": "a", "ts": "2026-01-01T10:00:00", "text": "the purple walrus", "lang": "sv"}])
+    (tmp_path / "recent" / "a.wav").write_bytes(b"RIFF")
+    assert histfile.edit(p, "a", None, "the purple walrus ordered") is True
+    vt = tmp_path / histfile.VOICE_TESTS
+    assert (vt / "a.wav").read_bytes() == b"RIFF"
+    assert json.loads((vt / "a.json").read_text(encoding="utf-8")) == {
+        "text": "the purple walrus ordered", "heard": "the purple walrus", "lang": "sv", "ts": "2026-01-01T10:00:00"}
+    histfile.edit(p, "a", None, "the purple walrus ordered cakes")  # a second edit: the right text moves, what was heard stays
+    got = json.loads((vt / "a.json").read_text(encoding="utf-8"))
+    assert got["text"] == "the purple walrus ordered cakes" and got["heard"] == "the purple walrus"
+
+
+def test_no_voice_test_without_audio_or_without_a_change(tmp_path):
+    p = _hist(tmp_path, [{"id": "a", "ts": "t1", "text": "same"}, {"id": "b", "ts": "t2", "text": "old"}])
+    (tmp_path / "recent" / "a.wav").write_bytes(b"x")
+    histfile.edit(p, "a", None, "same")  # saved unchanged
+    histfile.edit(p, "b", None, "new")  # its audio is gone already
+    assert not (tmp_path / histfile.VOICE_TESTS).exists() or not any((tmp_path / histfile.VOICE_TESTS).iterdir())
+
+
+def test_deleting_the_dictation_deletes_its_voice_test(tmp_path):
+    p = _hist(tmp_path, [{"id": "a", "ts": "t1", "text": "one"}])
+    (tmp_path / "recent" / "a.wav").write_bytes(b"x")
+    histfile.edit(p, "a", None, "two")
+    histfile.delete(p, "a")
+    assert not any((tmp_path / histfile.VOICE_TESTS).iterdir())
+
+
+def test_voice_tests_keep_the_newest_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(histfile, "VOICE_TESTS_MAX", 2)
+    p = _hist(tmp_path, [{"id": f"r{i}", "ts": f"t{i}", "text": "x"} for i in range(3)])
+    for i in range(3):
+        (tmp_path / "recent" / f"r{i}.wav").write_bytes(b"x")
+        histfile.edit(p, f"r{i}", None, f"y{i}")
+    assert sorted(f.name for f in (tmp_path / histfile.VOICE_TESTS).glob("*.wav")) == ["r1.wav", "r2.wav"]

@@ -6,7 +6,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
+
+VOICE_TESTS = "voice-tests"  # dictado-2zln: corrected dictations, audio + the right text, for speech model checks
+VOICE_TESTS_MAX = 400  # newest only: about 0.3 GB of 16 kHz audio at most
 
 
 def _rewrite(path: Path, rid: str | None, ts: str | None, change) -> bool:
@@ -48,21 +52,56 @@ def delete(path: Path, rid: str | None = None, ts: str | None = None) -> bool:
     if not _rewrite(path, rid, ts, lambda rec: None):
         return False
     if rid:
-        try:
-            (Path(path).parent / "recent" / f"{Path(str(rid)).name}.wav").unlink()
-        except OSError:
-            pass
+        name = Path(str(rid)).name
+        for f in (Path(path).parent / "recent" / f"{name}.wav", Path(path).parent / VOICE_TESTS / f"{name}.wav",
+                  Path(path).parent / VOICE_TESTS / f"{name}.json"):
+            try:
+                f.unlink()
+            except OSError:
+                pass
     return True
 
 
 def edit(path: Path, rid: str | None, ts: str | None, text: str) -> bool:
     """History > Edit (dictado-1ph): the dictation's new text. The scores were about the old one."""
+    before = {}
+
     def change(rec):
+        before.update(rec)
         rec.update(text=text, edited=True)
         for k in ("clarity", "heard", "unsure"):
             rec.pop(k, None)
         return rec
-    return _rewrite(path, rid, ts, change)
+    if not _rewrite(path, rid, ts, change):
+        return False
+    if rid:
+        _keep_voice_test(Path(path).parent, Path(str(rid)).name, before, text)
+    return True
+
+
+def _keep_voice_test(folder: Path, name: str, rec: dict, text: str) -> None:
+    """A corrected dictation whose audio is still kept: the audio, the right text and what the engine heard,
+    on this computer only (dictado-2zln). A later edit moves the right text; what was heard stays the first."""
+    wav, vt = folder / "recent" / f"{name}.wav", folder / VOICE_TESTS
+    meta = vt / f"{name}.json"
+    try:
+        old = json.loads(meta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = None
+    if old is None and (not wav.exists() or text.strip() == str(rec.get("text", "")).strip()):
+        return
+    try:
+        vt.mkdir(exist_ok=True)
+        if old is None:
+            shutil.copyfile(wav, vt / f"{name}.wav")
+        out = {"text": text, "heard": (old or {}).get("heard", rec.get("text", "")),
+               "lang": rec.get("lang"), "ts": rec.get("ts")}
+        meta.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+        for f in sorted(vt.glob("*.wav"), key=lambda f: f.stat().st_mtime)[:-VOICE_TESTS_MAX]:
+            f.unlink(missing_ok=True)
+            f.with_suffix(".json").unlink(missing_ok=True)
+    except OSError:
+        pass  # the edit itself went through; a test clip is a nice-to-have
 
 
 def merge(path: Path, rid: str, fields: dict) -> bool:

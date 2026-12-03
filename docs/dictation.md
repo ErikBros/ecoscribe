@@ -113,6 +113,9 @@ closes it again.
 - **Retry ▾** on a recent dictation transcribes it again: **Again, detect the language**, or **Again, in** one of
   your languages. The new text is copied, ready to paste. The last 20 dictations keep their audio on your computer
   for this; older ones have no Retry.
+- **Edit** a recent dictation (one that still has Retry) and Ecoscribe keeps its audio with your corrected text in
+  `voice-tests` in its data folder, on this computer only. That is how a new speech model gets checked against
+  your own voice before it replaces today's. **Delete** on the dictation deletes its copy too; the newest 400 stay.
 - **Clear history** removes the list.
 - After a crash in the middle of a dictation, the dictation comes back in History (not pasted).
 
