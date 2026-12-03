@@ -59,6 +59,7 @@ CLEAR_REL = 0.10  # a clear gain: at least 10 % fewer errors than large-v3 ...
 CLEAR_ABS = 0.01  # ... and at least one point of WER
 TIE = 0.005  # clear winners within half a point of the best: the faster one
 WAITING = "waiting for an idle PC"
+NOT_READY = "waiting for its Python environment to install"
 
 
 def lang_of(set_id: str) -> str:
@@ -134,7 +135,7 @@ def recommend(results: dict, set_id: str) -> dict:
                     "The app changes only after your yes (a separate ticket)."}
 
 
-def summary(results: dict, sets: list[str]) -> dict:
+def summary(results: dict, sets: list[str], not_ready=()) -> dict:
     out = []
     for set_id in sets:
         lang = lang_of(set_id)
@@ -145,7 +146,7 @@ def summary(results: dict, sets: list[str]) -> dict:
             row = {"key": c.key, "label": c.label, "note": c.note, "baseline": c.key == BASELINE}
             r = results.get((c.key, set_id))
             if r is None:
-                row["status"] = WAITING
+                row["status"] = NOT_READY if c.key in not_ready else WAITING
             else:
                 s = score(r)
                 row.update(s)
@@ -452,6 +453,15 @@ def _spawn(key: str, sets: list[str], bench: Path) -> tuple[int, str]:
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
+def is_ready(c: Candidate, bench: Path) -> bool:
+    """Its Python is installed (a bench venv may still be installing: the model waits, nothing is marked)."""
+    return Path(python_for(c, bench)).exists()
+
+
+def todo(results: dict, sets: list[str], ready) -> list[tuple[str, str]]:
+    return [(k, s) for k, s in pending(results, sets) if ready(BY_KEY[k])]
+
+
 def counts(results: dict, sets: list[str]) -> tuple[int, int]:
     total = [(c.key, s) for c in CANDIDATES for s in sets if c.covers(lang_of(s))]
     return sum(1 for k in total if k in results), len(total)
@@ -463,7 +473,8 @@ def write_page(bench: Path, page: Path, state: str = "") -> None:
     import model_check_page
     results, sets = load_results(Path(bench) / "results.jsonl"), available_sets(bench)
     done, total = counts(results, sets)
-    html = model_check_page.build(summary(results, sets), updated=datetime.datetime.now().strftime("%d %b %H:%M"),
+    not_ready = {c.key for c in CANDIDATES if not is_ready(c, bench)}
+    html = model_check_page.build(summary(results, sets, not_ready), updated=datetime.datetime.now().strftime("%d %b %H:%M"),
                                   done=done, total=total, state=state)
     for target in dict.fromkeys([Path(bench) / "model-check.html", Path(page)]):
         try:  # the bench folder always gets a copy; a page on an unreachable share never stops the run
@@ -486,21 +497,22 @@ def meeting_busy() -> str | None:
     return None if ok else why
 
 
-def run_all(bench: Path, page: Path, spawn=_spawn, on_page=None, meeting=meeting_busy) -> int:
+def run_all(bench: Path, page: Path, spawn=_spawn, on_page=None, meeting=meeting_busy, ready=None) -> int:
     """Each candidate with sets still to measure, in its own child; the page is rebuilt after each model.
     Exit 4: someone is using the PC again (the child stopped) or a meeting needs the GPU; nothing is marked."""
     sets = available_sets(bench)
     store_path = Path(bench) / "results.jsonl"
+    ready = ready or (lambda c: is_ready(c, bench))
     for c in CANDIDATES:
-        todo = [s for k, s in pending(load_results(store_path), sets) if k == c.key]
-        if not todo:
+        mine = [s for k, s in todo(load_results(store_path), sets, ready) if k == c.key]
+        if not mine:
             continue
         busy = meeting()
         if busy:
             print(f"not now: {busy}", flush=True)
             return 4
-        print(f"{c.key}: {', '.join(todo)}", flush=True)
-        rc, out = spawn(c.key, todo, bench)
+        print(f"{c.key}: {', '.join(mine)}", flush=True)
+        rc, out = spawn(c.key, mine, bench)
         if rc == 4:
             return 4
         left = [s for k, s in pending(load_results(store_path), sets) if k == c.key]
@@ -513,7 +525,8 @@ def run_all(bench: Path, page: Path, spawn=_spawn, on_page=None, meeting=meeting
     return 0
 
 
-def loop(bench: Path, page: Path, run_once=None, sleep=None, retry_s: float = RETRY_S, max_rounds: int = 2000) -> int:
+def loop(bench: Path, page: Path, run_once=None, sleep=None, retry_s: float = RETRY_S, max_rounds: int = 2000,
+         ready=None) -> int:
     """Not heavy itself: reruns the gated `run` until every model is measured. Each `run` waits for an idle PC
     and stops when input comes back; the next round resumes from results.jsonl."""
     import subprocess
@@ -525,13 +538,17 @@ def loop(bench: Path, page: Path, run_once=None, sleep=None, retry_s: float = RE
         return subprocess.run([sys.executable, __file__, "run", "--bench", str(bench), "--page", str(page)],
                               cwd=str(APP), env=env).returncode
     run_once = run_once or default_run
+    ready = ready or (lambda c: is_ready(c, bench))
+
+    def left():
+        return todo(load_results(Path(bench) / "results.jsonl"), available_sets(bench), ready)
     for _ in range(max_rounds):
         write_page(bench, page)
-        if not pending(load_results(Path(bench) / "results.jsonl"), available_sets(bench)):
-            write_page(bench, page, state="Every model is measured.")
+        if not left():
+            write_page(bench, page, state="Every model that can run here is measured.")
             return 0
         rc = run_once()
-        if not pending(load_results(Path(bench) / "results.jsonl"), available_sets(bench)):
+        if not left():
             continue
         print(f"run ended with {rc}; next try in {retry_s:.0f} s", flush=True)
         sleep(retry_s)

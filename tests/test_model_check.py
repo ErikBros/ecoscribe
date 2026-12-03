@@ -232,6 +232,7 @@ def test_prep_voice_reads_the_private_set_in_place(tmp_path):
 # ---------------- the runner: one model per child, resume, stop, retry ----------------
 
 NO_MEETING = lambda: None  # noqa: E731  (never the real meetings.json of the PC running the tests)
+ALL_READY = lambda c: True  # noqa: E731  (every bench Python installed)
 
 
 def _bench_with_sets(tmp_path, langs=("sv", "el")):
@@ -265,7 +266,7 @@ def test_run_resumes_and_rebuilds_the_page_after_each_model(tmp_path):
         for s in sets:
             mcb.save_result(store_path, rec(key, s, 0.09))
         return 0, ""
-    rc = mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, on_page=lambda: pages.append(1), meeting=NO_MEETING)
+    rc = mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, on_page=lambda: pages.append(1), meeting=NO_MEETING, ready=ALL_READY)
     assert rc == 0
     assert [k for k, _ in calls] == ["turbo", "kb-whisper-large", "qwen3-asr-1.7b", "cohere-transcribe", "canary-1b-v2"]
     assert dict(calls)["kb-whisper-large"] == ["fleurs-sv"] and dict(calls)["cohere-transcribe"] == ["fleurs-el"]
@@ -282,7 +283,7 @@ def test_a_model_that_cannot_run_gets_its_reason(tmp_path):
         for s in sets:
             mcb.save_result(bench / "results.jsonl", rec(key, s, 0.1))
         return 0, ""
-    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING) == 0
+    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING, ready=ALL_READY) == 0
     r = mcb.load_results(bench / "results.jsonl")[("cohere-transcribe", "fleurs-el")]
     assert r["error"] == "gated on Hugging Face (needs an account login)"
     assert "could not run: gated" in (tmp_path / "page.html").read_text(encoding="utf-8")
@@ -295,7 +296,7 @@ def test_someone_back_stops_the_run_without_marking_anything(tmp_path):
     def spawn(key, sets, bench_dir):
         calls.append(key)
         return 4, "someone is using the PC again, stopping"
-    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING) == 4
+    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING, ready=ALL_READY) == 4
     assert calls == ["large-v3"] and mcb.load_results(bench / "results.jsonl") == {}
 
 
@@ -325,7 +326,8 @@ def test_loop_retries_until_everything_is_measured(tmp_path):
                     mcb.save_result(bench / "results.jsonl", rec(c.key, "fleurs-sv", 0.1))
             return 0
         return 4
-    assert mcb.loop(bench, tmp_path / "page.html", run_once=run_once, sleep=slept.append, retry_s=60) == 0
+    assert mcb.loop(bench, tmp_path / "page.html", run_once=run_once, sleep=slept.append, retry_s=60,
+                    ready=ALL_READY) == 0
     assert len(rounds) == 3 and slept == [60, 60]
     assert "3 of 3" not in (tmp_path / "page.html").read_text(encoding="utf-8")  # 5 Swedish candidates
     assert "5 of 5" in (tmp_path / "page.html").read_text(encoding="utf-8")
@@ -381,3 +383,24 @@ def test_page_write_failure_does_not_stop_the_run(tmp_path, monkeypatch):
     monkeypatch.setattr(mcb.os, "replace", replace)
     mcb.write_page(bench, bad)  # no exception
     assert (bench / "model-check.html").exists()  # the bench folder always has a copy
+
+
+def test_a_model_whose_python_is_still_installing_waits_unmarked(tmp_path):
+    bench = _bench_with_sets(tmp_path, ("sv",))
+    calls = []
+
+    def spawn(key, sets, bench_dir):
+        calls.append(key)
+        for s in sets:
+            mcb.save_result(bench / "results.jsonl", rec(key, s, 0.1))
+        return 0, ""
+    ready = lambda c: c.backend != "nemo"  # noqa: E731
+    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING, ready=ready) == 0
+    assert "canary-1b-v2" not in calls and ("canary-1b-v2", "fleurs-sv") not in mcb.load_results(bench / "results.jsonl")
+    rounds = []
+    assert mcb.loop(bench, tmp_path / "page.html", run_once=lambda: rounds.append(1) or 0, sleep=lambda s: None,
+                    ready=ready) == 0
+    assert rounds == []  # nothing else to measure: the loop ends, Canary stays waiting for its install
+    rows = {r["key"]: r for r in mcb.summary(mcb.load_results(bench / "results.jsonl"), ["fleurs-sv"],
+                                             not_ready={"canary-1b-v2"})["sets"][0]["rows"]}
+    assert rows["canary-1b-v2"]["status"] == mcb.NOT_READY
