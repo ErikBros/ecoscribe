@@ -34,6 +34,8 @@ def main(argv=None) -> int:
     ap.add_argument("--lang", default="en")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
+    from tests.idle import heavy_run_gate
+    heavy_run_gate("context_bench")  # GPU run: idle PC only
     from ecoscribe import winutil
     from ecoscribe.context import names_from_text
     from ecoscribe.models import ensure_local

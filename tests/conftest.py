@@ -64,12 +64,15 @@ def pytest_collection_modifyitems(config, items):
 def _desktop_tests_only_when_idle(request):
     """Tests marked `win` inject keys / use the clipboard / open windows: never while the user works.
     Before the first one: wait for 45 s of idle. Then a hook watches for REAL input (ours is
-    flagged as injected); if the user touches anything, the next desktop test waits again."""
+    flagged as injected); if the user touches anything, the next desktop test waits again.
+    `gpu` tests are heavy runs and wait the same way (2026-11-09: a GPU run while the user worked)."""
     global _GUARD
-    if request.node.get_closest_marker("win") is None or os.environ.get("ECOSCRIBE_FORCE_DESKTOP"):
+    from tests.idle import RealInputGuard, _can_read_idle, wait_idle
+    heavy = request.node.get_closest_marker("win") or request.node.get_closest_marker("gpu")
+    if (heavy is None or not _can_read_idle() or os.environ.get("ECOSCRIBE_FORCE_DESKTOP")
+            or os.environ.get("ECOSCRIBE_FORCE_HEAVY")):
         yield
         return
-    from tests.idle import RealInputGuard, wait_idle
     max_wait = float(os.environ.get("ECOSCRIBE_IDLE_WAIT", "600"))
     if _GUARD is None or _GUARD.tripped.is_set():
         if not wait_idle(45, max_wait):
