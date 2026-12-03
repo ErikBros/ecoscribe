@@ -24,6 +24,11 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.31.0": [
+        {"title": "Your fixes test new speech models", "text": "editing a recent dictation in History keeps its "
+         "recording and your fixed text on this computer, to test new speech models on your voice. Deleting the "
+         "dictation deletes it."},
+    ],
     "1.30.0": [
         {"title": "Install updates when you choose", "text": "Install now on Home gets the new version and installs it "
          "at once, then Ecoscribe opens again by itself. With Download by itself on, a pop-up asks Install now or Later."},
