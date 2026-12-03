@@ -124,3 +124,45 @@ def test_summary_rows_per_set():
     assert rows["turbo"]["status"] == "waiting for an idle PC"
     assert "cohere-transcribe" not in rows
     assert s["sets"][0]["recommendation"]["verdict"] == "keep"
+
+
+# ---------------- the results page (tools/model_check_page.py) ----------------
+
+pspec = importlib.util.spec_from_file_location("model_check_page", REPO / "tools" / "model_check_page.py")
+page = importlib.util.module_from_spec(pspec)
+pspec.loader.exec_module(page)
+
+
+def _page(results, sets=("fleurs-sv", "fleurs-el", "fleurs-en", "fleurs-es")):
+    return page.build(mcb.summary(results, list(sets)), updated="3 Dec 14:05", done=3, total=21)
+
+
+def test_page_has_a_section_and_every_candidate_per_language():
+    html = _page(store(rec("large-v3", "fleurs-sv", 0.08)))
+    for name in ("Swedish", "Greek", "English", "Spanish"):
+        assert f">{name}<" in html
+    assert html.count("KB-Whisper large") == 1  # Swedish only
+    assert html.count("Cohere Transcribe") == 3  # Greek, English, Spanish
+    assert html.count("Whisper large-v3 turbo") == 4
+
+
+def test_page_shows_numbers_waiting_and_could_not_run():
+    html = _page(store(rec("large-v3", "fleurs-sv", 0.0812, rtf=0.05, vram=3174),
+                       rec("kb-whisper-large", "fleurs-sv", 0.0541, rtf=0.06),
+                       {"model": "canary-1b-v2", "set": "fleurs-sv", "error": "NeMo does not install on Windows"}))
+    assert "8.1 %" in html and "5.4 %" in html and "3.1 GB" in html
+    assert "20× real time" in html  # rtf 0.05: one minute of audio in three seconds
+    assert "could not run: NeMo does not install on Windows" in html
+    assert "waiting for an idle PC" in html
+    assert "KB-Whisper large for Swedish" in html  # the computed recommendation
+    assert "3 of 21" in html and "3 Dec 14:05" in html
+
+
+def test_page_marks_the_voice_set_and_is_plain_text_safe():
+    html = _page(store({"model": "turbo", "set": "voice-sv", "error": "<script>x</script>"}), sets=("voice-sv",))
+    assert "Your own dictations" in html
+    assert "<script>x</script>" not in html and "&lt;script&gt;" in html
+
+
+def test_page_has_no_em_dashes():
+    assert "—" not in _page({})

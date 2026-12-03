@@ -149,7 +149,8 @@ def summary(results: dict, sets: list[str]) -> dict:
                 row.update(s)
                 row["status"] = f"could not run: {s['error']}" if "error" in s else "measured"
             rows.append(row)
-        out.append({"set": set_id, "lang": lang, "name": LANGS.get(lang, lang), "rows": rows,
+        out.append({"set": set_id, "source": set_id.split("-", 1)[0], "lang": lang, "name": LANGS.get(lang, lang),
+                    "rows": rows,
                     "recommendation": recommend(results, set_id)})
     return {"sets": out}
 
