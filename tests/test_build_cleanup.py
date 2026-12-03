@@ -1,5 +1,5 @@
 """Builds clean up after themselves (dictado-7plc): after the release gate and after the speaker add-on's
-installer, the build folder holds at most one installer per product and none of the work or dist folders."""
+installer, a single Setup file of each kind is left and the work and dist folders are gone."""
 import importlib.util
 import sys
 from pathlib import Path
