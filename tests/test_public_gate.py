@@ -164,6 +164,17 @@ def test_a_ship_worktree_catches_the_ticket_copies_its_own_branch_holds(ship_wor
 
 
 @needs_gitleaks
+def test_without_origin_main_a_ticket_copy_fails_closed(ship_worktree):
+    """dictado-0mgl: with no origin/main the guard can't tell published text from a copy, so it blocks."""
+    _git(ship_worktree["main"], "update-ref", "-d", "refs/remotes/origin/main")
+    r = _guard_text(ship_worktree["wt"], "What changed: kettle hums a quiet tune whenever the keeper\n",
+                    ship_worktree["env"])
+    assert r.returncode == 1 and "blocked, a check can't run" in r.stderr and "origin/main" in r.stderr, r.stderr
+    r = _guard_text(ship_worktree["wt"], "What changed: the pill fades out faster.\n", ship_worktree["env"])
+    assert r.returncode == 0, r.stderr
+
+
+@needs_gitleaks
 def test_ci_mode_still_runs_gitleaks(private, monkeypatch):
     monkeypatch.setenv("ECOSCRIBE_GATE_CI", "1")
     assert guard.check_text(f"see {FAKE_HOME}") and not guard.check_text(SAID)
