@@ -66,3 +66,16 @@ def test_rule_is_written_down():
     for doc in ("CLAUDE.md", ".claude/ship-profile.md"):
         text = (APP / doc).read_text(encoding="utf-8")
         assert "heavy_run_gate" in text, f"{doc} does not carry the heavy-run idle rule"
+
+
+def test_stop_exits_even_when_the_print_fails(monkeypatch):
+    """A child whose parent stopped first has no stdout left; it must still exit, not keep using the GPU."""
+    import builtins
+
+    def broken(*a, **k):
+        raise OSError(22, "Invalid argument")
+    exits = []
+    monkeypatch.setattr(builtins, "print", broken)
+    monkeypatch.setattr(idle.os, "_exit", lambda code: exits.append(code))
+    idle._stop_now("bench")
+    assert exits == [4]
