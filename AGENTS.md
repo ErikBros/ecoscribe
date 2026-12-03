@@ -129,7 +129,9 @@ comments; titles are fine):
   runs it weekly (`--weekly`). Hits looked at and found harmless go in `tools/audit_reviewed.txt` with the reason.
 
 It fails closed: no gitleaks, no ticket store (`bd export`) or no app data folder blocks instead of
-passing. Hits name where (check, ticket id, line), never the text.
+passing. Ticket text already in the files on `origin/main` is public and passes; the checked-out branch's
+own files never excuse a copy, so a /ship worktree gets the same answer as the main checkout.
+Hits name where (check, ticket id, line), never the text.
 
 **Rewrite, don't copy.** Read the ticket, then say it in new words: what changed for the user and why.
 No dictation or meeting text, no quotes of the user, no pasted ticket paragraphs. PR body outline:

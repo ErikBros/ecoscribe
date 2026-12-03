@@ -107,6 +107,62 @@ def test_text_mode_end_to_end(private, tmp_path, capsys):
     assert "personal-home-path" in err and "jdoe" not in err and "lemon" not in err
 
 
+TICKET_NOTE = "the brass compass points north whenever the evening ferry leaves port"
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=demo", "-c", "user.email=demo@example.invalid", "-c", "commit.gpgsign=false",
+                    "-c", f"core.hooksPath={cwd / '.no-hooks'}", *args], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def ship_worktree(private, tmp_path):
+    """dictado-0mgl: a throwaway repo with the guard in it, its main published (TICKET_NOTE is on it), and a
+    ship-style worktree whose branch commit copies the ticket description into a tracked file."""
+    tickets = json.loads(private["tickets"].read_text(encoding="utf-8"))
+    tickets["notes"] = TICKET_NOTE
+    private["tickets"].write_text(json.dumps(tickets) + "\n", encoding="utf-8")
+    main = tmp_path / "repo"
+    (main / "tools").mkdir(parents=True)
+    for name in ("tools/privacy_guard.py", "tools/make_fixtures.py", ".gitleaks.toml"):
+        shutil.copy(REPO / name, main / name)
+    (main / "docs.md").write_text(f"Published: {TICKET_NOTE}.\n", encoding="utf-8")
+    _git(main, "init", "-q", "-b", "main")
+    _git(main, "add", "-A")
+    _git(main, "commit", "-q", "-m", "first")
+    _git(main, "update-ref", "refs/remotes/origin/main", "HEAD")
+    wt = tmp_path / "ship-wt-demo"
+    _git(main, "worktree", "add", "-q", "-b", "ship/demo", str(wt))
+    (wt / "notes.md").write_text(f"Copied: {TICKET_DESC}.\n", encoding="utf-8")
+    _git(wt, "add", "-A")
+    _git(wt, "commit", "-q", "-m", "branch work")
+    env = {**os.environ, "ECOSCRIBE_PRIVACY_RULES": str(tmp_path / "no-local-rules.toml")}
+    return {"main": main, "wt": wt, "env": env, "tmp": tmp_path}
+
+
+def _guard_text(where: Path, body: str, env: dict) -> subprocess.CompletedProcess:
+    f = where.parent / "body.md"
+    f.write_text(body, encoding="utf-8")
+    return subprocess.run([sys.executable, "tools/privacy_guard.py", "text", "--file", str(f)], cwd=where, env=env,
+                          capture_output=True, text=True)
+
+
+@needs_gitleaks
+def test_a_ship_worktree_catches_the_ticket_copies_its_own_branch_holds(ship_worktree):
+    """dictado-0mgl: from a worktree, text the branch itself copied from a ticket is still a copy, as it is
+    from the main checkout; only what is on origin/main is already public."""
+    copy = "What changed: kettle hums a quiet tune whenever the keeper\n"
+    for where in (ship_worktree["wt"], ship_worktree["main"]):
+        r = _guard_text(where, copy, ship_worktree["env"])
+        assert r.returncode == 1 and "ticket-copy check" in r.stderr and "demo-1a description" in r.stderr, \
+            (where.name, r.stderr)
+        assert "kettle" not in r.stderr
+    published = "Why: the brass compass points north whenever the ferry leaves\n"
+    for where in (ship_worktree["wt"], ship_worktree["main"]):
+        r = _guard_text(where, published, ship_worktree["env"])
+        assert r.returncode == 0, (where.name, r.stderr)
+
+
 @needs_gitleaks
 def test_ci_mode_still_runs_gitleaks(private, monkeypatch):
     monkeypatch.setenv("ECOSCRIBE_GATE_CI", "1")
