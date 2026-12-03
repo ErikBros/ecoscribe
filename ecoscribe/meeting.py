@@ -249,6 +249,7 @@ def main(session_dir: str) -> int:
     winutil.setup_logging(d / "worker.log", logging.INFO)
     for noisy in ("faster_whisper", "httpx", "huggingface_hub"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    winutil.full_speed()  # live chunks off the efficiency cores, like the engine worker (dictado-n2gd)
     winutil.add_cuda_dll_dirs()
     full = config.load(paths.config_path())
     from .calendar_ics import session_words
