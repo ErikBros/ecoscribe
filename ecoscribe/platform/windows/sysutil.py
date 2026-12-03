@@ -81,6 +81,27 @@ def add_cuda_dll_dirs() -> list[str]:
     return added
 
 
+class _Throttle(ctypes.Structure):  # PROCESS_POWER_THROTTLING_STATE
+    _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
+
+
+def full_speed() -> bool:
+    """Opt this process out of Windows' power throttling (EcoQoS): True when Windows took it.
+
+    Windows runs a windowless process such as the engine worker as background work on a hybrid CPU's
+    efficiency cores. The speech model's decode loop is CPU-bound, so large-v3 took ~1.1 s per 9 s clip
+    there and ~0.73 s on the performance cores (i5-14400F, 2026-12-03, dictado-n2gd)."""
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        state = _Throttle(1, 1, 0)  # version 1; EXECUTION_SPEED is ours to set, and off
+        return bool(k32.SetProcessInformation(k32.GetCurrentProcess(), 4, ctypes.byref(state),  # ProcessPowerThrottling
+                                              ctypes.sizeof(state)))
+    except (OSError, AttributeError):  # Windows older than 10 1709: no power throttling to turn off
+        return False
+
+
 def set_dpi_aware() -> None:
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)

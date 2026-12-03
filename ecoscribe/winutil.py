@@ -1,4 +1,4 @@
-"""Process helpers: logging here; single instance, CUDA DLL dirs, DPI and hard exit per platform."""
+"""Process helpers: logging here; single instance, CUDA DLL dirs, DPI, full speed and hard exit per platform."""
 from __future__ import annotations
 
 import logging
@@ -17,6 +17,6 @@ def setup_logging(path: Path, level: int = logging.INFO) -> None:
 
 
 if sys.platform == "darwin":  # macOS: file lock, no CUDA/DPI, os._exit (ecoscribe/platform/macos/sysutil.py)
-    from .platform.macos.sysutil import add_cuda_dll_dirs, hard_exit, release_instance, set_dpi_aware, single_instance  # noqa: F401
+    from .platform.macos.sysutil import add_cuda_dll_dirs, full_speed, hard_exit, release_instance, set_dpi_aware, single_instance  # noqa: F401
 else:  # named mutex, CUDA DLL dirs, TerminateProcess (ecoscribe/platform/windows/sysutil.py)
-    from .platform.windows.sysutil import add_cuda_dll_dirs, hard_exit, release_instance, set_dpi_aware, single_instance  # noqa: F401
+    from .platform.windows.sysutil import add_cuda_dll_dirs, full_speed, hard_exit, release_instance, set_dpi_aware, single_instance  # noqa: F401
