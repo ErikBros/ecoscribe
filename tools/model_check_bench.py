@@ -1,8 +1,9 @@
 """Speech model check (dictado-vxs4): newer free speech models against Whisper large-v3, per language.
 
 WER, speed (real-time factor) and VRAM of each candidate on public FLEURS test clips (Swedish, Greek, English,
-Spanish), plus the private voice test set (dictado-2zln) when it exists on this PC. Accuracy first: a candidate is
-recommended only when its WER beats large-v3 clearly; speed only breaks ties. Nothing in the app changes.
+Spanish), plus the private voice test set (dictado-2zln) once a language has 20 corrected dictations on this PC.
+Accuracy first: a candidate is recommended only when its WER beats large-v3 clearly; speed only breaks ties.
+Nothing in the app changes.
 
 Everything it writes stays on this PC, under %USERPROFILE%\\ecoscribe-bench (or ECOSCRIBE_BENCH_DIR): clips,
 results.jsonl, models. The results page goes where --page says (the local decision page). Never in git.
@@ -229,8 +230,12 @@ def prep_fleurs(lang: str, bench: Path, per_lang: int = 80, opener=_urlopen) -> 
     return len(entries)
 
 
-def prep_voice(src: Path, bench: Path) -> dict:
-    """The private voice test set (dictado-2zln), read where the app keeps it: audio is never copied."""
+VOICE_MIN = 20  # the loop adds a language's voice set once it has this many corrected dictations
+
+
+def prep_voice(src: Path, bench: Path, min_clips: int = 1, keep_existing: bool = False) -> dict:
+    """The private voice test set (dictado-2zln), read where the app keeps it: audio is never copied.
+    keep_existing: a language's set, once written, stays as it is, so every model is measured on the same clips."""
     by_lang: dict[str, list] = {}
     for meta in sorted(Path(src).glob("*.json")) if Path(src).is_dir() else []:
         wav = meta.with_suffix(".wav")
@@ -240,9 +245,14 @@ def prep_voice(src: Path, bench: Path) -> dict:
             continue
         if d.get("lang") in LANGS and wav.exists() and str(d.get("text", "")).strip():
             by_lang.setdefault(d["lang"], []).append({"path": str(wav), "ref": d["text"], "audio_s": _seconds(wav)})
+    made = {}
     for lang, entries in by_lang.items():
-        _write_manifest(Path(bench) / "clips" / f"voice-{lang}", entries)
-    return {lang: len(e) for lang, e in by_lang.items()}
+        folder = Path(bench) / "clips" / f"voice-{lang}"
+        if len(entries) < min_clips or (keep_existing and (folder / "manifest.json").exists()):
+            continue
+        _write_manifest(folder, entries)
+        made[lang] = len(entries)
+    return made
 
 
 def voice_tests_dir() -> Path:
@@ -533,7 +543,7 @@ def run_all(bench: Path, page: Path, spawn=_spawn, on_page=None, meeting=meeting
 
 
 def loop(bench: Path, page: Path, run_once=None, sleep=None, retry_s: float = RETRY_S, max_rounds: int = 2000,
-         ready=None) -> int:
+         ready=None, voice_src: Path | None = None) -> int:
     """Not heavy itself: reruns the gated `run` until every model is measured. Each `run` waits for an idle PC
     and stops when input comes back; the next round resumes from results.jsonl."""
     import subprocess
@@ -550,6 +560,10 @@ def loop(bench: Path, page: Path, run_once=None, sleep=None, retry_s: float = RE
     def left():
         return todo(load_results(Path(bench) / "results.jsonl"), available_sets(bench), ready)
     for _ in range(max_rounds):
+        try:  # the private voice set joins once there are enough corrected dictations
+            prep_voice(voice_src or voice_tests_dir(), bench, min_clips=VOICE_MIN, keep_existing=True)
+        except OSError as e:
+            print(f"voice set not read: {e}", flush=True)
         write_page(bench, page)
         if not left():
             write_page(bench, page, state="Every model that can run here is measured.")

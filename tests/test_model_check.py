@@ -327,7 +327,7 @@ def test_loop_retries_until_everything_is_measured(tmp_path):
             return 0
         return 4
     assert mcb.loop(bench, tmp_path / "page.html", run_once=run_once, sleep=slept.append, retry_s=60,
-                    ready=ALL_READY) == 0
+                    ready=ALL_READY, voice_src=tmp_path / "no-voice-tests") == 0
     assert len(rounds) == 3 and slept == [60, 60]
     assert "3 of 3" not in (tmp_path / "page.html").read_text(encoding="utf-8")  # 5 Swedish candidates
     assert "5 of 5" in (tmp_path / "page.html").read_text(encoding="utf-8")
@@ -399,7 +399,7 @@ def test_a_model_whose_python_is_still_installing_waits_unmarked(tmp_path):
     assert "canary-1b-v2" not in calls and ("canary-1b-v2", "fleurs-sv") not in mcb.load_results(bench / "results.jsonl")
     rounds = []
     assert mcb.loop(bench, tmp_path / "page.html", run_once=lambda: rounds.append(1) or 0, sleep=lambda s: None,
-                    ready=ready) == 0
+                    ready=ready, voice_src=tmp_path / "no-voice-tests") == 0
     assert rounds == []  # nothing else to measure: the loop ends, Canary stays waiting for its install
     rows = {r["key"]: r for r in mcb.summary(mcb.load_results(bench / "results.jsonl"), ["fleurs-sv"],
                                              not_ready={"canary-1b-v2"})["sets"][0]["rows"]}
@@ -415,3 +415,20 @@ def test_ready_means_the_package_is_installed_not_just_the_python(tmp_path):
     (tmp_path / "venv-nemo" / "Lib" / "site-packages" / "nemo").mkdir(parents=True)
     assert mcb.is_ready(canary, tmp_path)
     assert mcb.is_ready(mcb.BY_KEY["large-v3"], tmp_path)  # the app's own Python
+
+
+def test_voice_set_joins_once_it_is_big_enough_then_stays_fixed(tmp_path):
+    vt, out = tmp_path / "voice-tests", tmp_path / "bench"
+    vt.mkdir()
+
+    def add(name, lang):
+        _wav(vt / f"{name}.wav", 1.0)
+        (vt / f"{name}.json").write_text(json.dumps({"text": "invented words", "lang": lang}), encoding="utf-8")
+    for i in range(3):
+        add(f"s{i}", "sv")
+    assert mcb.prep_voice(vt, out, min_clips=4, keep_existing=True) == {}  # too few to say anything yet
+    add("s3", "sv")
+    assert mcb.prep_voice(vt, out, min_clips=4, keep_existing=True) == {"sv": 4}
+    add("s4", "sv")
+    assert mcb.prep_voice(vt, out, min_clips=4, keep_existing=True) == {}  # fixed: every model gets the same clips
+    assert len(mcb.clips(out, "voice-sv")) == 4
