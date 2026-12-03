@@ -323,3 +323,31 @@ def test_loop_retries_until_everything_is_measured(tmp_path):
     assert len(rounds) == 3 and slept == [60, 60]
     assert "3 of 3" not in (tmp_path / "page.html").read_text(encoding="utf-8")  # 5 Swedish candidates
     assert "5 of 5" in (tmp_path / "page.html").read_text(encoding="utf-8")
+
+
+# ---------------- fetch: models downloaded ahead of the idle window (no GPU) ----------------
+
+def test_fetch_marks_a_model_it_cannot_download(tmp_path):
+    bench = _bench_with_sets(tmp_path, ("sv", "el"))
+
+    def download(c, bench_dir):
+        if c.key == "cohere-transcribe":
+            raise OSError("401 Client Error: Access to model is restricted, gated repo")
+        return "ok"
+    got = mcb.fetch_all(bench, download=download)
+    assert got["cohere-transcribe"] == mcb.GATED and got["large-v3"] == "ok"
+    res = mcb.load_results(bench / "results.jsonl")
+    assert res[("cohere-transcribe", "fleurs-el")]["error"] == mcb.GATED
+    assert list(res) == [("cohere-transcribe", "fleurs-el")]  # the rest stays waiting for the GPU run
+
+
+def test_whisper_models_use_the_app_copy_or_the_bench_folder(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(mcb, "_models", lambda: type("M", (), {
+        "is_local": staticmethod(lambda name: name == "large-v3-turbo"),
+        "ensure_local": staticmethod(lambda name, root=None, cache_dir=None: seen.update(name=name, root=root,
+                                                                                    cache=cache_dir) or root / name),
+    }))
+    assert mcb.whisper_dir(mcb.BY_KEY["turbo"], tmp_path) == "large-v3-turbo"  # the app's own copy
+    mcb.whisper_dir(mcb.BY_KEY["kb-whisper-large"], tmp_path)
+    assert seen == {"name": "KBLab/kb-whisper-large", "root": tmp_path / "models", "cache": tmp_path / "hf"}

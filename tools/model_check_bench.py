@@ -8,6 +8,7 @@ Everything it writes stays on this PC, under %USERPROFILE%\\ecoscribe-bench (or 
 results.jsonl, models. The results page goes where --page says (the local decision page). Never in git.
 
     python tools/model_check_bench.py prep [--per-lang 80]     # download the clips (no GPU, any time)
+    python tools/model_check_bench.py fetch --page PAGE.html   # download the models (no GPU, any time)
     python tools/model_check_bench.py run  --page PAGE.html    # GPU: waits for an idle PC, stops when input returns
     python tools/model_check_bench.py loop --page PAGE.html    # retries `run` until every model is measured
     python tools/model_check_bench.py page --page PAGE.html    # rebuild the page from the results so far
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -260,6 +262,9 @@ def reason(e: BaseException) -> str:
     low = msg.lower()
     if isinstance(e, ModuleNotFoundError) and getattr(e, "name", None):
         return f"{e.name.split('.')[0]} is not installed"
+    missing = re.search(r"no module named '([\w.]+)'", low)
+    if missing:
+        return f"{missing.group(1).split('.')[0]} is not installed"
     if "gated" in low or "401" in low or "403" in low or "awaiting a review" in low:
         return GATED
     if "out of memory" in low:
@@ -306,6 +311,59 @@ def measure_set(key: str, set_id: str, clip_list: list[dict], transcribe, store_
     return record
 
 
+def _models():
+    from ecoscribe import models
+    return models
+
+
+def whisper_dir(c: Candidate, bench: Path) -> str:
+    """The app's own copy of a Whisper model when it has one, else a copy in the bench folder (downloaded once)."""
+    m = _models()
+    if m.is_local(c.repo):
+        return c.repo
+    return str(m.ensure_local(c.repo, root=Path(bench) / "models", cache_dir=Path(bench) / "hf"))
+
+
+def _download(c: Candidate, bench: Path) -> str:
+    """Fetch one candidate's files (no GPU). Whisper models in this Python, the rest in their bench Python."""
+    import subprocess
+    if c.backend == "faster_whisper":
+        whisper_dir(c, bench)
+        return "ok"
+    py = python_for(c, bench)
+    if not Path(py).exists():
+        raise RuntimeError(f"its Python environment is not set up ({Path(py).parent.parent.name})")
+    probe = {"qwen": "import qwen_asr", "cohere": "import transformers", "nemo": "import nemo.collections.asr"}[c.backend]
+    code = f"{probe}\nfrom huggingface_hub import snapshot_download\nsnapshot_download({c.repo!r})"
+    p = subprocess.run([py, "-c", code], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "HF_HOME": str(Path(bench) / "hf")}, timeout=3 * 3600)
+    if p.returncode:
+        raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ["download failed"])[-1])
+    return "ok"
+
+
+def fetch_all(bench: Path, download=_download) -> dict:
+    """Download every candidate ahead of the idle window. One that cannot be fetched (gated, will not install)
+    gets its could-not-run row now, so the page says why at once."""
+    sets = available_sets(bench)
+    store_path = Path(bench) / "results.jsonl"
+    out = {}
+    for c in CANDIDATES:
+        mine = [s for s in sets if c.covers(lang_of(s))]
+        if not mine:
+            continue
+        try:
+            out[c.key] = download(c, bench)
+        except Exception as e:  # noqa: BLE001
+            out[c.key] = reason(e)
+            done = load_results(store_path)
+            for s in mine:
+                if (c.key, s) not in done:
+                    save_result(store_path, {"model": c.key, "set": s, "error": out[c.key]})
+        print(f"{c.key}: {out[c.key]}", flush=True)
+    return out
+
+
 def load_transcriber(c: Candidate, bench: Path):
     """(path, lang) -> text for one candidate, loaded on the GPU."""
     if c.backend == "faster_whisper":
@@ -313,7 +371,8 @@ def load_transcriber(c: Candidate, bench: Path):
         winutil.add_cuda_dll_dirs()
         from faster_whisper import WhisperModel, decode_audio
         cfg = config.load(paths.config_path()).transcribe
-        m = WhisperModel(str(models.for_transcribe(c.repo, cfg)), device="cuda", compute_type=cfg.compute_type)
+        m = WhisperModel(str(models.for_transcribe(whisper_dir(c, bench), cfg)), device="cuda",
+                         compute_type=cfg.compute_type, local_files_only=True)
         _KEEP.append(m)  # never destroy a CTranslate2 model in-process (runbook §10)
 
         def run(path, lang):
@@ -465,7 +524,7 @@ def loop(bench: Path, page: Path, run_once=None, sleep=None, retry_s: float = RE
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=["prep", "run", "loop", "page", "one"])
+    ap.add_argument("command", choices=["prep", "fetch", "run", "loop", "page", "one"])
     ap.add_argument("args", nargs="*", help="one: MODEL SET [SET ...] (used by run)")
     ap.add_argument("--bench", type=Path, default=BENCH)
     ap.add_argument("--page", type=Path, default=BENCH / "model-check.html")
@@ -476,6 +535,10 @@ def main(argv=None) -> int:
             print(f"fleurs-{lang}: {prep_fleurs(lang, a.bench, a.per_lang)} clips", flush=True)
         for lang, n in prep_voice(voice_tests_dir(), a.bench).items():
             print(f"voice-{lang}: {n} clips", flush=True)
+        return 0
+    if a.command == "fetch":
+        fetch_all(a.bench)
+        write_page(a.bench, a.page)
         return 0
     if a.command == "page":
         write_page(a.bench, a.page)
