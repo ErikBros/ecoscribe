@@ -465,21 +465,40 @@ def write_page(bench: Path, page: Path, state: str = "") -> None:
     done, total = counts(results, sets)
     html = model_check_page.build(summary(results, sets), updated=datetime.datetime.now().strftime("%d %b %H:%M"),
                                   done=done, total=total, state=state)
-    Path(page).parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(page).with_suffix(".tmp")
-    tmp.write_text(html, encoding="utf-8")
-    os.replace(tmp, page)
+    for target in dict.fromkeys([Path(bench) / "model-check.html", Path(page)]):
+        try:  # the bench folder always gets a copy; a page on an unreachable share never stops the run
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(html, encoding="utf-8")
+            os.replace(tmp, target)
+        except OSError as e:
+            print(f"page not written to {target}: {e}", flush=True)
 
 
-def run_all(bench: Path, page: Path, spawn=_spawn, on_page=None) -> int:
+def meeting_busy() -> str | None:
+    """Why the GPU belongs to the app right now (a call recording, a transcript running or queued), else None."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import release_gate
+        ok, why = release_gate.check_no_meeting()
+    except Exception as e:  # noqa: BLE001  (can't tell: play safe)
+        return f"meeting state unreadable ({type(e).__name__})"
+    return None if ok else why
+
+
+def run_all(bench: Path, page: Path, spawn=_spawn, on_page=None, meeting=meeting_busy) -> int:
     """Each candidate with sets still to measure, in its own child; the page is rebuilt after each model.
-    Exit 4: someone is using the PC again (the child stopped), nothing is marked."""
+    Exit 4: someone is using the PC again (the child stopped) or a meeting needs the GPU; nothing is marked."""
     sets = available_sets(bench)
     store_path = Path(bench) / "results.jsonl"
     for c in CANDIDATES:
         todo = [s for k, s in pending(load_results(store_path), sets) if k == c.key]
         if not todo:
             continue
+        busy = meeting()
+        if busy:
+            print(f"not now: {busy}", flush=True)
+            return 4
         print(f"{c.key}: {', '.join(todo)}", flush=True)
         rc, out = spawn(c.key, todo, bench)
         if rc == 4:

@@ -231,6 +231,9 @@ def test_prep_voice_reads_the_private_set_in_place(tmp_path):
 
 # ---------------- the runner: one model per child, resume, stop, retry ----------------
 
+NO_MEETING = lambda: None  # noqa: E731  (never the real meetings.json of the PC running the tests)
+
+
 def _bench_with_sets(tmp_path, langs=("sv", "el")):
     bench = tmp_path / "bench"
     for lang in langs:
@@ -262,7 +265,7 @@ def test_run_resumes_and_rebuilds_the_page_after_each_model(tmp_path):
         for s in sets:
             mcb.save_result(store_path, rec(key, s, 0.09))
         return 0, ""
-    rc = mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, on_page=lambda: pages.append(1))
+    rc = mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, on_page=lambda: pages.append(1), meeting=NO_MEETING)
     assert rc == 0
     assert [k for k, _ in calls] == ["turbo", "kb-whisper-large", "qwen3-asr-1.7b", "cohere-transcribe", "canary-1b-v2"]
     assert dict(calls)["kb-whisper-large"] == ["fleurs-sv"] and dict(calls)["cohere-transcribe"] == ["fleurs-el"]
@@ -279,7 +282,7 @@ def test_a_model_that_cannot_run_gets_its_reason(tmp_path):
         for s in sets:
             mcb.save_result(bench / "results.jsonl", rec(key, s, 0.1))
         return 0, ""
-    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn) == 0
+    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING) == 0
     r = mcb.load_results(bench / "results.jsonl")[("cohere-transcribe", "fleurs-el")]
     assert r["error"] == "gated on Hugging Face (needs an account login)"
     assert "could not run: gated" in (tmp_path / "page.html").read_text(encoding="utf-8")
@@ -292,7 +295,7 @@ def test_someone_back_stops_the_run_without_marking_anything(tmp_path):
     def spawn(key, sets, bench_dir):
         calls.append(key)
         return 4, "someone is using the PC again, stopping"
-    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn) == 4
+    assert mcb.run_all(bench, tmp_path / "page.html", spawn=spawn, meeting=NO_MEETING) == 4
     assert calls == ["large-v3"] and mcb.load_results(bench / "results.jsonl") == {}
 
 
@@ -352,3 +355,27 @@ def test_whisper_models_use_the_app_copy_or_the_bench_folder(tmp_path, monkeypat
     assert mcb.whisper_dir(mcb.BY_KEY["turbo"], tmp_path) == "large-v3-turbo"  # the app's own copy
     mcb.whisper_dir(mcb.BY_KEY["kb-whisper-large"], tmp_path)
     assert seen == {"name": "KBLab/kb-whisper-large", "root": tmp_path / "models", "cache": tmp_path / "hf"}
+
+
+# ---------------- an unattended run over days: meetings first, a page that never stops it ----------------
+
+def test_a_live_meeting_pauses_the_run(tmp_path):
+    bench = _bench_with_sets(tmp_path, ("sv",))
+    calls = []
+    rc = mcb.run_all(bench, tmp_path / "page.html", spawn=lambda *a: calls.append(a) or (0, ""),
+                     meeting=lambda: "a call is being recorded")
+    assert rc == 4 and calls == []  # the meeting's own transcription keeps the GPU
+
+
+def test_page_write_failure_does_not_stop_the_run(tmp_path, monkeypatch):
+    bench = _bench_with_sets(tmp_path, ("sv",))
+    bad = tmp_path / "no-such-share" / "page.html"
+    real_replace = mcb.os.replace
+
+    def replace(src, dst):
+        if Path(dst) == bad:
+            raise OSError("the network path was not found")
+        return real_replace(src, dst)
+    monkeypatch.setattr(mcb.os, "replace", replace)
+    mcb.write_page(bench, bad)  # no exception
+    assert (bench / "model-check.html").exists()  # the bench folder always has a copy
