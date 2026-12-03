@@ -432,3 +432,26 @@ def test_voice_set_joins_once_it_is_big_enough_then_stays_fixed(tmp_path):
     add("s4", "sv")
     assert mcb.prep_voice(vt, out, min_clips=4, keep_existing=True) == {}  # fixed: every model gets the same clips
     assert len(mcb.clips(out, "voice-sv")) == 4
+
+
+# ---------------- round 2: VRAM is the model's own share, not the whole card ----------------
+
+def test_vram_is_what_the_model_added_not_the_whole_card(tmp_path, monkeypatch):
+    bench = tmp_path / "bench"
+    _wav(tmp_path / "a.wav", 2.0)
+    mcb._write_manifest(bench / "clips" / "fleurs-en", [{"path": str(tmp_path / "a.wav"), "ref": "hello there",
+                                                         "audio_s": 2.0}])
+    card = {"mb": 3000}  # the running app and the desktop already hold 3 GB
+
+    def load(c, bench_dir):
+        card["mb"] = 6000  # the model loads: the card now holds 6 GB
+        return lambda path, lang: "hello there"
+    monkeypatch.setattr(mcb, "vram_mb", lambda: card["mb"])
+    monkeypatch.setattr(mcb, "load_transcriber", load)
+    assert mcb.one("turbo", ["fleurs-en"], bench) == 0
+    r = mcb.load_results(bench / "results.jsonl")[("turbo", "fleurs-en")]
+    assert r["vram_mb"] == 3000 and r["vram_card_mb"] == 6000
+
+
+def test_page_says_how_vram_is_measured():
+    assert "minus what the app and the desktop held before it loaded" in _page({})

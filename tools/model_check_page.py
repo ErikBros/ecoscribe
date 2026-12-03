@@ -139,7 +139,7 @@ errors and a full point less). Speed only breaks a tie. Nothing in the app chang
 <footer><p>Word error rate: wrong, missing and extra words divided by the words in the reference text, over all
 clips of the language, after lower-casing and removing punctuation (Greek accents count); lower is better. Speed: seconds of audio
 transcribed per second on the RTX 3070 Ti (12× means a minute of audio in 5 seconds), one clip at a time, language given. VRAM: graphics memory the model
-added while it ran. Change: errors compared with large-v3 (minus is fewer errors).</p>
+added while it ran (the card's peak minus what the app and the desktop held before it loaded). Change: errors compared with large-v3 (minus is fewer errors).</p>
 <p>Each model runs in its own process, one at a time, only on an idle PC. A model that would not install or run
 on Windows shows why instead of numbers.</p></footer>
 </main></body></html>

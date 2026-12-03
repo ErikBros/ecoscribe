@@ -298,9 +298,12 @@ def vram_mb() -> int:
         return 0
 
 
-def measure_set(key: str, set_id: str, clip_list: list[dict], transcribe, store_path: Path, vram=vram_mb) -> dict:
-    """Transcribe every clip of a set and save one record: errors over reference words, time, peak VRAM.
-    Only numbers are saved, never what was said."""
+def measure_set(key: str, set_id: str, clip_list: list[dict], transcribe, store_path: Path, vram=None,
+                base_mb: int = 0) -> dict:
+    """Transcribe every clip of a set and save one record: errors over reference words, time, VRAM.
+    vram_mb is what the model added: the card's peak minus base_mb, the card before the model loaded (the running
+    app and the desktop hold part of it). vram_card_mb keeps the whole card's peak. Only numbers, never what was said."""
+    vram = vram or vram_mb
     import time
     from ecoscribe.wer import words, wer
     lang = lang_of(set_id)
@@ -317,7 +320,8 @@ def measure_set(key: str, set_id: str, clip_list: list[dict], transcribe, store_
         audio_s += clip.get("audio_s") or 0
         peak = max(peak, vram())
     record = {"model": key, "set": set_id, "clips": len(clip_list), "ref_words": ref_words, "errors": errors,
-              "audio_s": round(audio_s, 2), "proc_s": round(proc_s, 2), "vram_mb": peak}
+              "audio_s": round(audio_s, 2), "proc_s": round(proc_s, 2), "vram_mb": max(peak - base_mb, 0),
+              "vram_card_mb": peak}
     save_result(store_path, record)
     return record
 
@@ -426,6 +430,7 @@ _KEEP: list = []
 def one(key: str, sets: list[str], bench: Path) -> int:
     """The child: load one model, measure each set and save it at once (a stop keeps what is done)."""
     c = BY_KEY[key]
+    base_mb = vram_mb()  # the card before this model loads: what the app and the desktop already hold
     try:
         transcribe = load_transcriber(c, bench)
         first = next((cl for s in sets for cl in clips(bench, s)), None)
@@ -437,7 +442,7 @@ def one(key: str, sets: list[str], bench: Path) -> int:
     for s in sets:
         try:
             r = measure_set(key, s, [cl for cl in clips(bench, s) if Path(cl["path"]).exists()], transcribe,
-                            Path(bench) / "results.jsonl")
+                            Path(bench) / "results.jsonl", vram=vram_mb, base_mb=base_mb)
             print(f"{key} {s}: WER {r['errors'] / max(r['ref_words'], 1):.3f}", flush=True)
         except Exception as e:  # noqa: BLE001
             save_result(Path(bench) / "results.jsonl", {"model": key, "set": s, "error": reason(e)})
