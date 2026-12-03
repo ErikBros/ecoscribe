@@ -42,8 +42,8 @@ def installer() -> Path:
     subprocess.run([str(ISCC), f"/DAppVersion={VERSION}", f"/DDistDir={OUT / 'speakers-dist' / 'EcoscribeSpeakers'}",
                     f"/O{OUT}", str(HERE / "speakers.iss")], check=True)
     setup = OUT / f"Ecoscribe-Speakers-Setup-{VERSION}.exe"
-    # The installer holds the app now: the frozen app and the older installers go (no copy in Downloads)
-    old = build_cleanup.installers(OUT, "Ecoscribe-Speakers-Setup-")[:-1]
+    # The installer holds the app now: the frozen app and the other installers go (no copy in Downloads)
+    old = build_cleanup.others(OUT, "Ecoscribe-Speakers-Setup-", keep=setup)
     freed = build_cleanup.remove([*old, OUT / "speakers-dist", OUT / "speakers-work"])
     print(f"installer {setup}  ({setup.stat().st_size / 1e9:.2f} GB); cleaned {freed / 1e9:.1f} GB")
     return setup

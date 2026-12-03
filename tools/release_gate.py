@@ -7,7 +7,7 @@ The build folder is the installer's folder (dist\\Ecoscribe and the GPU runtime 
 Nothing is installed unless every line says PASS. The last lines always say plainly whether it was
 installed and whether it runs now.
 
-Cleanup (dictado-7plc): when the gate is done the build folder keeps only the newest Ecoscribe-Setup, and the
+Cleanup (dictado-7plc): when the gate is done the build folder keeps only the Ecoscribe-Setup it checked, and the
 gate's unpacked runtime and PyInstaller's work folder go. dist\\Ecoscribe and the runtime pack go too, except
 after a FAIL (a rerun needs them; the next build overwrites them). Installers elsewhere (old copies in
 Downloads) are only listed for a delete OK.
@@ -227,9 +227,9 @@ def old_installers(keep: Path) -> list[Path]:
                   key=lambda p: tuple(int(x) for x in (setup_version(p) or "0").split(".")))
 
 
-def clean_build(m: dict | None, failed: bool) -> str:
+def clean_build(setup: Path, m: dict | None, failed: bool) -> str:
     """The build folder after the gate: one installer, no scratch; the build itself stays after a FAIL."""
-    gone = build_cleanup.installers(OUT, "Ecoscribe-Setup-")[:-1]
+    gone = build_cleanup.others(OUT, "Ecoscribe-Setup-", keep=setup)
     paths = [*gone, OUT / "gate-runtime", OUT / "work"]
     if not failed:
         paths += [OUT / "dist"] + ([runtime_zip(m)] if m else [])
@@ -312,7 +312,7 @@ def run(setup: Path, do_install: bool) -> int:
         if not ok:
             failed.append(name)
     try:
-        print(clean_build(m, bool(failed)), flush=True)
+        print(clean_build(setup, m, bool(failed)), flush=True)
     except OSError as e:  # a file in use; the gate's verdict stands
         print(f"warning: build folder not fully cleaned ({type(e).__name__}: {e})")
     old = old_installers(setup)

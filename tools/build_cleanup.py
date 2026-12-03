@@ -41,3 +41,8 @@ def installers(folder: Path, prefix: str) -> list[Path]:
             found.append((tuple(int(x) for x in m.group(1).split(".")), p))
     return [p for _, p in sorted(found)]
 
+
+
+def others(folder: Path, prefix: str, keep: Path) -> list[Path]:
+    """Every installer of this product in folder except keep (the one just built or gated)."""
+    return [p for p in installers(folder, prefix) if p.name != Path(keep).name]

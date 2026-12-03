@@ -113,3 +113,18 @@ def test_freezing_the_speakers_app_drops_the_pyinstaller_work_folder(tmp_path, m
     sp.freeze()
     assert (out / "speakers-dist" / "EcoscribeSpeakers" / "EcoscribeSpeakers.exe").exists()
     assert not (out / "speakers-work").exists()
+
+
+def test_the_gated_installer_stays_even_when_a_higher_version_sits_next_to_it(tmp_path, monkeypatch):
+    setup, _ = _gate_build(tmp_path, monkeypatch, tests_pass=True)
+    _filled(tmp_path, "Ecoscribe-Setup-99.0.0.exe")
+    assert gate.run(setup, do_install=False) == 0
+    assert setup.exists() and not (tmp_path / "Ecoscribe-Setup-99.0.0.exe").exists()
+
+
+def test_the_speakers_installer_just_built_stays_even_next_to_a_higher_version(tmp_path, monkeypatch):
+    sp, out, _ = _speakers(tmp_path, monkeypatch)
+    _filled(out, "Ecoscribe-Speakers-Setup-99.0.0.exe")
+    monkeypatch.setattr(sp.subprocess, "run", lambda cmd, **kw: _filled(out, f"Ecoscribe-Speakers-Setup-{sp.VERSION}.exe"))
+    setup = sp.installer()
+    assert [p.name for p in out.glob("*.exe")] == [setup.name]
