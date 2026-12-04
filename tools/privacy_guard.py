@@ -20,10 +20,12 @@ The checks:
    check as tests/test_no_personal_data.py, against the added lines and commit messages.
 3. `text` (and branch names on pre-push) also: every 6-word piece of the private tickets' free text
    (description, design, acceptance criteria, notes, comments; not titles), read with `bd export`
-   ($ECOSCRIBE_GATE_TICKETS_FILE: a JSONL export to use instead). Pieces that are already in the
-   repo's own files are public anyway and pass.
+   ($ECOSCRIBE_GATE_TICKETS_FILE: a JSONL export to use instead). Pieces that are already in the files
+   on origin/main are public anyway and pass; the checked-out branch's own files don't count (a /ship worktree's
+   commits may hold the copy being checked, dictado-0mgl).
 
-`text` fails closed: no gitleaks, no ticket store or no speech data folder is a failure, not a pass.
+`text` fails closed: no gitleaks, no ticket store, no speech data folder or (for a copied piece) no
+origin/main is a failure, not a pass.
 ECOSCRIBE_GATE_CI=1 (CI only: it has neither) skips the speech and ticket checks; gitleaks still runs.
 Hits are reported by where they are (check, ticket id, line), never with the private text.
 Only standard library: it runs under any python3 on Windows (WSL), macOS and Linux.
@@ -317,24 +319,44 @@ def ticket_pieces() -> dict[str, str]:
     return _cache["tickets"]  # type: ignore[return-value]
 
 
+PUBLIC_REF = "refs/remotes/origin/main"  # what is published; the checked-out branch may hold its own copies
+
+
+def published_files() -> list[bytes]:
+    """The text of every file in origin/main's tree (not the ticket export, nothing over 2 MB). Read from git, never
+    from the working tree: a branch's own commits (a /ship worktree) may hold the very ticket text being checked,
+    and they aren't public yet (dictado-0mgl). Raises Unavailable without origin/main."""
+    try:
+        listing = subprocess.run(["git", "ls-tree", "-r", "-z", "--long", PUBLIC_REF], cwd=REPO, capture_output=True,
+                                 check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        raise Unavailable(f"there is no {PUBLIC_REF.removeprefix('refs/remotes/')} here, so the guard can't tell "
+                          "ticket text already published from a copy. Run `git fetch origin` and try again.")
+    shas = []
+    for entry in listing.split(b"\0"):
+        meta, _, name = entry.partition(b"\t")
+        parts = meta.split()
+        if len(parts) != 4 or parts[1] != b"blob" or name.startswith(b".beads/"):
+            continue
+        if parts[3].isdigit() and int(parts[3]) <= 2_000_000:
+            shas.append(parts[2])
+    if not shas:
+        return []
+    out = subprocess.run(["git", "cat-file", "--batch"], cwd=REPO, input=b"\n".join(shas) + b"\n",
+                         capture_output=True, check=True).stdout
+    blobs, pos = [], 0
+    while pos < len(out):
+        end = out.index(b"\n", pos)
+        size = int(out[pos:end].split()[2])
+        blobs.append(out[end + 1:end + 1 + size])
+        pos = end + 1 + size + 1
+    return blobs
+
+
 def public_words() -> str:
-    """The repo's own tracked files (not the ticket export) as one word stream: already public."""
+    """origin/main's tracked files (not the ticket export) as one word stream: already public. Raises Unavailable."""
     if "public" not in _cache:
-        try:
-            files = _git("ls-files", "-z").split("\0")
-        except (OSError, subprocess.CalledProcessError):
-            files = []
-        chunks = []
-        for name in files:
-            if not name or name.startswith(".beads/"):
-                continue
-            f = REPO / name
-            try:
-                if f.stat().st_size > 2_000_000:
-                    continue
-                chunks.append(" ".join(words(f.read_text(encoding="utf-8", errors="ignore"))))
-            except OSError:
-                pass
+        chunks = [" ".join(words(b.decode("utf-8", errors="ignore"))) for b in published_files()]
         _cache["public"] = " " + " \n ".join(chunks) + " "
     return _cache["public"]  # type: ignore[return-value]
 
@@ -345,7 +367,7 @@ def speech_hits(text: str) -> list[str]:
 
 
 def ticket_copies(text: str) -> dict[str, list[str]]:
-    """'ticket-id field' -> the pieces of a text copied from it (and not public in the repo's files anyway)."""
+    """'ticket-id field' -> the pieces of a text copied from it (and not already public on origin/main)."""
     tickets = ticket_pieces()
     copied = sorted(p for p in pieces(text) if p in tickets)
     if copied:
