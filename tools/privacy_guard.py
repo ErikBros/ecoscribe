@@ -367,7 +367,7 @@ def speech_hits(text: str) -> list[str]:
 
 
 def ticket_copies(text: str) -> dict[str, list[str]]:
-    """'ticket-id field' -> the pieces of a text copied from it (and not public in the repo's files anyway)."""
+    """'ticket-id field' -> the pieces of a text copied from it (and not already public on origin/main)."""
     tickets = ticket_pieces()
     copied = sorted(p for p in pieces(text) if p in tickets)
     if copied:
