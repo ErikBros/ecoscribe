@@ -24,8 +24,8 @@ is listed at the end of this page.
 
 ## 2. Install
 
-1. Download **`Ecoscribe-<version>.dmg`** from [Releases](https://github.com/ErikBros/ecoscribe/releases/latest), open
-   it and drag **Ecoscribe** to **Applications**.
+1. Download **`Ecoscribe-<version>.dmg`** (about 210 MB) from
+   [Releases](https://github.com/ErikBros/ecoscribe/releases/latest), open it and drag **Ecoscribe** to **Applications**.
 2. Open Ecoscribe from Applications. It isn't signed with a paid Apple Developer ID yet, so the first time macOS says
    it can't check it: click **Done** (on macOS 15, right-click > Open no longer gets past this). Then open **System
    Settings > Privacy & Security**, scroll down to **Security** and click **Open Anyway** next to Ecoscribe, enter
