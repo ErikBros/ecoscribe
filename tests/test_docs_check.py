@@ -95,3 +95,9 @@ def test_every_guide_link_in_the_window_lands():
             if a not in _anchors(REPO / "docs" / f"{page}.md"):
                 bad.append(f"{t}: no heading #{a}")
     assert not bad, "\n".join(bad)
+
+
+def test_a_decision_note_is_not_a_guide():
+    """docs/decisions/ (dictado-4w7f.1) is for whoever changes the code, so it can't stand in for a guide."""
+    assert dc.check(["ecoscribe/web/app.js", "docs/decisions/0001-platform-split.md"], "")
+    assert dc.check(["ecoscribe/web/app.js", "docs/decisions/README.md"], "")
