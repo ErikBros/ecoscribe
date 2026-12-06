@@ -77,8 +77,9 @@ uses; the other two are only for meetings and files there, and slow.
 
 - **User guides:** **All guides** and **Troubleshooting** open these guides on GitHub, as of the version you have.
 - **Run setup again:** languages, speech models, mic and key, step by step, like the first time.
-- **Copy debug info for Claude:** version, settings (calendar link removed), the end of every log, recent crashes and
-  freezes. Paste it to Claude.
+- **Copy debug info for Claude:** version, the settings you changed (word lists only as counts, calendar link
+  removed), the end of every log, recent crashes and freezes. Your user name and folder paths are left out, so it is
+  safe to paste anywhere. Paste it to Claude.
 - **Logs and crash reports > Open folder.**
 - **Detailed logging:** writes much more to the log. On while chasing a problem, off after.
 
