@@ -422,16 +422,51 @@ def awake_clock():
     return clock
 
 
+def sleep_clock():
+    """Seconds that keep counting while the PC sleeps (Windows' QueryInterruptTime), or None. Next to
+    awake_clock it tells a sleep apart: this one jumps by the time asleep, awake_clock doesn't. The resume
+    still took 3 to 4 s of awake time and read as a freeze with an idle main thread (dictado-xuow).
+    macOS: not needed yet (no wake freezes seen there)."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    f = None
+    for dll in ("kernel32", "kernelbase"):  # Windows 10 and later
+        f = getattr(getattr(ctypes.windll, dll, None), "QueryInterruptTime", None)
+        if f is not None:
+            break
+    if f is None:
+        return None
+
+    def clock() -> float:
+        t = ctypes.c_ulonglong(0)
+        f(ctypes.byref(t))
+        return t.value / 1e7  # 100 ns units
+    return clock
+
+
 class FreezeWatch:
     """Notices the app's main (tk) thread not answering: today's crashes froze first and
     Windows offered to force-close Ecoscribe, while every key on the PC lagged behind the hook.
     The main loop calls beat() every 0.5 s; if no beat comes for `limit_s`, every thread's
-    stack goes to crashes/live/freeze-<pid>-<n>.log and the log says so. Once per freeze."""
+    stack goes to crashes/live/freeze-<pid>-<n>.log and the log says so. Once per freeze.
+    A stretch in which the PC slept (the `wall` clock moved more than `limit_s` past the awake clock) is
+    no freeze: the watch starts over, and for WAKE_GRACE_S after it only stalls over WAKE_LIMIT_S count,
+    since the PC is still busy waking (dictado-xuow)."""
 
-    def __init__(self, data: Path, pid: int, limit_s: float = 3.0, clock=None, version: str | None = None):
+    WAKE_GRACE_S = 120.0
+    WAKE_LIMIT_S = 10.0
+    _AUTO = object()
+
+    def __init__(self, data: Path, pid: int, limit_s: float = 3.0, clock=None, version: str | None = None,
+                 wall=_AUTO):
         self.dir, self.pid, self.limit, self.clock = crashes_dir(data) / "live", pid, limit_s, clock or awake_clock()
         self.data, self.version = Path(data), version  # version: count freezes in health.json (None: don't)
+        # wall: a clock that counts sleep too. Default: the real one, except with a fake awake clock (tests).
+        self.wall = (sleep_clock() if clock is None else None) if wall is FreezeWatch._AUTO else wall
         self.last = self.clock()
+        self.last_wall = self.wall() if self.wall else 0.0
+        self.woke: float | None = None  # awake-clock time of the last wake from sleep
         self.frozen = False
         self.count = 0
         self._lock = threading.Lock()  # beat() and check() run on different threads
@@ -441,13 +476,36 @@ class FreezeWatch:
         """Exists while frozen; holds when the main thread last answered (the supervisor's hang check)."""
         return self.dir / f"frozen-{self.pid}"
 
+    def _slept(self, now: float) -> bool:
+        """Under the lock: did the PC sleep since the last beat? If so, the watch starts over from now."""
+        if not self.wall:
+            return False
+        wall = self.wall()
+        slept = (wall - self.last_wall) - (now - self.last) > self.limit
+        if slept:
+            log.info("woke from sleep (%.0f s asleep); the next %.0f s only count stalls over %.0f s",
+                     (wall - self.last_wall) - (now - self.last), self.WAKE_GRACE_S, self.WAKE_LIMIT_S)
+            self.woke = now
+            self.last, self.last_wall = now, wall
+        return slept
+
+    def _limit(self, now: float) -> float:
+        if self.woke is not None and now - self.woke < self.WAKE_GRACE_S:
+            return max(self.limit, self.WAKE_LIMIT_S)
+        return self.limit
+
     def beat(self) -> None:
         with self._lock:
+            now = self.clock()
             if self.frozen:
-                log.warning("main thread answering again after %.1f s", self.clock() - self.last)
+                log.warning("main thread answering again after %.1f s", now - self.last)
                 self.frozen = False
                 self.marker().unlink(missing_ok=True)
-            self.last = self.clock()
+            elif self._slept(now):
+                return
+            self.last = now
+            if self.wall:
+                self.last_wall = self.wall()
 
     def request(self) -> Path:
         """The watchdog drops this file to ask for a last snapshot before it restarts the app."""
@@ -475,8 +533,11 @@ class FreezeWatch:
         # The marker goes down before the dump, under the lock: written after it, a beat that came
         # during the dump had nothing to remove, and the watchdog killed a healthy app 60 s later.
         with self._lock:
-            stale = self.clock() - self.last
-            if stale < self.limit or self.frozen:
+            now = self.clock()
+            if self.frozen or self._slept(now):
+                return None
+            stale = now - self.last
+            if stale < self._limit(now):
                 return None
             self.frozen = True
             self.count += 1
