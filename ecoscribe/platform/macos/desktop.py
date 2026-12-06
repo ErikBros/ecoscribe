@@ -1,7 +1,10 @@
 """Small desktop helpers on macOS: open a file or folder, list mic names, the webview backend."""
 from __future__ import annotations
 
+import logging
 import subprocess
+
+log = logging.getLogger(__name__)
 
 
 def startfile(path: str) -> None:
@@ -12,6 +15,22 @@ def startfile(path: str) -> None:
 def reveal(path: str) -> None:
     """Finder on the file's folder with the file selected (dictado-yq9)."""
     subprocess.Popen(["open", "-R", str(path)])
+
+
+def gave_up_notice(text: str, path: str, title: str = "Ecoscribe") -> None:
+    """dictado-4w7f.8: the watchdog stopped restarting Ecoscribe. Finder on the report for Claude, then one
+    warning alert (osascript: the watchdog has no AppKit run loop) until OK. The text goes in as an argument,
+    never into the script. Errors are logged, never raised."""
+    try:
+        reveal(path)
+    except Exception:
+        log.exception("report folder not opened")
+    try:
+        subprocess.run(["osascript", "-e", "on run argv", "-e",
+                        f'display alert "{title}" message (item 1 of argv) as warning', "-e", "end run", text],
+                       capture_output=True)
+    except Exception:
+        log.exception("give-up message not shown")
 
 
 def input_names() -> list[str]:
