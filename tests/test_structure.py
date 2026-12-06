@@ -24,7 +24,6 @@ KNOWN = {
     "ecoscribe/__main__.py": {"ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
                               "ecoscribe.platform.macos.shell", "ecoscribe.platform.windows.hook",
                               "ecoscribe.platform.windows.shell"},
-    "ecoscribe/app.py": {"ecoscribe.platform.macos.keys", "ecoscribe.platform.windows.sendkeys"},
     "ecoscribe/claude_link.py": {"ecoscribe.platform.macos.claude_link", "ecoscribe.platform.windows.claude_link"},
     "ecoscribe/commands.py": {"ecoscribe.platform.macos.commands", "ecoscribe.platform.windows.commands"},
     "ecoscribe/context.py": {"ecoscribe.platform.macos.context", "ecoscribe.platform.windows.context"},
