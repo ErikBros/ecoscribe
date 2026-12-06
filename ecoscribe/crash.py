@@ -44,6 +44,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import debug_privacy
+
 log = logging.getLogger(__name__)
 TAIL = 300
 EXIT_NAMES = {0xC0000005: "access violation", 0xC0000409: "stack buffer overrun", 0xC00000FD: "stack overflow",
@@ -174,18 +176,9 @@ def make_report(data: Path, pid: int, code: int | None, log_path: Path, config_p
     return d
 
 
-_HOMES = (re.compile(r'[A-Za-z]:[\\/]+users[\\/]+[^\\/"\n]+', re.I),  # C:\Users\<name>, c:/users/<name>
-          re.compile(r'/Users/[^/"\n]+'), re.compile(r'/home/[^/"\n]+'))
 # Where a frame's path starts to say something (the package or Python's own lib); the folders before it
 # (a user's home, a checkout, a drive called after someone) are dropped.
 _ANCHORS = ("site-packages", "dist-packages", "lib", "ecoscribe", "dictado", "_internal")
-
-
-def scrub_home(text: str) -> str:
-    """Home folders as ~: C:\\Users\\<name>, /Users/<name>, /home/<name>."""
-    for rx in _HOMES:
-        text = rx.sub("~", text)
-    return text
 
 
 def _short_path(p: str) -> str:
@@ -201,23 +194,14 @@ def _short_path(p: str) -> str:
 
 def _who() -> tuple[str, ...]:
     """This PC's user and machine names (dropped from the report for Claude wherever they show)."""
-    import getpass
-    names = {os.environ.get("USERNAME", ""), os.environ.get("USER", ""), platform.node()}
-    try:
-        names.add(getpass.getuser())
-    except Exception:
-        pass
-    return tuple(n for n in names if n)
+    return tuple(debug_privacy._user_names() | ({platform.node()} - {""}))
 
 
 def safe_trace(text: str, names: tuple[str, ...] = ()) -> str:
-    """A fault or freeze trace safe to send: frame paths cut to the package, home folders as ~, this PC's
-    user and machine names out."""
+    """A fault or freeze trace safe to send: frame paths cut to the package, then the one scrubber
+    (debug_privacy.scrub): home folders as ~, the given user and machine names out."""
     text = re.sub(r'File "([^"]+)"', lambda m: f'File "{_short_path(m.group(1))}"', text)
-    text = scrub_home(text)
-    for n in sorted({n for n in names if len(n) >= 3}, key=len, reverse=True):
-        text = re.sub(re.escape(n), "<name>", text, flags=re.I)
-    return text
+    return debug_privacy.scrub(text, home="~", names=names, mark="<name>")
 
 
 def _frame(fault_text: str) -> str:
@@ -269,8 +253,7 @@ def claude_report(report_dir: Path, version: str, events: list[dict], health_cou
                   safe_trace(_read_text(snap).strip()[:6000], names), "```", ""]
     out = d / CLAUDE_REPORT
     text = "\n".join(lines)
-    for n in sorted({n for n in names if len(n) >= 3}, key=len, reverse=True):  # belt and braces
-        text = re.sub(re.escape(n), "<name>", text, flags=re.I)
+    text = debug_privacy.scrub(text, home="~", names=names, mark="<name>")  # belt and braces
     out.write_text(text, encoding="utf-8")
     return out
 

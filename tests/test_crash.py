@@ -310,6 +310,19 @@ def test_debug_info_home_folder_rule_matches_the_public_repo_guard():
     assert debug_privacy.HOME_RE.pattern == rule["regex"]
 
 
+def test_debug_info_hides_a_home_folder_name_with_a_space():
+    """dictado-4w7f.12: a home folder named after a whole name (First Last) goes whole, not just its
+    first word; a folder that names nobody (Public) stays."""
+    from ecoscribe import debug_privacy
+    home = "C:\\" + "Users\\" + "Wendolyn Quarvass"  # split: the repo guard
+    assert debug_privacy.scrub(home + "\\AppData\\x.log", names=()) == "C:\\Users\\<user>\\AppData\\x.log"
+    assert debug_privacy.scrub("C:\\Users\\Public\\x.log", names=()) == "C:\\Users\\Public\\x.log"
+    assert debug_privacy.scrub("INFO /home/" + "quarvass is up", names=()) == "INFO /home/<user> is up"
+    line = "INFO /home/" + "quarvass is copying /tmp/x"  # the words between two paths stay
+    assert debug_privacy.scrub(line, names=()) == "INFO /home/<user> is copying /tmp/x"
+    assert debug_privacy.scrub(line, home="~", names=()) == "INFO ~ is copying /tmp/x"
+
+
 def test_crash_report_copy_leaves_out_the_folder_path(tmp_path, monkeypatch):
     from ecoscribe import debug_privacy
     monkeypatch.setattr(debug_privacy, "_user_names", lambda: {"zorbalinsky"})

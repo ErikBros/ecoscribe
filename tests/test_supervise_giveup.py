@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from ecoscribe import crash, supervise, winutil
+from ecoscribe import crash, debug_privacy, supervise, winutil
 from ecoscribe.platform.macos import desktop as mac_desktop
 from ecoscribe.platform.windows import desktop as win_desktop
 from ecoscribe.supervise import Supervisor, gave_up_text
@@ -275,10 +275,27 @@ def test_report_for_claude_drops_this_pc_names(tmp_path):
     ("c:/users/" + JANE + "/x.py", "~/x.py"),
     (MAC_HOME + "/Library/x.py", "~/Library/x.py"),
     (LINUX_HOME + "/src/x.py", "~/src/x.py"),
+    ("/mnt/c/Users/" + JANEDOE + "/x.py", "~/x.py"),
     ("nothing to scrub here", "nothing to scrub here"),
 ])
 def test_scrub_home(raw, want):
-    assert crash.scrub_home(raw) == want
+    """The report's home folders as ~, through the one scrubber Copy debug info also uses (dictado-4w7f.12)."""
+    assert debug_privacy.scrub(raw, home="~", names=()) == want
+
+
+def test_report_for_claude_uses_the_one_scrubber(tmp_path, monkeypatch):
+    """dictado-4w7f.12: one owner of the home-folder and user-name rule; crash.py keeps no copy of it."""
+    assert not hasattr(crash, "scrub_home") and not hasattr(crash, "_HOMES")
+    seen = []
+    real = debug_privacy.scrub
+    monkeypatch.setattr(debug_privacy, "scrub", lambda text, *a, **k: seen.append(k) or real(text, *a, **k))
+    rep = tmp_path / "rep"
+    rep.mkdir()
+    (rep / "fault.log").write_text(TRACE, encoding="utf-8")
+    text = crash.claude_report(rep, "1.4.1", [{"t": 1000.0, "code": 0xC0000005, "frozen": False, "report": rep}],
+                               {"crashes": 1}, names=("Quentinsky",)).read_text(encoding="utf-8")
+    assert seen and all(k.get("home") == "~" for k in seen)
+    assert JANE.lower() not in text.lower() and JANEDOE not in text.lower()
 
 
 def test_tell_user_releases_the_lock_then_reveals_then_shows_the_box(monkeypatch):
