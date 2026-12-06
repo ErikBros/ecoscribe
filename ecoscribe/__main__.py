@@ -430,6 +430,10 @@ def main(argv=None) -> int:
     status.write(status_path, state="loading", error=None, version=__version__, test=args.test)
     (data / ("ecoscribe-test.pid" if args.test else "ecoscribe.pid")).write_text(str(os.getpid()))
     log.info("ecoscribe %s starting pid=%d test=%s", __version__, os.getpid(), args.test)
+    # dictado-cgj9: off the efficiency cores in both dictation modes, before any thread starts. On demand, this
+    # windowless process was left to Windows' power throttling and its main thread stalled for seconds while a
+    # speakers job loaded the CPU; the in-process engine needs it for the model too (dictado-n2gd).
+    log.info("full_speed=%s", "yes" if winutil.full_speed() else "no")
     try:  # t0u.37: a native crash leaves every thread's Python stack in crashes/live/fault-<pid>.log
         from . import crash
         crash.enable(data, os.getpid())
@@ -500,8 +504,7 @@ def main(argv=None) -> int:
                 ui.flash(gpu.notice(fallback, gpu.driver_cuda()), 10.0)
         engine = EngineProxy(cfg.whisper, cfg.text, on_device=on_device,
                              spawn=lambda: spawn_worker(args.config))  # the worker reads the same config
-    else:
-        winutil.full_speed()  # the model runs in this process: keep it off the efficiency cores too (dictado-n2gd)
+    else:  # the model runs in this process, already at full speed since start (dictado-n2gd, dictado-cgj9)
         engine = Engine(cfg.whisper, cfg.text)
     from .spool import Spool
     from . import deliver as _deliver
