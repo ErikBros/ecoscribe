@@ -343,6 +343,9 @@ def hook_process_main(argv: list[str]) -> int:
     [--hook-edit KEY]`:
     hooks only; events as lines "down 163 1234.5678" on stdout; "rec 1|0" on stdin."""
     import sys
+
+    from . import sysutil
+    sysutil.full_speed()  # dictado-cgj9: hook callbacks have a time limit; keep this windowless process off throttling
     vk, max_tap, reinstall = int(argv[0]), float(argv[1]), float(argv[2])
     combo = None
     if "--hook-combo" in argv:

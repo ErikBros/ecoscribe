@@ -96,3 +96,34 @@ def test_the_background_app_runs_at_full_speed_from_its_start_in_either_dictatio
     with pytest.raises(_Stop):
         app_main.main(["--test", "--no-tray", "--log", str(tmp_path / "app.log")])
     assert calls == ["full_speed", "cuda_dirs"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the hook process is Windows")
+def test_the_hook_process_runs_at_full_speed_before_its_hooks_start(monkeypatch):
+    """dictado-cgj9: Windows gives a low-level keyboard hook callback a time limit; the windowless --hook process
+    opts out of power throttling so it keeps meeting it while the PC is loaded."""
+    import io
+    import types
+
+    from ecoscribe.platform.windows import hook, sysutil
+    calls = []
+    monkeypatch.setattr(sysutil, "full_speed", lambda: calls.append("full_speed") or True)
+
+    class FakeHook:
+        def __init__(self, *a, **k):
+            pass
+
+        def run(self):
+            calls.append("hook loop")
+
+    class NoThread:  # the writer and reader would read the test run's stdin and end the process
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            pass
+    monkeypatch.setattr(hook, "HookThread", FakeHook)
+    monkeypatch.setattr(hook, "threading", types.SimpleNamespace(Thread=NoThread))
+    monkeypatch.setattr(sys, "stdout", types.SimpleNamespace(buffer=io.BytesIO()))
+    assert hook.hook_process_main(["163", "0.4", "30"]) == 0
+    assert calls == ["full_speed", "hook loop"]
