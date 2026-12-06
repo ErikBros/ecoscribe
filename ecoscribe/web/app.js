@@ -65,12 +65,17 @@ function demoApi() {
   // nogpu=1: a PC without an NVIDIA card, nogpu=small: a 2 GB card, as models.setup_models(cpu=no_gpu(...)) lists them
   const DEMO_CPU_WHY = params.get("nogpu") === "small" ? "this computer's graphics card has 2 GB of memory and the big models need 3 GB" : "this computer has no NVIDIA graphics card";
   const DEMO_SLOW = params.get("nogpu") === "small" ? "; slow on this computer" : "; slow without a graphics card";
-  const DEMO_CPU_MODELS = () => [
+  const DEMO_CPU_MODELS = (langs) => [
     { name: "small", label: "For this computer", tag: "Needed on this computer", use: "Dictation on the processor: " + DEMO_CPU_WHY, why: DEMO_CPU_WHY,
       size: 4.84e8, required: true, ready: false },
     { name: "large-v3-turbo", label: "Fast", use: "For your English; finds the language in meetings and files" + DEMO_SLOW, size: 1.62e9, required: false, checked: false, ready: false },
     { name: "Systran/faster-whisper-large-v3", label: "Most accurate", use: "Languages the fast one isn't good at; meetings and files in them" + DEMO_SLOW,
-      size: 3.09e9, required: false, checked: false, ready: false }];
+      size: 3.09e9, required: false, checked: false, ready: false },
+    // dictado-4w7f.5: Swedish ticked, as models.cpu_choices lists it
+    ...((langs || demoLangs.join(",")).split(",").includes("sv") ? [{ name: "KBLab/kb-whisper-small", label: "Swedish on this computer",
+      use: "KB-Whisper small, free from the National Library of Sweden: Swedish dictation here with far fewer errors (9 instead of 22 in 100 words in a public test). "
+        + "Used once downloaded, when Swedish is your only dictation language: it can't write English",
+      size: 4.84e8, required: false, checked: false, ready: false }] : [])];
   let settings = {
     values: { hotkey: "rctrl", mic: "Anker PowerConf", languages: demoLangs.join(","), extra_languages: demoLangs.filter((c) => !["en", "sv"].includes(c)), sounds: true, overlay: true, live_text: true, insights: params.get("insights") === "1", speech_feedback: false, unmute: true, startup: true,
       meet_mode: "prompt", meet_end: "10", meet_lang: demoLangs[0], on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
@@ -444,7 +449,7 @@ function demoApi() {
     finish_welcome: async () => ({ ok: true }),
     setup_info: async (langs) => {
       const big = (langs || "").split(",").some((c) => c && !["en", "es", "de", "fr"].includes(c));
-      if (["1", "small"].includes(params.get("nogpu"))) return { models: DEMO_CPU_MODELS(), permissions: [] };
+      if (["1", "small"].includes(params.get("nogpu"))) return { models: DEMO_CPU_MODELS(langs), permissions: [] };
       return { models: [
         { name: "large-v3-turbo", label: "Fast", use: "For your English; finds the language in meetings and files", size: 1.62e9, required: !big, ready: params.get("models") === "ready" },
         { name: "Systran/faster-whisper-large-v3", label: "Most accurate", use: "Languages the fast one isn't good at; meetings and files in them", size: 3.09e9, required: big, ready: false }],
@@ -452,7 +457,7 @@ function demoApi() {
         { key: "input", label: "Input Monitoring", granted: false, ask: true }] : [] };
     },
     setup_models_start: async (names) => {
-      dl.models = Object.fromEntries(names.map((n) => [n, { done: 0, total: n === "small" ? 4.84e8 : n.includes("turbo") ? 1.62e9 : 3.09e9, ready: false }]));
+      dl.models = Object.fromEntries(names.map((n) => [n, { done: 0, total: n === "small" || n.endsWith("kb-whisper-small") ? 4.84e8 : n.includes("turbo") ? 1.62e9 : 3.09e9, ready: false }]));
       dl.running = true; dl.error = null;
       return JSON.parse(JSON.stringify(dl));
     },
@@ -2478,7 +2483,8 @@ function fillSelect(sel, options, value) {
 const cpuHint = (models) => {
   const why = (models.find((m) => m.why) || {}).why || "this computer has no NVIDIA graphics card";
   return why[0].toUpperCase() + why.slice(1) + ", so dictation uses the smaller model made for it. "
-    + "The other two are optional: only meetings and files use them, and slowly here.";
+    + (models.some((m) => m.name === "KBLab/kb-whisper-small") ? "Fast and Most accurate are optional" : "The other two are optional")
+    + ": only meetings and files use them, and slowly here.";
 };
 const modelTag = (m) => m.tag || (m.required ? null : m.checked === false ? "Optional" : "Recommended");
 
