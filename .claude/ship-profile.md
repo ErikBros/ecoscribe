@@ -40,7 +40,8 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
   `--pages` narrows it; `--variant "Name=<folder>"` (2 or 3 of them) when the change is a choice of look.
   The decision folder is the one served at http://localhost:8766 (Erik's personal CLAUDE.md names it); open the
   page in Chrome and start its `wait_send.py <round>` in the background.
-- Before showing it, the change passes `docs/look-checklist.md`; `npm run look` checks the testable part.
+- Before showing it, the change passes `docs/look-checklist.md`; `npm run look` checks the testable part; item 11, one word
+  per idea, is the pre-commit glossary check (`tools/glossary_check.py`).
 - The pill, the tray menu, the prompt box and other pop-ups live outside the window pages: draw them from their
   own code (the pill's states come from `ecoscribe/platform/windows/pillart.py`) or shoot them in the running app
   only after 45 s of idle, and add them to the same page.
