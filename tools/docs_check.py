@@ -16,6 +16,7 @@ UI = ("ecoscribe/web/", "ecoscribe/notice.py", "ecoscribe/meetui.py",
       "ecoscribe/platform/windows/pillart.py", "ecoscribe/platform/windows/trayicon.py",
       "ecoscribe/platform/windows/shell.py", "ecoscribe/platform/macos/shell.py")
 NOT_GUIDES = {"docs/look-checklist.md", "docs/GLOSSARY.md"}  # in docs/ but for whoever changes the look or the words, not for users
+NOT_GUIDE_DIRS = ("docs/decisions/",)  # decision notes (dictado-4w7f.1): for whoever changes the code
 REASON = re.compile(r"^\W*docs:\s*not needed,?\s*because\s+\S", re.IGNORECASE | re.MULTILINE)
 
 
@@ -24,7 +25,7 @@ def check(files: list[str], body: str) -> str | None:
     ui = [f for f in files if f.startswith(UI)]
     if not ui:
         return None
-    if any(f.startswith("docs/") and f not in NOT_GUIDES for f in files):
+    if any(f.startswith("docs/") and f not in NOT_GUIDES and not f.startswith(NOT_GUIDE_DIRS) for f in files):
         return None
     if REASON.search(body or ""):
         return None

@@ -1,0 +1,175 @@
+"""Structure test (dictado-4w7f.1): ARCHITECTURE.md's import rules, checked on every quick test run.
+
+An AST walk of ecoscribe/ (no imports run, so it works the same on Windows, macOS and CI). It goes red when:
+- a module outside ecoscribe/platform/ imports platform/windows or platform/macos directly and that import is not in
+  KNOWN (decision note 0001: feature code goes through the dispatcher modules such as deliver.py and startup.py);
+- an entry in KNOWN is no longer in the code (take it off the list: KNOWN only shrinks);
+- platform/windows and platform/macos import each other;
+- a module other than window.py imports pywebview, paths.py imports the rest of the app, or text.py calls Claude.
+
+Imports inside functions count too. A string passed to importlib is not seen: don't dodge the rule that way.
+A new direct import is a design choice: add a dispatcher function instead, or, if it truly belongs, add it to KNOWN
+in the same PR with the reason in the PR body.
+"""
+import ast
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PKG = REPO / "ecoscribe"
+SIDES = ("windows", "macos")
+
+# Direct imports of an OS folder from shared code as of 2026-12-06: the dispatcher modules, plus app.py, ui.py and
+# __main__.py, which pick OS pieces themselves. dictado-xxea moves the stragglers behind dispatchers.
+KNOWN = {
+    "ecoscribe/__main__.py": {"ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
+                              "ecoscribe.platform.macos.shell", "ecoscribe.platform.windows.hook",
+                              "ecoscribe.platform.windows.shell"},
+    "ecoscribe/app.py": {"ecoscribe.platform.macos.keys", "ecoscribe.platform.windows.sendkeys"},
+    "ecoscribe/claude_link.py": {"ecoscribe.platform.macos.claude_link", "ecoscribe.platform.windows.claude_link"},
+    "ecoscribe/commands.py": {"ecoscribe.platform.macos.commands", "ecoscribe.platform.windows.commands"},
+    "ecoscribe/context.py": {"ecoscribe.platform.macos.context", "ecoscribe.platform.windows.context"},
+    "ecoscribe/deliver.py": {"ecoscribe.platform.macos.deliver", "ecoscribe.platform.windows.deliver"},
+    "ecoscribe/detect.py": {"ecoscribe.platform.macos.detect", "ecoscribe.platform.macos.procs",
+                            "ecoscribe.platform.windows.detect"},
+    "ecoscribe/diarize.py": {"ecoscribe.platform.macos.speakers", "ecoscribe.platform.windows.speakers"},
+    "ecoscribe/engine.py": {"ecoscribe.platform.macos.mlx_engine"},
+    "ecoscribe/hotkeys.py": {"ecoscribe.platform.macos.keymap"},
+    "ecoscribe/ipc.py": {"ecoscribe.platform.macos.ipc", "ecoscribe.platform.windows.ipc"},
+    "ecoscribe/meeting.py": {"ecoscribe.platform.macos.audio_route", "ecoscribe.platform.macos.systap",
+                             "ecoscribe.platform.windows.audio_route"},
+    "ecoscribe/meetings.py": {"ecoscribe.platform.macos.procs", "ecoscribe.platform.macos.speakers",
+                              "ecoscribe.platform.windows.procs", "ecoscribe.platform.windows.speakers"},
+    "ecoscribe/models.py": {"ecoscribe.platform.macos.mlx_engine"},
+    "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
+    "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup"},
+    "ecoscribe/supervise.py": {"ecoscribe.platform.macos.procs", "ecoscribe.platform.macos.sysutil",
+                               # the give-up notice (dictado-4w7f.8), picked inline like the two above
+                               "ecoscribe.platform.macos.desktop", "ecoscribe.platform.windows.desktop"},
+    "ecoscribe/transcribe.py": {"ecoscribe.platform.macos.mlx_engine"},
+    "ecoscribe/ui.py": {"ecoscribe.platform.windows.shell"},
+    "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
+                            "ecoscribe.platform.macos.procs", "ecoscribe.platform.macos.signals",
+                            "ecoscribe.platform.windows.desktop", "ecoscribe.platform.windows.procs"},
+    "ecoscribe/winutil.py": {"ecoscribe.platform.macos.sysutil", "ecoscribe.platform.windows.sysutil"},
+}
+
+
+def module_name(rel: str) -> str:
+    name = rel[:-3].replace("/", ".")
+    return name[: -len(".__init__")] if name.endswith(".__init__") else name
+
+
+def imports(rel: str, source: str):
+    """Yield (absolute module, imported name or None) for every import in `source`, the file at repo path `rel`."""
+    parts = module_name(rel).split(".")
+    package = parts if rel.endswith("__init__.py") else parts[:-1]
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                yield a.name, None
+        elif isinstance(node, ast.ImportFrom):
+            base = package[: len(package) - (node.level - 1)] if node.level else []
+            mod = ".".join(base + ([node.module] if node.module else []))
+            for a in node.names:
+                yield mod, a.name
+
+
+def platform_imports(rel: str, source: str) -> set[str]:
+    """The OS-folder modules `source` imports, as ecoscribe.platform.<side>[.<module>]."""
+    found = set()
+    for mod, name in imports(rel, source):
+        if mod == "ecoscribe.platform" and name in SIDES:
+            found.add(f"ecoscribe.platform.{name}")
+            continue
+        parts = mod.split(".")
+        if parts[:2] != ["ecoscribe", "platform"] or len(parts) < 3 or parts[2] not in SIDES:
+            continue
+        found.add(f"{mod}.{name}" if len(parts) == 3 and name and name != "*" else ".".join(parts[:4]))
+    return found
+
+
+def check(found: dict, known: dict) -> tuple[list[str], list[str]]:
+    """(new direct imports, KNOWN entries no longer in the code), each as 'file -> module'."""
+    new = [f"{f} -> {m}" for f, mods in sorted(found.items()) for m in sorted(mods - known.get(f, set()))]
+    stale = [f"{f} -> {m}" for f, mods in sorted(known.items()) for m in sorted(mods - found.get(f, set()))]
+    return new, stale
+
+
+def sources():
+    for path in sorted(PKG.rglob("*.py")):
+        yield path.relative_to(REPO).as_posix(), path.read_text(encoding="utf-8")
+
+
+# --- the scanner itself, on invented source ---------------------------------------------------------------------
+
+def test_relative_absolute_and_package_forms_are_all_seen():
+    rel = "ecoscribe/feature.py"
+    assert platform_imports(rel, "from .platform.windows.sendkeys import press_tab") == \
+        {"ecoscribe.platform.windows.sendkeys"}
+    assert platform_imports(rel, "import ecoscribe.platform.macos.keys as k") == {"ecoscribe.platform.macos.keys"}
+    assert platform_imports(rel, "from ecoscribe.platform.windows import hook, shell") == \
+        {"ecoscribe.platform.windows.hook", "ecoscribe.platform.windows.shell"}
+    assert platform_imports(rel, "from .platform import macos") == {"ecoscribe.platform.macos"}
+    assert platform_imports("ecoscribe/sub/x.py", "def f():\n    from ..platform.macos import keys\n") == \
+        {"ecoscribe.platform.macos.keys"}
+
+
+def test_the_contract_and_shared_modules_are_not_platform_imports():
+    rel = "ecoscribe/feature.py"
+    for src in ("from .platform import base", "from .platform.base import CAPABILITIES", "from . import deliver",
+                "import ecoscribe.platform", "from .platformish import windows"):
+        assert platform_imports(rel, src) == set(), src
+
+
+def test_a_new_direct_import_is_reported_and_a_gone_one_is_stale():
+    known = {"ecoscribe/deliver.py": {"ecoscribe.platform.windows.deliver"}}
+    found = {"ecoscribe/deliver.py": {"ecoscribe.platform.windows.deliver"},
+             "ecoscribe/app.py": {"ecoscribe.platform.windows.sendkeys"}}
+    assert check(found, known) == (["ecoscribe/app.py -> ecoscribe.platform.windows.sendkeys"], [])
+    assert check({}, known) == ([], ["ecoscribe/deliver.py -> ecoscribe.platform.windows.deliver"])
+
+
+# --- the real tree --------------------------------------------------------------------------------------------
+
+def test_feature_code_reaches_the_os_folders_only_through_the_known_list():
+    found = {}
+    for rel, src in sources():
+        if rel.startswith("ecoscribe/platform/"):
+            continue
+        mods = platform_imports(rel, src)
+        if mods:
+            found[rel] = mods
+    new, stale = check(found, KNOWN)
+    assert not new, ("Shared code imports an OS folder directly (decision note 0001, ARCHITECTURE.md). Go through "
+                     "a dispatcher module, or add it to KNOWN with the reason:\n  " + "\n  ".join(new))
+    assert not stale, "No longer imported: take these off KNOWN in tests/test_structure.py:\n  " + "\n  ".join(stale)
+
+
+def test_the_two_os_folders_never_import_each_other():
+    bad = []
+    for rel, src in sources():
+        for side in SIDES:
+            other = "macos" if side == "windows" else "windows"
+            if rel.startswith(f"ecoscribe/platform/{side}/"):
+                bad += [f"{rel} -> {m}" for m in platform_imports(rel, src)
+                        if m.startswith(f"ecoscribe.platform.{other}")]
+    assert not bad, bad
+
+
+def test_only_the_window_imports_pywebview():
+    bad = [rel for rel, src in sources() if rel != "ecoscribe/window.py"
+           and any(m == "webview" or m.startswith("webview.") for m, _ in imports(rel, src))]
+    assert not bad, f"pywebview belongs to the window process (window.py) only: {bad}"
+
+
+def test_paths_imports_nothing_else_from_the_app():
+    rel = "ecoscribe/paths.py"
+    bad = [m for m, _ in imports(rel, (REPO / rel).read_text(encoding="utf-8"))
+           if m == "ecoscribe" or m.startswith("ecoscribe.")]
+    assert not bad, bad
+
+
+def test_text_cleanup_never_calls_claude():
+    rel = "ecoscribe/text.py"
+    names = {f"{m}.{n}" if n else m for m, n in imports(rel, (REPO / rel).read_text(encoding="utf-8"))}
+    assert not {n for n in names if n.startswith("ecoscribe.claude_cli")}, names
