@@ -1,0 +1,124 @@
+"""One word per idea (dictado-4w7f.2): docs/GLOSSARY.md names each idea's word and the words to avoid, and
+tools/glossary_check.py fails when text shown on screen uses an avoided word. All test text is invented."""
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import glossary_check as g  # noqa: E402
+
+GLOSSARY = """# Test app
+
+Words the screen uses.
+
+## Language
+
+**Snippet**:
+Saved text typed when you say its name.
+_Avoid_: text expansion, macro
+
+**Fillers**:
+Words that fill a pause.
+_Avoid_: crutch words
+_Pending_: fillers or filler words (recommended: filler words)
+"""
+
+
+def hits(name, text, glossary=GLOSSARY):
+    return [(h.line, h.word) for h in g.find_hits({name: text}, g.enforced(g.parse(glossary)))]
+
+
+def test_parse_reads_word_definition_avoid_and_pending():
+    entries = g.parse(GLOSSARY)
+    assert [e.word for e in entries] == ["Snippet", "Fillers"]
+    assert entries[0].definition == "Saved text typed when you say its name."
+    assert entries[0].avoid == ["text expansion", "macro"] and not entries[0].pending
+    assert entries[1].pending
+    assert g.enforced(entries) == {"text expansion": "Snippet", "macro": "Snippet"}
+
+
+def test_html_text_and_visible_attributes_count():
+    html = ('<div>\n<h3>Text expansion</h3>\n<button title="Add a macro">Add</button>\n'
+            '<input placeholder="Use a MACRO here">\n</div>\n')
+    assert hits("ecoscribe/web/index.html", html) == [(2, "text expansion"), (3, "macro"), (4, "macro")]
+
+
+def test_html_comments_scripts_styles_ids_and_classes_do_not():
+    html = ('<!-- text expansion -->\n<div id="macro" class="macro">Fine</div>\n'
+            '<script>const t = "macro";</script>\n<style>.macro{color:red}</style>\n')
+    assert hits("ecoscribe/web/index.html", html) == []
+
+
+def test_js_strings_count_but_comments_regexes_and_identifiers_do_not():
+    js = ('// a macro in a comment\n'
+          'const macro = 1; /* text expansion */\n'
+          'el.textContent = "Add a macro";\n'
+          "el.title = `Saved ${n} text expansion rows`;\n"
+          "const re = /macro word/g;\n"
+          'el.innerHTML = \'<span class="macro">Fine</span>\';\n'
+          'const key = "macro";\n')
+    assert hits("ecoscribe/web/app.js", js) == [(3, "macro"), (4, "text expansion")]
+
+
+def test_python_strings_count_but_docstrings_comments_logs_and_keys_do_not():
+    py = ('"""A macro in a docstring."""\n'
+          'import logging\n'
+          'log = logging.getLogger(__name__)\n'
+          'def f():\n'
+          '    """Text expansion here too."""\n'
+          '    log.info("macro applied")  # a macro\n'
+          '    flash("Your macro is saved")\n'
+          '    d = {"macro": 1}\n'
+          '    return f"Text expansion for {d}"\n')
+    assert hits("ecoscribe/thing.py", py) == [(7, "macro"), (9, "text expansion")]
+
+
+def test_installer_strings_count_but_comments_do_not():
+    iss = ('; a macro in a comment\n'
+           'Name: "x"; Description: "Start the macro with Windows"\n'
+           "MsgBox('Text expansion is ready', mbInformation, MB_OK);\n")
+    assert hits("packaging/windows/ecoscribe.iss", iss) == [(2, "macro"), (3, "text expansion")]
+
+
+def test_whole_words_only():
+    assert hits("ecoscribe/web/app.js", 'x = "Macros and macroscopic views";\n') == []
+
+
+def test_pending_entries_are_not_enforced():
+    assert hits("ecoscribe/web/index.html", "<p>Your crutch words</p>\n") == []
+
+
+def test_a_line_marked_glossary_ok_is_skipped():
+    js = 'el.title = "Excel macro files"; // glossary: ok, the Excel feature\n'
+    assert hits("ecoscribe/web/app.js", js) == []
+
+
+def test_only_screen_sources_are_scanned():
+    assert g.on_screen("ecoscribe/web/index.html") and g.on_screen("ecoscribe/platform/windows/trayicon.py")
+    assert g.on_screen("packaging/windows/ecoscribe.iss")
+    assert not g.on_screen("tools/build.py") and not g.on_screen("tests/test_x.py")
+    assert not g.on_screen("docs/dictation.md")
+
+
+def _git(repo, *args):
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+@pytest.mark.skipif(subprocess.run(["git", "--version"], capture_output=True).returncode != 0, reason="no git")
+def test_pre_commit_mode_fails_on_a_staged_screen_string(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "GLOSSARY.md").write_text(GLOSSARY, encoding="utf-8")
+    web = tmp_path / "ecoscribe" / "web"
+    web.mkdir(parents=True)
+    _git(tmp_path, "init", "-q")
+    (web / "index.html").write_text("<p>Fine</p>\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    assert g.main(["pre-commit"], root=tmp_path) == 0
+    (web / "index.html").write_text("<p>Add a macro</p>\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    assert g.main(["pre-commit"], root=tmp_path) == 1
+    (web / "index.html").write_text("<p>Fine again</p>\n", encoding="utf-8")  # unstaged fix: the staged text counts
+    assert g.main(["pre-commit"], root=tmp_path) == 1
