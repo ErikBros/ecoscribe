@@ -8,7 +8,8 @@ X.Y.Z defaults to ecoscribe/__init__.py, the platform to this computer (WSL coun
 
 Windows (makes the release, after tools/build.py --installer --install):
   1. python3 tools/privacy_guard.py text --file NOTES     the notes are public: no names, quotes, paths
-     (NOTES: --notes FILE, else written from ecoscribe/whatsnew.py, the lines Home shows after the update)
+     (NOTES: --notes FILE, else written from ecoscribe/whatsnew.py, the lines Home shows after the update,
+     always ending with "Guides for this version": the guides at the vX.Y.Z tag, the ones the app's Help opens)
   2. gh release create vX.Y.Z Ecoscribe-Setup-X.Y.Z.exe --target main --latest
         --title "Ecoscribe X.Y.Z" --notes-file NOTES
   The release starts .github/workflows/mac-release.yml (dictado-trtz.5): a GitHub Mac builds, signs and
@@ -180,6 +181,28 @@ def notes_from_whatsnew(version: str) -> Path | None:
     return out
 
 
+GUIDES_HEAD = "## Guides for this version"
+
+
+def guides_section(version: str) -> str:
+    """The end of every release's notes (dictado-4w7f.7): the guides as they were at this release's tag, so the
+    notes never describe what a later main has and this download doesn't. The same links the app's Help opens."""
+    base = f"https://github.com/{GH_REPO}/blob/v{version}/docs"
+    return (f"{GUIDES_HEAD}\n\nHow Ecoscribe {version} works, in the guides written for it:\n\n"
+            f"- [All guides]({base}/README.md)\n"
+            f"- Getting started: [Windows]({base}/windows.md), [Mac]({base}/mac.md)\n")
+
+
+def with_guides(notes: Path, version: str) -> Path:
+    """A copy of the notes that ends with guides_section(); notes that already have it are used as they are."""
+    text = notes.read_text(encoding="utf-8")
+    if GUIDES_HEAD in text:
+        return notes
+    out = Path(tempfile.gettempdir()) / f"ecoscribe-release-notes-{version}.md"
+    out.write_text(text.rstrip() + "\n\n" + guides_section(version), encoding="utf-8")
+    return out
+
+
 def main(argv: list[str] | None = None, shell: Shell | None = None) -> int:
     ap = argparse.ArgumentParser(description="Release step for Windows (creates) and Mac (adds the .dmg).")
     ap.add_argument("version", nargs="?", help="X.Y.Z (default: ecoscribe/__init__.py)")
@@ -207,6 +230,8 @@ def main(argv: list[str] | None = None, shell: Shell | None = None) -> int:
             print(f"release: no notes for {version}: add its entry to ecoscribe/whatsnew.py (what Home shows after "
                   "the update) or pass --notes FILE.")
             return 1
+        if platform == "windows":
+            a.notes = with_guides(a.notes, version)
     sh = shell or Shell(a.dry_run)
     if platform == "windows":
         return release_windows(sh, version, asset, a.notes)
