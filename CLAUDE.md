@@ -4,6 +4,11 @@ Ecoscribe is one codebase for Windows and macOS. Two Claude sessions work on it:
 (merges and runs the Windows desktop/GPU tests), one on the Mac. Erik isn't a programmer: he gets
 outcomes in plain words and only real choices (money, publishing, his desktop, what the app does).
 
+**Decisions this app lives by** (one note each in `docs/decisions/`; read a note before changing what it governs,
+and write a new note for a new real decision with the shared `decision-log` skill). The index, loaded every session:
+
+@docs/decisions/README.md
+
 ## How we work: STANDARD PROCESS (enforced, not optional)
 
 1. **One ticket = one branch = one pull request.** Branch from the *latest* `origin/main`
