@@ -80,11 +80,14 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
 - A Mac-only or Windows-only change that leaves the other platform without a done, a ticket or a reason.
 
 ## Design gate
-Design is any change to how the window, the pill, the tray menu, the prompt box, a pop-up, the installer screens
-or the What's new lines look or read: layout, colours, sizes, spacing, wording, labels, what a screen shows.
-/ship builds it, runs the look checklist, renders before and after (2 or 3 variants when it is a choice of look)
-on a decision page at http://localhost:8766, and then waits for Erik's Approve on that page before merge, install
-or calling it done. "Not this" with a note means rework and a new page. Logic-only PRs skip the gate.
+Design is real design work on the window, the pill, the tray menu, the prompt box, a pop-up, the installer screens
+or the What's new lines: a new screen or page, a redesign of an existing screen (its layout changes, things move),
+a new feature's look, or removing something visible he uses. Those changes are built, rendered and judged as usual,
+then wait for Erik's Approve on their look page before merge or deploy. Everything else that changes pixels (a bug
+fix, wording, spacing, a cut-off label, a count, a fix's colours) is a fix: it merges straight away and its
+before/after go on that day's 'Merged today: look if you like' page. Unsure about a fix: it merges. A look waiting
+for Erik is on a decision page at http://localhost:8766 (2 or 3 variants when it is a choice of look); 'Not this'
+with a note means rework and a new page. Logic-only PRs skip the gate.
 
 ## No-go
 - None of Erik's personal data anywhere public: no dictation or meeting text, no quotes of what he says, no numbers
