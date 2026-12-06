@@ -90,7 +90,9 @@ bd close <id>         # Complete work
 
 - Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
 - Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+- `bd remember` is off (one memory, dictado-xpku): facts go in the harness memory (MEMORY.md and its files),
+  how we work in CLAUDE.md, work in tickets. State shared by the two computers is a plain `bd kv` key
+  (the installed versions: `tools/record_install.py`).
 
 **Architecture in one line:** issues live in a local Dolt DB, synced by `bd sync` through the **private** remote
 ErikBros/ecoscribe-tickets (`refs/dolt/data`). The ticket files (`.beads/issues.jsonl`, `interactions.jsonl`) are

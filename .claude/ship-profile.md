@@ -64,7 +64,7 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
 ## Verify live
 - A merge: `gh pr view <n>` says MERGED and `git log origin/main` has the commit.
 - An install: the release gate's last lines read `Installed: yes, <version>` and `Running now: yes`, read from
-  `%LOCALAPPDATA%\ecoscribe\status.json` (state `ready`, the new version). `bd memories installed-windows` shows the
+  `%LOCALAPPDATA%\ecoscribe\status.json` (state `ready`, the new version). `bd kv get installed-windows` shows the
   new version, and `gh release view v<version>` lists `Ecoscribe-Setup-<version>.exe`.
 - `python3 tools/in_step.py` prints no `STOP:` line and no release still missing its Mac download.
 

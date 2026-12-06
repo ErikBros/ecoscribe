@@ -157,7 +157,7 @@ def test_hooks_path_may_be_absolute(monkeypatch, tmp_path):
 
 
 def test_mass_delete_guard_off_is_a_stop(monkeypatch):
-    answers = {"pull": in_step.Result(True, "", ""), "memories": in_step.Result(True, "{}", ""),
+    answers = {"pull": in_step.Result(True, "", ""), "kv": in_step.Result(True, "{}", ""),
                "list": in_step.Result(True, "[]", ""), "config": in_step.Result(True, "false\n", "")}
 
     def fake_run(cmd, timeout, env=None):
@@ -168,6 +168,34 @@ def test_mass_delete_guard_off_is_a_stop(monkeypatch):
     in_step.check_bd(f)
     assert any("mass-delete" in s and "bd config set" in s for s in f.stop)
     assert f.pull_error is None and f.installed == {} and f.tickets == []
+
+
+def test_installed_versions_come_from_plain_kv_keys_then_the_old_memory_keys():
+    """dictado-xpku.1: record_install.py writes the plain key installed-<platform> with bd kv set; until the old
+    bd memories are forgotten, the memory.<key> copy in the same store still counts, the plain key first."""
+    kv = {"installed-windows": "1.26.0 2026-12-06T10:00", "memory.installed-windows": "1.25.0 2026-11-01T10:00",
+          "memory.installed-mac": "1.25.2 2026-11-03T08:40", "schema_version": 1}
+    assert in_step.installed_version(kv, "windows") == "1.26.0"
+    assert in_step.installed_version(kv, "mac") == "1.25.2"
+    assert in_step.installed_version({"schema_version": 1}, "mac") is None
+
+
+def test_check_bd_reads_the_kv_store_not_bd_memories(monkeypatch):
+    cmds = []
+    kv = '{"memory.installed-mac": "1.25.2 2026-11-03T08:40", "installed-windows": "1.25.2 x", "schema_version": 1}'
+    answers = {"pull": in_step.Result(True, "", ""), "kv": in_step.Result(True, kv, ""),
+               "list": in_step.Result(True, "[]", ""), "config": in_step.Result(True, "true\n", "")}
+
+    def fake_run(cmd, timeout, env=None):
+        cmds.append(cmd)
+        return answers[cmd[2] if cmd[1] == "dolt" else cmd[1]]
+
+    monkeypatch.setattr(in_step, "run", fake_run)
+    f = in_step.Facts()
+    in_step.check_bd(f)
+    assert ["bd", "kv", "list", "--json"] in cmds and not any("memories" in c for c in cmds)
+    assert in_step.installed_version(f.installed, "mac") == "1.25.2"
+    assert in_step.installed_version(f.installed, "windows") == "1.25.2"
 
 
 def test_a_public_tickets_repo_is_a_stop(monkeypatch):
