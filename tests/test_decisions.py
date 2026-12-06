@@ -81,3 +81,21 @@ def test_index_lists_every_note_with_its_status_and_door():
 
 def test_claude_md_imports_the_index():
     assert re.search(r"^@docs/decisions/README\.md\s*$", (REPO / "CLAUDE.md").read_text(encoding="utf-8"), re.M)
+
+
+def test_architecture_md_is_one_page_and_its_paths_exist():
+    """ARCHITECTURE.md (matklad's format): a codemap and invariants, short enough to read whole. Every repo path it
+    names in backticks exists, so a rename can't leave the map pointing at nothing."""
+    text = (REPO / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    assert len(text.splitlines()) <= 120, "ARCHITECTURE.md should stay one page"
+    for section in ("## Codemap", "## Invariants"):
+        assert section in text
+    names = re.findall(r"`([\w./-]+)`", text)
+    paths = [n for n in names if "/" in n or re.search(r"\.(py|md|js|css|html|json|sh|iss|spec|toml)$", n)]
+    assert len(paths) >= 20, paths
+    missing = []
+    for n in paths:
+        if (REPO / n).exists() or (REPO / "ecoscribe" / n).exists():
+            continue
+        missing.append(n)
+    assert not missing, f"ARCHITECTURE.md names paths that don't exist: {missing}"
