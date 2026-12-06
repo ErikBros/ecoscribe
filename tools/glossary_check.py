@@ -2,7 +2,9 @@
 
 docs/GLOSSARY.md lists each idea the app is about, the one word the screen uses for it and its `_Avoid_:` words
 (format borrowed from mattpocock/skills GLOSSARY-FORMAT.md). An entry with a `_Pending_:` line is a choice still
-open: its Avoid words are not enforced until the pick is made and the line goes.
+open: its Avoid words are not enforced until the pick is made and the line goes. An avoided word is fine inside any
+entry's own word (plural too: "commands" in "Voice commands", "Command mode") and inside the entry's `_Allow_:`
+phrases, where it means something else ("Right Command", the Mac key).
 
 "Shown on screen" means the strings a user reads: the window (ecoscribe/web: HTML text and visible attributes, JS
 string literals), the pill, tray, prompt box, pop-ups and What's new (string constants in ecoscribe/**/*.py, less
@@ -39,6 +41,7 @@ class Entry:
     word: str
     definition: str = ""
     avoid: list[str] = field(default_factory=list)
+    allow: list[str] = field(default_factory=list)
     pending: str = ""
 
 
@@ -53,7 +56,7 @@ class Hit:
 # --- the glossary -------------------------------------------------------------------------------------------
 
 def parse(text: str) -> list[Entry]:
-    """`**Word**:` starts an entry; plain lines after it are its definition; `_Avoid_:` and `_Pending_:` lines."""
+    """`**Word**:` starts an entry; plain lines after it are its definition; `_Avoid_:`, `_Allow_:`, `_Pending_:`."""
     entries: list[Entry] = []
     for line in text.splitlines():
         s = line.strip()
@@ -64,6 +67,8 @@ def parse(text: str) -> list[Entry]:
             continue
         elif s.startswith("_Avoid_:"):
             entries[-1].avoid = [w.strip() for w in s[len("_Avoid_:"):].split(",") if w.strip()]
+        elif s.startswith("_Allow_:"):
+            entries[-1].allow = [w.strip() for w in s[len("_Allow_:"):].split(",") if w.strip()]
         elif s.startswith("_Pending_:"):
             entries[-1].pending = s[len("_Pending_:"):].strip() or "yes"
         elif not entries[-1].avoid and not entries[-1].pending:
@@ -74,6 +79,11 @@ def parse(text: str) -> list[Entry]:
 def enforced(entries: list[Entry]) -> dict[str, str]:
     """{avoided word (lowercase): the entry's word}, settled entries only."""
     return {w.lower(): e.word for e in entries if not e.pending for w in e.avoid}
+
+
+def allowed(entries: list[Entry]) -> list[str]:
+    """Phrases an avoided word may sit inside: every entry's own word and every `_Allow_:` phrase."""
+    return [e.word for e in entries] + [w for e in entries for w in e.allow]
 
 
 # --- what each kind of file shows on screen -----------------------------------------------------------------
@@ -293,19 +303,24 @@ def pieces(path: str, src: str) -> list[Piece]:
     return [p for p in found if _prose(p[2])]  # code strings: identifiers, keys and classes are not text
 
 
-def find_hits(files: dict[str, str], avoid: dict[str, str]) -> list[Hit]:
-    """Every avoided word in the on-screen text of {path: source}."""
+def find_hits(files: dict[str, str], avoid: dict[str, str], allow: list[str] = ()) -> list[Hit]:
+    """Every avoided word in the on-screen text of {path: source}, less those inside an allowed phrase."""
     if not avoid:
         return []
     pat = re.compile(r"(?<![\w-])(" + "|".join(re.escape(w) for w in sorted(avoid, key=len, reverse=True))
                      + r")(?![\w-])", re.IGNORECASE)
+    ok = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(w) for w in sorted(allow, key=len, reverse=True))
+                    + r")(?:e?s)?(?![\w-])", re.IGNORECASE) if allow else None
     hits: list[Hit] = []
     for path, src in files.items():
         lines = src.splitlines()
         for first, last, text in pieces(path, src):
             if any(ESCAPE in lines[k - 1] for k in range(first, min(last, len(lines)) + 1) if 0 < k <= len(lines)):
                 continue
+            spans = [o.span() for o in ok.finditer(text)] if ok else []
             for m in pat.finditer(text):
+                if any(a <= m.start() and m.end() <= b for a, b in spans):
+                    continue
                 line = min(first + text.count("\n", 0, m.start()), last)
                 hits.append(Hit(path, line, m.group(1).lower(), avoid[m.group(1).lower()]))
     return sorted(hits, key=lambda h: (h.path, h.line, h.word))
@@ -361,7 +376,8 @@ def main(argv: list[str], root: Path | None = None) -> int:
         g = root / GLOSSARY
         glossary = g.read_text(encoding="utf-8") if g.exists() else ""
         files = _tree_files(root)
-    hits = find_hits(files, enforced(parse(glossary)))
+    entries = parse(glossary)
+    hits = find_hits(files, enforced(entries), allowed(entries))
     for h in hits:
         print(f"{h.path}:{h.line}: \"{h.word}\" is an Avoid word in {GLOSSARY}: the screen says \"{h.entry}\" "
               f"(a real exception: `{ESCAPE}, <why>` in a comment on that line)", file=sys.stderr)

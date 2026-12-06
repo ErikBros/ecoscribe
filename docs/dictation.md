@@ -62,7 +62,7 @@ All in Settings > Words.
 
 ## Voice commands
 
-Settings > Words > **Voice commands** (off by default). A command only counts on its own: at the
+Settings > Words > **Voice commands** (off by default). A voice command only counts on its own: at the
 start, or after a pause or punctuation, and before one or the end. "We need a new line of products" stays text.
 
 | What it does | English | Spanish | Swedish |
@@ -81,16 +81,16 @@ start, or after a pause or punctuation, and before one or the end. "We need a ne
 **Languages** picks which languages' phrases count: English and the languages you dictate in, all ticked at first
 (a language you add later is ticked too). Untick one and its phrases stay ordinary text; at least one stays on.
 
-Every phrase works whichever of your languages you speak. **See all commands** lists them; type a phrase and press
+Every phrase works whichever of your languages you speak. **See all voice commands** lists them; type a phrase and press
 Enter to add your own, × removes one, **Back to the built-in phrases** resets the list.
 
 Always on, no switch: say "quote" ... "end quote" (or "open quote" / "close quote", "comillas" / "cierra comillas",
 "citat" / "slut citat") and the words between get quotation marks.
 
-## Style per app
+## Format per app
 
-Settings > Dictation > **Style per app** > Different style per app (off by default). A command in a terminal needs no
-capital and no full stop; a chat line usually ends without one. With it on, each kind of app gets its own style:
+Settings > Dictation > **Format per app** > Different format per app (off by default). A line in a terminal needs no
+capital and no full stop; a chat line usually ends without one. With it on, each kind of app gets its own format:
 
 - **Terminal**, **chat**, **email**, and **everything else**, each with three switches: capital at the start, full
   stop at the end, voice commands on or off.

@@ -12,6 +12,8 @@ How it is used:
   (`tests/test_glossary_check.py`) when on-screen text uses an `_Avoid_` word. Whole words, any case. Comments,
   docstrings, log lines and code names are not on screen. A real exception carries `glossary: ok, <why>` in a
   comment on the same line.
+- An avoided word is fine inside any entry's own word (plurals too) and inside the entry's `_Allow_:` phrases,
+  where the same word means something else: "commands" is avoided, "Voice commands" and "Command mode" are not.
 - An entry with a `_Pending_:` line is an open choice: the screen uses competing words today. Its `_Avoid_` words
   are not checked until the owner picks; then the rename goes through the look check (CLAUDE.md rule 10), the
   `_Pending_` line goes and the check starts.
@@ -43,18 +45,16 @@ _Avoid_: text expansion, text expander, abbreviation, macro
 
 **Voice command**:
 A phrase said on its own that makes Ecoscribe do something instead of typing it, such as "new line" or "send it". It acts on what you dictate, while **Command mode** changes text you already selected.
-_Avoid_: spoken command, dictation command, voice shortcut
-_Pending_: the Words tab also says only "command" ("Commands work in the ones ticked", "See all commands", "A command only counts"), right next to Command mode. Candidates: voice command, command. Recommended: "voice command" everywhere, never the short "command".
+_Avoid_: spoken command, dictation command, voice shortcut, command, commands
+_Allow_: Right Command
 
-**Style per app**:
+**Format per app**:
 How sentences come out in each kind of app (terminal, chat, email, everything else): a capital at the start, a full stop at the end and **Voice commands**, each on or off per kind.
-_Avoid_: app profile, formatting rule
-_Pending_: "style" names two ideas on screen, this one and Writing style. Candidates: keep "Style per app" and rename Writing style, or rename this one. Recommended: call this one "Format per app" and keep "style" for Writing style.
+_Avoid_: style per app, app profile, formatting rule
 
 **Writing style**:
 A text file you choose that says how you write. **Command mode** sends it with every change so the result sounds like you.
 _Avoid_: style guide, tone file
-_Pending_: same choice as Style per app (one word, two ideas). Recommended: keep "Your writing style" as it is.
 
 ### With Claude
 
@@ -71,7 +71,6 @@ _Avoid_: self-correction, self-corrections, auto-fix
 **Filler words**:
 Words that fill a pause without adding anything, such as "like", "basically" and "you know". Insights counts them per 100 words.
 _Avoid_: fillers, crutch words, verbal tics, um words
-_Pending_: Settings > Dictation says "the pill lists your fillers" while every other place says filler words. Candidates: filler words, fillers. Recommended: "filler words" everywhere.
 
 **Hedges**:
 Words that soften what you say, such as "maybe", "I think" and "kind of". Insights counts them per 100 words, in your dictations and in meetings.

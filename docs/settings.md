@@ -13,7 +13,7 @@ Under each Settings section, a line links to the guide that covers it.
 | **Shortcut** | Your dictation key (**Change**) and **Hold to talk**. See [Dictation](dictation.md#the-basics). |
 | **Mic** | Pick it by name, so it isn't lost when you plug in other devices. **Test** shows a level meter. On Windows, **Unmute the mic only while dictating** helps with a mic Windows keeps muted. |
 | **While you dictate** | **On-screen pill** (*Timer and live text*, *Timer only* or *Off*), **Sounds**, **Note filler words after a message** |
-| **Style per app** | A style for terminals, chats, email and everything else. See [Dictation](dictation.md#style-per-app). |
+| **Format per app** | A format for terminals, chats, email and everything else. See [Dictation](dictation.md#format-per-app). |
 | **With Claude** | **Fix it when you correct yourself** and **Command mode**. See [With Claude](claude.md). |
 
 ## Words

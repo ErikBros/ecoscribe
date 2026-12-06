@@ -29,7 +29,7 @@ One page per thing you do with Ecoscribe. Keys are written for Windows (Right Ct
 
 | Page | What's in it |
 |---|---|
-| [Dictation](dictation.md) | Keys, languages, the pill, your words, Replace, snippets, voice commands, style per app, History and Retry |
+| [Dictation](dictation.md) | Keys, languages, the pill, your words, Replace, snippets, voice commands, format per app, History and Retry |
 | [Meetings](meetings.md) | Before you record, taking notes in a call, what it's recording, the meeting pill, after the call, calendars, speakers, call summaries and to-dos, files |
 | [With Claude](claude.md) | Ask the Claude app about your calls, Debrief my call, Copy for Claude, fix it when you correct yourself, Command mode |
 | [Insights](insights.md) | How clearly you speak, filler words, pace, your share of the talking |

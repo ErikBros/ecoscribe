@@ -436,13 +436,13 @@
           <input type="checkbox" name="overlay" id="f-overlay" hidden><input type="checkbox" name="live_text" id="f-live-text" hidden>
           <label class="row toggle-row"><span class="row-text"><span class="row-label">Sounds</span><span class="muted small">A short sound when it starts and stops.</span></span>
             <input type="checkbox" class="switch" name="sounds" id="f-sounds"></label>
-          <label class="row toggle-row"><span class="row-text"><span class="row-label">Note filler words after a message</span><span class="muted small">After a message to a person, the pill lists your fillers ("like ×3 · maybe").</span></span>
+          <label class="row toggle-row"><span class="row-text"><span class="row-label">Note filler words after a message</span><span class="muted small">After a message to a person, the pill lists your filler words ("like ×3 · maybe").</span></span>
             <input type="checkbox" class="switch" name="speech_feedback" id="f-speech-feedback"></label>
         </div>
 
         <div class="card group" data-sec="dictation" id="styles-card">  <!-- dictado-h0m: per-app styles -->
-          <div class="group-head"><h3>Style per app</h3><p class="muted">How sentences come out in each kind of app: a terminal command needs no capital and no full stop.</p></div>
-          <label class="row toggle-row"><span class="row-text"><span class="row-label">Different style per app</span><span class="muted small">Off: a capital at the start and a full stop at the end everywhere.</span></span>
+          <div class="group-head"><h3>Format per app</h3><p class="muted">How sentences come out in each kind of app: a line in a terminal needs no capital and no full stop.</p></div>
+          <label class="row toggle-row"><span class="row-text"><span class="row-label">Different format per app</span><span class="muted small">Off: a capital at the start and a full stop at the end everywhere.</span></span>
             <input type="checkbox" class="switch" name="per_app_styles" id="f-per-app"></label>
           <div class="st-wrap" id="st-wrap">
             <div class="st-rows" id="st-rows"></div>
@@ -505,12 +505,12 @@
           <label class="row toggle-row" id="row-voice-commands"><span class="row-text"><span class="row-label">Use voice commands</span><span class="muted small" id="vc-help">"New line" makes a break; ending with "send it" presses Enter, "next field" presses Tab. "Undo that" on its own takes back the last dictation.</span></span>
             <input type="checkbox" class="switch" name="voice_commands" id="f-voice-commands"></label>
           <div class="row" id="row-vc-langs"><span class="row-text"><span class="row-label">Languages</span>  <!-- dictado-gee5 -->
-            <span class="muted small">Commands work in the ones ticked.</span></span>
+            <span class="muted small">Voice commands work in the ones ticked.</span></span>
             <div class="lang-checks" id="vc-langs" role="group" aria-label="Languages voice commands work in"></div></div>
-          <details class="vc-list" id="vc-list"><summary>See all commands</summary>
+          <details class="vc-list" id="vc-list"><summary>See all voice commands</summary>
             <table class="vc-table"><thead><tr id="vc-head"><th>What it does</th><th>English</th></tr></thead>
               <tbody id="vc-rows"></tbody></table>
-            <p class="muted small">A command only counts on its own: at the start, or after a pause or punctuation, and before one or the end. "We need a new line of products" stays text. Saying only "send it" presses Enter on what's already in the box. Quotes work even with this off: "quote, your words, end quote".</p>
+            <p class="muted small">A voice command only counts on its own: at the start, or after a pause or punctuation, and before one or the end. "We need a new line of products" stays text. Saying only "send it" presses Enter on what's already in the box. Quotes work even with this off: "quote, your words, end quote".</p>
             <div class="vc-foot"><span class="muted small">Type a phrase and press Enter to add it; × removes one. Every phrase works whichever of your languages you speak.</span>
               <button type="button" class="btn btn-ghost btn-sm" id="vc-reset-all" hidden>Back to the built-in phrases</button></div>
           </details>
