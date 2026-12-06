@@ -5,8 +5,8 @@ docs/GLOSSARY.md lists each idea the app is about, the one word the screen uses 
 open: its Avoid words are not enforced until the pick is made and the line goes.
 
 "Shown on screen" means the strings a user reads: the window (ecoscribe/web: HTML text and visible attributes, JS
-string literals), the pill, tray, prompt box, pop-ups and What's new (string constants in ecoscribe/**/*.py) and
-the installer (packaging/windows/*.iss). Comments, docstrings, log calls and identifier-like strings (no space and
+string literals), the pill, tray, prompt box, pop-ups and What's new (string constants in ecoscribe/**/*.py, less
+the developer-only files in NOT_ON_SCREEN) and the installer (packaging/windows/*.iss). Comments, docstrings, log calls and identifier-like strings (no space and
 no capital: keys, ids, CSS classes) are not. Matching is whole word and case-insensitive. A real exception carries
 `glossary: ok` in a comment on the same line, with the reason.
 
@@ -263,8 +263,16 @@ def iss_pieces(src: str) -> list[Piece]:
     return out
 
 
+NOT_ON_SCREEN = {
+    "ecoscribe/platform/base.py",  # the platform contract: feature names for FEATURES.md, read by developers
+    "ecoscribe/mcp_server.py",  # tool descriptions the Claude app reads, never shown in Ecoscribe
+}
+
+
 def on_screen(path: str) -> bool:
     p = path.replace("\\", "/")
+    if p in NOT_ON_SCREEN:
+        return False
     if p.startswith("ecoscribe/") and p.endswith((".py", ".js", ".html")):
         return True
     return p.startswith("packaging/windows/") and p.endswith(".iss")

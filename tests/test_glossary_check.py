@@ -1,5 +1,6 @@
 """One word per idea (dictado-4w7f.2): docs/GLOSSARY.md names each idea's word and the words to avoid, and
 tools/glossary_check.py fails when text shown on screen uses an avoided word. All test text is invented."""
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -122,3 +123,31 @@ def test_pre_commit_mode_fails_on_a_staged_screen_string(tmp_path):
     assert g.main(["pre-commit"], root=tmp_path) == 1
     (web / "index.html").write_text("<p>Fine again</p>\n", encoding="utf-8")  # unstaged fix: the staged text counts
     assert g.main(["pre-commit"], root=tmp_path) == 1
+
+
+# --- the real glossary and the real screen text ---------------------------------------------------------------
+
+def real_entries():
+    return g.parse((ROOT / "docs" / "GLOSSARY.md").read_text(encoding="utf-8"))
+
+
+def test_the_glossary_has_the_ideas_the_ticket_names():
+    words = {e.word for e in real_entries()}
+    assert {"Command mode", "Snippet", "Voice command", "Style per app", "Hedges", "Filler words"} <= words
+
+
+def test_every_entry_says_what_it_is_and_what_to_avoid():
+    for e in real_entries():
+        assert e.definition and len(re.findall(r"[.!?](\s|$)", e.definition)) <= 2, e.word
+        assert e.avoid, e.word
+        assert not e.pending or "recommended" in e.pending.lower(), e.word  # an open choice comes with a pick
+
+
+def test_no_text_on_screen_uses_an_avoided_word(capsys):
+    assert g.enforced(real_entries())  # the gate checks something
+    assert g.main([]) == 0, capsys.readouterr().err
+
+
+def test_developer_only_text_is_not_screen_text():
+    assert not g.on_screen("ecoscribe/platform/base.py")  # the platform contract's feature names
+    assert not g.on_screen("ecoscribe/mcp_server.py")  # tool descriptions the Claude app reads

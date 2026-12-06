@@ -18,3 +18,6 @@ shown for approval (CLAUDE.md rule 10). `tests/ui/look.mjs` checks the ones a te
 9. **Uses the width.** Checked at 980 (the window), 1470 and 1920 px: no half-empty screen at desktop width,
    nothing cut off in the window.
 10. **One icon style.** Same stroke width (`--icon-stroke`, **test**) and size as the icons next to it.
+11. **One word per idea.** Text on screen uses the word [GLOSSARY.md](GLOSSARY.md) gives the idea, never one of its
+    `_Avoid_` words; a new idea gets an entry. The pre-commit hook and `tests/test_glossary_check.py` run
+    `tools/glossary_check.py`. (**test**)
