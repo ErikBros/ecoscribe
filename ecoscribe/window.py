@@ -1556,6 +1556,8 @@ class Api:
                         row["done"], row["total"] = done, total
                     models.prepare(n, progress=progress)
                     row["ready"] = True
+                    if n == models.CPU_SV_MODEL:
+                        self._cpu_sv_changed()
             except Exception as e:
                 log.exception("setup model download failed")
                 dl["error"] = str(e) or type(e).__name__
@@ -1570,10 +1572,20 @@ class Api:
         c = self._load()
         cpu = models.no_gpu(c.whisper)
         rows = models.setup_models(c.whisper, c.whisper.languages, cpu=cpu) + models.cpu_choices(c.whisper.languages, cpu)
+        using = models.cpu_model(c.whisper.languages) if cpu else None
         for m in rows:
             m["ready"] = models.is_ready(m["name"])
             m["disk"] = models.disk_size(m["name"]) if m["ready"] else 0
+            if using == models.CPU_SV_MODEL and m["name"] in (models.CPU_MODEL, models.CPU_SV_MODEL):
+                m["required"] = m["name"] == using  # the row tagged In use is the one dictation loads (dictado-4w7f.5)
         return {"models": rows}
+
+    def _cpu_sv_changed(self) -> None:
+        """KB-Whisper small came or went: reload, so Swedish-only dictation on the processor switches at once."""
+        from . import models
+        c = self._load()
+        if models.no_gpu(c.whisper) and list(c.whisper.languages) == ["sv"]:
+            self._signal()
 
     def delete_model(self, name: str) -> dict:
         from . import models
@@ -1581,7 +1593,10 @@ class Api:
         if name not in (c.whisper.model, c.whisper.sv_model, models.CPU_MODEL, models.CPU_SV_MODEL):
             return {"ok": False, "error": "unknown model"}
         try:
-            return {"ok": models.delete(name)}
+            ok = models.delete(name)
+            if ok and name == models.CPU_SV_MODEL:
+                self._cpu_sv_changed()
+            return {"ok": ok}
         except OSError:
             log.exception("model delete failed")
             return {"ok": False, "error": "It's in use right now. Try again in a few minutes, when Ecoscribe has been idle."}

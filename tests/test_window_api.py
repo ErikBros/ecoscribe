@@ -544,3 +544,46 @@ def test_swedish_on_the_processor_offers_kb_whisper_small(api, monkeypatch):
     api._config_path.write_text('[whisper]\nlanguages = ["sv"]\n', encoding="utf-8")
     assert api.models_info()["models"][-1]["name"] == "KBLab/kb-whisper-small"
     assert api.delete_model("KBLab/kb-whisper-small") == {"ok": True} and deleted == ["KBLab/kb-whisper-small"]
+
+
+def _sv_only(api):
+    api._config_path.parent.mkdir(parents=True, exist_ok=True)
+    api._config_path.write_text('[whisper]\nlanguages = ["sv"]\n', encoding="utf-8")
+
+
+def test_kb_whisper_small_shows_in_use_when_it_dictates(api, monkeypatch):
+    """dictado-4w7f.5 round 2: Swedish alone with KB-Whisper small downloaded: that row is the one in use."""
+    monkeypatch.setattr("ecoscribe.models.no_gpu", lambda w: "this computer has no NVIDIA graphics card")
+    monkeypatch.setattr("ecoscribe.models.is_ready", lambda name, root=None: name in ("small", "KBLab/kb-whisper-small"))
+    monkeypatch.setattr("ecoscribe.models.disk_size", lambda name, root=None: 484_000_000)
+    _sv_only(api)
+    used = {m["name"]: m["required"] for m in api.models_info()["models"]}
+    assert used["KBLab/kb-whisper-small"] is True and used["small"] is False
+    api._config_path.write_text('[whisper]\nlanguages = ["en", "sv"]\n', encoding="utf-8")
+    used = {m["name"]: m["required"] for m in api.models_info()["models"]}
+    assert used["small"] is True and used["KBLab/kb-whisper-small"] is False  # it can't write English: not used
+
+
+def test_kb_whisper_small_download_and_delete_reload_dictation(api, monkeypatch):
+    """Used once downloaded, back to the standard one once deleted: the app reloads its engine at once."""
+    import time
+    ready = {"small"}
+    monkeypatch.setattr("ecoscribe.models.no_gpu", lambda w: "this computer has no NVIDIA graphics card")
+    monkeypatch.setattr("ecoscribe.models.is_ready", lambda name, root=None: name in ready)
+    monkeypatch.setattr("ecoscribe.models.prepare", lambda name, progress=None: ready.add(name))
+    monkeypatch.setattr("ecoscribe.models.delete", lambda name, root=None: ready.discard(name) or True)
+    _sv_only(api)
+    api.setup_models_start(["KBLab/kb-whisper-small"])
+    for _ in range(200):
+        if not api.setup_models_progress()["running"]:
+            break
+        time.sleep(0.01)
+    assert "KBLab/kb-whisper-small" in ready and api._signals == [1]
+    assert api.delete_model("KBLab/kb-whisper-small") == {"ok": True} and api._signals == [1, 1]
+    api._config_path.write_text('[whisper]\nlanguages = ["en", "sv"]\n', encoding="utf-8")
+    api.setup_models_start(["KBLab/kb-whisper-small"])
+    for _ in range(200):
+        if not api.setup_models_progress()["running"]:
+            break
+        time.sleep(0.01)
+    assert api._signals == [1, 1]  # English ticked too: dictation keeps the standard one, nothing to reload

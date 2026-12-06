@@ -976,6 +976,15 @@ async function load(query) {
   await sleep(200);
   check(!en.doc.querySelector("#m-rows").textContent.includes("Swedish on this computer"), "without Swedish it isn't offered");
 }
+{ // dictado-4w7f.5 round 2: Swedish alone with KB-Whisper small downloaded: its row is the one in use
+  const { doc } = await load("page=ajustes&sec=models&nogpu=1&langs=sv&kb=ready");
+  await sleep(200);
+  const rows = [...doc.querySelectorAll("#m-rows .m-row")];
+  const kb = rows.find((r) => r.textContent.includes("Swedish on this computer"));
+  const std = rows.find((r) => r.textContent.includes("For this computer"));
+  check(kb && kb.textContent.includes("In use") && kb.querySelector('[data-del="KBLab/kb-whisper-small"]')
+    && std && !std.textContent.includes("In use"), "Swedish alone, KB-Whisper small downloaded: it shows In use, the standard one doesn't");
+}
 { // dictado-5d6y: a card too small for the big models gets the same three rows, with its own reason
   const { doc } = await load("page=bienvenida&welcome=1&sstep=models&nogpu=small");
   await sleep(200);

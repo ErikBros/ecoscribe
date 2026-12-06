@@ -474,7 +474,12 @@ function demoApi() {
       r.lang = lang || "en"; r.retried = true;
       return { ok: true, text: r.text, lang: r.lang };
     },
-    models_info: async () => (["1", "small"].includes(params.get("nogpu")) ? { models: DEMO_CPU_MODELS().map((m) => ({ ...m, ready: m.required, disk: m.size })) } : { models: [
+    models_info: async () => (["1", "small"].includes(params.get("nogpu")) ? { models: DEMO_CPU_MODELS().map((m) => {
+      // kb=ready: KB-Whisper small downloaded; with Swedish alone it is the one in use (models.cpu_model, dictado-4w7f.5)
+      const kb = m.name === "KBLab/kb-whisper-small", kbReady = params.get("kb") === "ready", svOnly = demoLangs.join(",") === "sv";
+      const used = kbReady && svOnly && (kb || m.name === "small") ? kb : m.required;
+      return { ...m, ready: m.required || (kb && kbReady), required: used, disk: m.size };
+    }) } : { models: [
       { name: "large-v3-turbo", label: "Fast", use: "For your English; finds the language in meetings and files", size: 1.62e9, required: true, ready: !window.__deleted, disk: 1.62e9 },
       { name: "Systran/faster-whisper-large-v3", label: "Most accurate", use: "Languages the fast one isn't good at; meetings and files in them", size: 3.09e9, required: false,
         ready: !!(dl.models["Systran/faster-whisper-large-v3"] || {}).ready, disk: 3.09e9 }] }),

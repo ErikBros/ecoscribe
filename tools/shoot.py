@@ -44,6 +44,7 @@ SHOTS = {
     # Swedish ticked there: KB-Whisper small offered, unticked (dictado-4w7f.5)
     "setup-models-sin-gpu-sv": "page=bienvenida&welcome=1&sstep=models&nogpu=1&langs=en,sv",
     "ajustes-modelos-sin-gpu-sv": "page=ajustes&sec=models&nogpu=1&langs=en,sv",
+    "ajustes-modelos-sin-gpu-sv-kb": "page=ajustes&sec=models&nogpu=1&langs=sv&kb=ready",  # downloaded, Swedish alone: in use
     "ajustes-cambios": "page=ajustes&dirty=1",
     "ajustes-estilos": "page=ajustes&styles=1",  # Style per app, switched on (dictado-h0m)
     # Voice commands and the language card, for an English-only user and one with Spanish added (dictado-607)
