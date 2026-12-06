@@ -1,0 +1,106 @@
+# Every release installed and timed on a PC with no graphics card (dictado-4w7f.3).
+#
+# A GitHub windows-latest machine (4 CPUs, 16 GB, no GPU; free on a public repo) downloads the release's
+# Ecoscribe-Setup-X.Y.Z.exe, installs it silently for the current user without starting the app, and times the
+# installed file-transcription worker (`Ecoscribe.exe --transcribe`, which needs no background app) on the invented
+# 4.8 s clip tests/fixtures/en_fox.wav. The first run also fetches the speech model and is reported on its own; the
+# second is the timed one. The time goes into the release notes, just before "Guides for this version", and the run
+# fails when it is over NOGPU_LIMIT_S.
+#
+# On a pull request that touches this check it times the latest release and writes nothing, so a broken check shows
+# before a release. By hand: Actions, nogpu-release, Run workflow, with a tag.
+name: nogpu-release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to install and time (vX.Y.Z)"
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/nogpu-release.yml
+      - tools/nogpu_check.py
+permissions:
+  contents: write
+concurrency:
+  group: nogpu-release-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+env:
+  # The one limit, in seconds, for transcribing the clip (model download not counted). 30 s until dictado-4w7f.5
+  # has timed a laptop without a graphics card; its number can tighten this.
+  NOGPU_LIMIT_S: 30
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+jobs:
+  time:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$TAG"
+          if [ -z "$tag" ]; then  # a pull request: the latest release
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$tag is not an app release (the speaker add-on has its own); nothing to time."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        if: steps.rel.outputs.skip != 'true'
+        with:
+          python-version: "3.12"
+      - name: Download the Setup
+        if: steps.rel.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.rel.outputs.version }}
+        run: |
+          set -euo pipefail
+          # the release may be published while the installer is still uploading: try for up to 10 minutes
+          for i in $(seq 1 20); do
+            if gh release download "v$V" --repo "$GITHUB_REPOSITORY" --pattern "Ecoscribe-Setup-$V.exe" \
+                --dir "$RUNNER_TEMP/setup" --clobber; then
+              ls -l "$RUNNER_TEMP/setup"
+              exit 0
+            fi
+            echo "Ecoscribe-Setup-$V.exe not on v$V yet ($i/20)"; sleep 30
+          done
+          echo "v$V has no Ecoscribe-Setup-$V.exe"; exit 1
+      - name: Install (silent, this user, start nothing)
+        if: steps.rel.outputs.skip != 'true'
+        env:
+          V: ${{ steps.rel.outputs.version }}
+        run: python tools/nogpu_check.py install --setup "$RUNNER_TEMP/setup/Ecoscribe-Setup-$V.exe" --log "$RUNNER_TEMP/logs/install.log"
+      - name: Time the worker on the 5 s clip
+        id: time
+        if: steps.rel.outputs.skip != 'true'
+        run: python tools/nogpu_check.py time --clip tests/fixtures/en_fox.wav --limit "$NOGPU_LIMIT_S" --out nogpu-result.json --root "$RUNNER_TEMP/logs/sessions"
+      - name: Write the time into the release notes
+        # also after a failed or slow run, so the notes say what happened
+        if: always() && steps.rel.outputs.skip != 'true' && github.event_name != 'pull_request' && hashFiles('nogpu-result.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/nogpu_check.py notes --tag "${{ steps.rel.outputs.tag }}" --result nogpu-result.json
+      - name: Keep the install and worker logs
+        if: always() && steps.rel.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nogpu-logs
+          path: |
+            ${{ runner.temp }}/logs
+            nogpu-result.json
+          if-no-files-found: ignore
+          retention-days: 14

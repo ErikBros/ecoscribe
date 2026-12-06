@@ -146,3 +146,97 @@ def test_notes_edits_the_release_through_gh(tmp_path):
     assert calls[0][:4] == ["gh", "release", "view", "v1.32.0"] and "ErikBros/ecoscribe" in calls[0]
     assert calls[1][:4] == ["gh", "release", "edit", "v1.32.0"]
     assert ng.SPEED_HEAD in calls[2] and calls[2].rstrip().endswith(GUIDES.rstrip())
+
+
+def test_install_is_silent_per_user_and_starts_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    calls = []
+
+    def setup(cmd, **kw):
+        calls.append(cmd)
+        exe = tmp_path / "Programs" / "Ecoscribe" / "Ecoscribe.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"MZ")
+        return SimpleNamespace(returncode=0)
+    exe = ng.install(tmp_path / "Ecoscribe-Setup-1.32.0.exe", tmp_path / "install.log", run=setup)
+    assert exe == tmp_path / "Programs" / "Ecoscribe" / "Ecoscribe.exe"
+    cmd = calls[0]
+    assert cmd[0].endswith("Ecoscribe-Setup-1.32.0.exe")
+    for switch in ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/LAUNCH=0"):
+        assert switch in cmd
+    assert f"/LOG={tmp_path / 'install.log'}" in cmd
+
+
+def test_a_failed_install_stops_the_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    with pytest.raises(SystemExit) as e:
+        ng.install(tmp_path / "Setup.exe", tmp_path / "install.log", run=lambda cmd, **kw: SimpleNamespace(returncode=5))
+    assert "exit 5" in str(e.value.code)
+
+
+def test_background_app_seen_in_the_task_list():
+    out = "\r\nEcoscribe.exe                 4242 Console                    1     81,234 K\r\n"
+    assert ng.tray_running(run=lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=out))
+    none = "INFO: No tasks are running which match the specified criteria.\r\n"
+    assert not ng.tray_running(run=lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=none))
+
+
+def test_time_command_writes_the_result_and_fails_over_the_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    clock = Clock()
+    monkeypatch.setattr(ng, "tray_running", lambda: False)
+    monkeypatch.setattr(ng.time, "monotonic", clock)
+    monkeypatch.setattr(ng.subprocess, "run", FakeWorker(clock, secs=(50.0, 31.0)))
+    out = tmp_path / "result.json"
+    args = ["time", "--exe", "Ecoscribe.exe", "--clip", str(CLIP), "--limit", "30", "--out", str(out),
+            "--root", str(tmp_path / "sessions")]
+    assert ng.main(args) == 1
+    res = json.loads(out.read_text(encoding="utf-8"))
+    assert res["transcribe_s"] == 31.0 and not res["ok"] and res["background_app"] is False
+    assert ng.SPEED_HEAD in summary.read_text(encoding="utf-8")
+    clock2 = Clock()
+    monkeypatch.setattr(ng.time, "monotonic", clock2)
+    monkeypatch.setattr(ng.subprocess, "run", FakeWorker(clock2, secs=(50.0, 12.0)))
+    assert ng.main(args) == 0
+
+
+def test_time_fails_when_the_background_app_runs(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    clock = Clock()
+    monkeypatch.setattr(ng, "tray_running", lambda: True)
+    monkeypatch.setattr(ng.time, "monotonic", clock)
+    monkeypatch.setattr(ng.subprocess, "run", FakeWorker(clock, secs=(50.0, 12.0)))
+    out = tmp_path / "result.json"
+    assert ng.main(["time", "--exe", "E.exe", "--clip", str(CLIP), "--out", str(out),
+                    "--root", str(tmp_path / "s")]) == 1
+    assert "background app" in json.loads(out.read_text(encoding="utf-8"))["reason"]
+
+
+WORKFLOW = APP / ".github" / "workflows" / "nogpu-release.yml"
+
+
+def test_workflow_runs_on_every_release_on_a_windows_machine_without_gpu():
+    wf = WORKFLOW.read_text(encoding="utf-8")
+    assert "release:\n    types: [published]" in wf
+    assert "runs-on: windows-latest" in wf
+    assert "workflow_dispatch:" in wf
+
+
+def test_workflow_limit_is_one_named_value():
+    wf = WORKFLOW.read_text(encoding="utf-8")
+    assert wf.count("NOGPU_LIMIT_S: ") == 1  # set once; 4w7f.5's measured time can tighten it there
+    assert "--limit \"$NOGPU_LIMIT_S\"" in wf
+
+
+def test_workflow_installs_times_and_writes_the_notes():
+    wf = WORKFLOW.read_text(encoding="utf-8")
+    assert "Ecoscribe-Setup-" in wf
+    assert "tools/nogpu_check.py install" in wf
+    assert "tools/nogpu_check.py time" in wf and "tests/fixtures/en_fox.wav" in wf
+    assert "tools/nogpu_check.py notes" in wf
+    notes_step = wf[wf.index("tools/nogpu_check.py notes") - 400:wf.index("tools/nogpu_check.py notes")]
+    assert "always()" in notes_step  # a failed or slow run still writes its time into the notes
+    assert "contents: write" in wf

@@ -6,10 +6,13 @@ transcription worker, which needs no background app) transcribes an invented 4.8
 also fetches the speech model and is reported on its own; the second is the time a user without a graphics
 card waits for a short file, held to a limit.
 
-    python tools/nogpu_check.py time --exe EXE --clip WAV --limit 30 --out result.json
+    python tools/nogpu_check.py install --setup Ecoscribe-Setup-X.Y.Z.exe --log install.log
+    python tools/nogpu_check.py time --clip tests/fixtures/en_fox.wav --limit 30 --out result.json
+    python tools/nogpu_check.py notes --tag vX.Y.Z --result result.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -33,6 +36,30 @@ def refuse_outside_ci() -> None:
     """The script installs Ecoscribe over whatever is there: only on a throwaway GitHub machine."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("nogpu_check runs only on GitHub Actions (it installs Ecoscribe over the one on this PC)")
+
+
+def installed_exe() -> Path:
+    """Where Setup /CURRENTUSER puts the app (packaging/windows/ecoscribe.iss DefaultDirName)."""
+    return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / "Ecoscribe" / "Ecoscribe.exe"
+
+
+def install(setup: Path, log: Path, run=subprocess.run) -> Path:
+    """Silent per-user install that starts nothing afterwards (/LAUNCH=0): no background app, only the worker."""
+    Path(log).parent.mkdir(parents=True, exist_ok=True)
+    cmd = [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/LAUNCH=0", f"/LOG={log}"]
+    rc = run(cmd, timeout=900).returncode
+    exe = installed_exe()
+    if rc != 0:
+        sys.exit(f"Setup failed (exit {rc}); see {log}")
+    if not exe.exists():
+        sys.exit(f"Setup finished but {exe} is not there; see {log}")
+    return exe
+
+
+def tray_running(run=subprocess.run) -> bool:
+    """True when an Ecoscribe.exe process (the background app) runs: the timed worker must be on its own."""
+    out = run(["tasklist", "/FI", "IMAGENAME eq Ecoscribe.exe", "/NH"], capture_output=True, text=True).stdout or ""
+    return "ecoscribe.exe" in out.lower()
 
 
 def make_session(root: Path, clip: Path, lang: str) -> Path:
@@ -76,9 +103,9 @@ def _one_run(exe: str, clip: Path, root: Path, lang: str, run, clock, timeout: f
     return out
 
 
-def measure(exe: str, clip: Path, root: Path, limit_s: float, lang: str = "en", run=subprocess.run,
-            clock=time.monotonic) -> dict:
+def measure(exe: str, clip: Path, root: Path, limit_s: float, lang: str = "en", run=None, clock=None) -> dict:
     """Two runs of the installed worker on `clip`: the first fetches the model, the second is timed."""
+    run, clock = run or subprocess.run, clock or time.monotonic
     res = {"limit_s": limit_s, "clip_s": _clip_s(clip), "first_s": None, "transcribe_s": None,
            "device": None, "model": None, "text": "", "ok": False, "reason": None}
     first = _one_run(exe, clip, root, lang, run, clock, RUN_TIMEOUT_S)
@@ -142,3 +169,49 @@ def update_notes(tag: str, res: dict, repo: str, run=subprocess.run, tmp: Path |
     out = Path(tmp or tempfile.gettempdir()) / f"nogpu-notes-{tag}.md"
     out.write_text(with_speed(body, speed_section(res)), encoding="utf-8")
     return run(["gh", "release", "edit", tag, "--repo", repo, "--notes-file", str(out)]).returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a_in = sub.add_parser("install", help="install a Setup silently for this user, start nothing")
+    a_in.add_argument("--setup", type=Path, required=True)
+    a_in.add_argument("--log", type=Path, required=True)
+    a_t = sub.add_parser("time", help="time the installed worker on a clip; exit 1 on a failure or over the limit")
+    a_t.add_argument("--exe", default=None, help="default: the per-user install")
+    a_t.add_argument("--clip", type=Path, required=True)
+    a_t.add_argument("--limit", type=float, default=30)
+    a_t.add_argument("--lang", default="en")
+    a_t.add_argument("--out", type=Path, required=True)
+    a_t.add_argument("--root", type=Path, default=None, help="where the session folders go (default: a temp folder)")
+    a_n = sub.add_parser("notes", help="write the result into the release notes")
+    a_n.add_argument("--tag", required=True)
+    a_n.add_argument("--result", type=Path, required=True)
+    a_n.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "ErikBros/ecoscribe"))
+    a = ap.parse_args(argv)
+    refuse_outside_ci()
+    if a.cmd == "install":
+        print(install(a.setup, a.log))
+        return 0
+    if a.cmd == "notes":
+        if not a.result.exists():
+            print(f"no result at {a.result}: nothing to write", file=sys.stderr)
+            return 1
+        return update_notes(a.tag, json.loads(a.result.read_text(encoding="utf-8")), a.repo)
+    root = a.root or Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "nogpu-sessions"
+    tray = tray_running()
+    res = measure(a.exe or str(installed_exe()), a.clip, root, a.limit, lang=a.lang)
+    res["background_app"] = tray
+    if tray and res["ok"]:
+        res.update(ok=False, reason="the background app was running: the worker must be timed on its own")
+    a.out.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
+    section = speed_section(res)
+    print(section)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(section + "\n")
+    return 0 if res["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

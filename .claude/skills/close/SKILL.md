@@ -71,7 +71,9 @@ On Windows, install only through `tools/build.py --installer --install`: the rel
 app's GPU selftest, installs only when all PASS, and prints the `Installed:` / `Running now:` lines.
 Release with `python3 tools/release.py X.Y.Z --notes FILE` on Windows; GitHub's `mac-release` run then builds and
 attaches the .dmg (check it finished: `gh run list --workflow mac-release`; if it failed, re-run it, or build on the
-Mac and run `tools/release.py --platform mac`). After a Mac install:
+Mac and run `tools/release.py --platform mac`), and `nogpu-release` installs and times it on a PC with no graphics
+card (`gh run list --workflow nogpu-release`; red means the 5 s clip went over its limit or the install failed: the
+notes' "Speed on a PC with no graphics card" section says which). After a Mac install:
 `python3 tools/record_install.py mac`.
 
 ## 5. Tickets
