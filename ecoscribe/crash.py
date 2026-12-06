@@ -12,6 +12,12 @@ turns that into a report folder crashes/<time>/ and restarts it:
     status.json   what the app said it was doing
     config.toml   the settings (the calendar link removed: it's a secret)
 
+When the watchdog gives up (3 crashes in 10 minutes, dictado-4w7f.8) that folder also gets
+report-for-claude.md (claude_report): the one file meant to be sent, from allowlisted facts only (version,
+OS and Python, each crash's time and exit code or "frozen", the crashing frame, the fault trace with home
+folders and other folders taken out, this version's health counts). Never log text, settings, status.json,
+device names or anything typed. The watchdog then shows the give-up message on top of that folder.
+
 Two markers: `seen-user` (dismissed on Home), `seen-claude` (Claude read it; a Claude Code
 SessionStart hook can announce reports without it).
 
@@ -48,6 +54,7 @@ KEEP_REPORTS = 20  # report folders kept (newest first)
 MAX_BYTES = 50 * 1024 * 1024  # all report folders together
 KEEP_FREEZES = 20  # freeze-*.log dumps left in live/ by freezes the app came back from
 HEALTH_KINDS = ("starts", "crashes", "freezes", "freezes_restarted", "gave_up")
+CLAUDE_REPORT = "report-for-claude.md"
 
 
 def crashes_dir(data: Path) -> Path:
@@ -165,6 +172,107 @@ def make_report(data: Path, pid: int, code: int | None, log_path: Path, config_p
     except OSError:
         log.exception("old crash reports not pruned")
     return d
+
+
+_HOMES = (re.compile(r'[A-Za-z]:[\\/]+users[\\/]+[^\\/"\n]+', re.I),  # C:\Users\<name>, c:/users/<name>
+          re.compile(r'/Users/[^/"\n]+'), re.compile(r'/home/[^/"\n]+'))
+# Where a frame's path starts to say something (the package or Python's own lib); the folders before it
+# (a user's home, a checkout, a drive called after someone) are dropped.
+_ANCHORS = ("site-packages", "dist-packages", "lib", "ecoscribe", "dictado", "_internal")
+
+
+def scrub_home(text: str) -> str:
+    """Home folders as ~: C:\\Users\\<name>, /Users/<name>, /home/<name>."""
+    for rx in _HOMES:
+        text = rx.sub("~", text)
+    return text
+
+
+def _short_path(p: str) -> str:
+    """A frame's file without the folders that could name someone: from the last package or lib folder on,
+    else the bare file name. Relative paths (the installed app's) stay as they are."""
+    if not re.match(r"^([A-Za-z]:|[\\/~])", p):
+        return p
+    parts = [x for x in re.split(r"[\\/]+", p) if x]
+    at = max((i for i, x in enumerate(parts[:-1]) if x.lower() in _ANCHORS), default=None)
+    sep = "\\" if "\\" in p else "/"
+    return sep.join(parts[at:]) if at is not None else (parts[-1] if parts else "")
+
+
+def _who() -> tuple[str, ...]:
+    """This PC's user and machine names (dropped from the report for Claude wherever they show)."""
+    import getpass
+    names = {os.environ.get("USERNAME", ""), os.environ.get("USER", ""), platform.node()}
+    try:
+        names.add(getpass.getuser())
+    except Exception:
+        pass
+    return tuple(n for n in names if n)
+
+
+def safe_trace(text: str, names: tuple[str, ...] = ()) -> str:
+    """A fault or freeze trace safe to send: frame paths cut to the package, home folders as ~, this PC's
+    user and machine names out."""
+    text = re.sub(r'File "([^"]+)"', lambda m: f'File "{_short_path(m.group(1))}"', text)
+    text = scrub_home(text)
+    for n in sorted({n for n in names if len(n) >= 3}, key=len, reverse=True):
+        text = re.sub(re.escape(n), "<name>", text, flags=re.I)
+    return text
+
+
+def _frame(fault_text: str) -> str:
+    """_where for any OS's paths: the crashing thread's innermost frame, its bare file name."""
+    block = fault_text.split("Current thread", 1)
+    m = re.search(r'File "([^"]+)", line (\d+) in (\S+)', block[1]) if len(block) > 1 else None
+    if not m:
+        return ""
+    name = re.split(r"[\\/]", m.group(1))[-1]
+    return f"{name}:{m.group(2)} in {m.group(3)}"
+
+
+def _read_text(p: Path) -> str:
+    try:
+        return Path(p).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def claude_report(report_dir: Path, version: str, events: list[dict], health_counts: dict,
+                  names: tuple[str, ...] | None = None) -> Path:
+    """report-for-claude.md in the give-up folder: allowlisted facts only, safe for a colleague to send.
+    events: the crashes the watchdog kept, oldest first, each {t, code, frozen, report (its folder)}.
+    health_counts: this version's health.json entry. names: words never to write (default: this PC's
+    user and machine names)."""
+    d = Path(report_dir)
+    names = _who() if names is None else tuple(names)
+    lines = ["# Ecoscribe report for Claude", "",
+             "Only this file is meant to be sent: it has no log text, settings, device names or anything that was "
+             "said or typed. The other files in this folder stay on this computer.", "",
+             f"Ecoscribe stopped restarting itself after {len(events)} crashes in 10 minutes. Please find the cause.",
+             "", f"- Version: {version or '?'}", f"- System: {_system()}"]
+    fault = _read_text(d / "fault.log")
+    where = _frame(fault)
+    lines += [f"- Crashed in: {where or 'no Python frame (see the trace below)'}", "", "## The crashes", ""]
+    for i, e in enumerate(events, 1):
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e.get("t", 0)))
+        what = ("frozen (stopped answering, so the watchdog ended it)" if e.get("frozen")
+                else f"exit {exit_name(e.get('code'))}")
+        at = _frame(_read_text(Path(e["report"]) / "fault.log")) if e.get("report") else ""
+        lines.append(f"{i}. {when}: {what}" + (f", in {at}" if at else ""))
+    counts = ", ".join(f"{k}: {int(health_counts.get(k, 0))}" for k in HEALTH_KINDS)
+    lines += ["", "## Health counts for this version", "", counts, ""]
+    if fault.strip():
+        lines += ["## Fault trace (folders before the package and names taken out)", "", "```",
+                  safe_trace(fault.strip()[:6000], names), "```", ""]
+    for snap in sorted(d.glob("freeze-*-final.log")):  # a frozen give-up: every thread right before the kill
+        lines += ["## Last snapshot before the watchdog ended it", "", "```",
+                  safe_trace(_read_text(snap).strip()[:6000], names), "```", ""]
+    out = d / CLAUDE_REPORT
+    text = "\n".join(lines)
+    for n in sorted({n for n in names if len(n) >= 3}, key=len, reverse=True):  # belt and braces
+        text = re.sub(re.escape(n), "<name>", text, flags=re.I)
+    out.write_text(text, encoding="utf-8")
+    return out
 
 
 def _system() -> str:
