@@ -32,4 +32,4 @@ rule, so a later change could swap in a cloud speech service "because it is fast
 
 ## Confirmation
 The reviewer reads this note for any change to the files it governs. Status stays `proposed` until Erik's Yes on
-the decision page; then the decision gate (`.claude/hooks/decision_gate.py`) blocks edits to them until it is read.
+the decision page (dictado-4w7f.15); then the decision gate (`.claude/hooks/decision_gate.py`) blocks edits to them until it is read.

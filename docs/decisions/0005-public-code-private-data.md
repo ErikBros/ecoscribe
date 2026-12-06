@@ -32,4 +32,4 @@ line in a commit, a PR body or a test file would make private text public for go
 
 ## Confirmation
 `tests/test_no_secrets.py`, `tests/test_repo_hygiene.py` and `tests/test_no_personal_data.py` before every push
-(CLAUDE.md rule 7). Status stays `proposed` until Erik's Yes on the decision page.
+(CLAUDE.md rule 7). Status stays `proposed` until Erik's Yes on the decision page (dictado-4w7f.15).
