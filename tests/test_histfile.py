@@ -81,3 +81,35 @@ def test_voice_tests_keep_the_newest_only(tmp_path, monkeypatch):
         (tmp_path / "recent" / f"r{i}.wav").write_bytes(b"x")
         histfile.edit(p, f"r{i}", None, f"y{i}")
     assert sorted(f.name for f in (tmp_path / histfile.VOICE_TESTS).glob("*.wav")) == ["r1.wav", "r2.wav"]
+
+
+def test_a_rewrite_waits_out_a_reader_that_holds_the_file(tmp_path, monkeypatch):
+    """dictado-vsxt: on Windows, os.replace fails with PermissionError while History reads the file;
+    the rewrite tries again and still lands instead of losing the change."""
+    p = _hist(tmp_path, [{"id": "a", "ts": "2026-01-01T10:00:00", "text": "first"}])
+    import os
+    from ecoscribe import sessions
+    real, tries = os.replace, []
+
+    def busy_then_free(src, dst):
+        tries.append(1)
+        if len(tries) < 3:
+            raise PermissionError(5, "Access is denied")
+        real(src, dst)
+    monkeypatch.setattr(os, "replace", busy_then_free)
+    monkeypatch.setattr(sessions.time, "sleep", lambda s: None)
+    assert histfile.merge(p, "a", {"clarity": 0.9}) is True
+    assert len(tries) == 3 and json.loads(p.read_text(encoding="utf-8").splitlines()[0])["clarity"] == 0.9
+
+
+def test_a_rewrite_lands_while_a_reader_holds_the_file_open(tmp_path):
+    """The real race: the file is open for reading while the rewrite starts; the reader lets go soon after."""
+    import threading
+    p = _hist(tmp_path, [{"id": "a", "ts": "2026-01-01T10:00:00", "text": "first"}])
+    reader = open(p, encoding="utf-8")
+    threading.Timer(0.05, reader.close).start()
+    try:
+        assert histfile.merge(p, "a", {"clarity": 0.9}) is True
+    finally:
+        reader.close()
+    assert json.loads(p.read_text(encoding="utf-8").splitlines()[0])["clarity"] == 0.9
