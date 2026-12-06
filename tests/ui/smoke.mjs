@@ -957,6 +957,34 @@ async function load(query) {
   check(doc.querySelector("#s-models-hint").textContent.includes("no NVIDIA graphics card") && rows[1].textContent.includes("Optional"),
     "the hint and tags say the GPU models are optional here");
 }
+{ // dictado-4w7f.5: Swedish ticked on a PC without a graphics card offers KB-Whisper small, unticked
+  const { doc } = await load("page=bienvenida&welcome=1&sstep=models&nogpu=1&langs=en,sv");
+  await sleep(200);
+  const rows = doc.querySelectorAll("#s-models .s-row");
+  const kb = rows[3]?.querySelector("[data-model]");
+  check(rows.length === 4 && rows[3].textContent.includes("Swedish on this computer") && rows[3].textContent.includes("Optional")
+    && kb && !kb.checked && !kb.disabled, "Swedish on the processor: KB-Whisper small is a fourth, unticked choice");
+  check(doc.querySelector("#s-download").textContent.includes("484 MB"), "the download still offers only the small model");
+  const hint = doc.querySelector("#s-models-hint").textContent;
+  check(hint.includes("Fast and Most accurate are optional") && !hint.includes("other two"), "the hint names the two meeting models");
+  const s = await load("page=ajustes&sec=models&nogpu=1&langs=en,sv");
+  await sleep(200);
+  const row = [...s.doc.querySelectorAll("#m-rows .m-row")].find((r) => r.textContent.includes("Swedish on this computer"));
+  check(row && row.querySelector('[data-get="KBLab/kb-whisper-small"]') && row.textContent.includes("can't write English"),
+    "Settings > Speech models offers it with a Download button and says it can't write English");
+  const en = await load("page=ajustes&sec=models&nogpu=1");
+  await sleep(200);
+  check(!en.doc.querySelector("#m-rows").textContent.includes("Swedish on this computer"), "without Swedish it isn't offered");
+}
+{ // dictado-4w7f.5 round 2: Swedish alone with KB-Whisper small downloaded: its row is the one in use
+  const { doc } = await load("page=ajustes&sec=models&nogpu=1&langs=sv&kb=ready");
+  await sleep(200);
+  const rows = [...doc.querySelectorAll("#m-rows .m-row")];
+  const kb = rows.find((r) => r.textContent.includes("Swedish on this computer"));
+  const std = rows.find((r) => r.textContent.includes("For this computer"));
+  check(kb && kb.textContent.includes("In use") && kb.querySelector('[data-del="KBLab/kb-whisper-small"]')
+    && std && !std.textContent.includes("In use"), "Swedish alone, KB-Whisper small downloaded: it shows In use, the standard one doesn't");
+}
 { // dictado-5d6y: a card too small for the big models gets the same three rows, with its own reason
   const { doc } = await load("page=bienvenida&welcome=1&sstep=models&nogpu=small");
   await sleep(200);
