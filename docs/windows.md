@@ -32,7 +32,8 @@ From **[Releases](https://github.com/ErikBros/ecoscribe/releases/latest)**:
 - **Laptop without a graphics card: about 2.5 s for a 5 s sentence** (English 7.2, Swedish 22.2, Greek 31.4 errors
   per 100 words). Measured with that smaller model on public test recordings (FLEURS), held to 4 cores of a desktop
   processor, so an older or slower laptop takes longer. With the graphics card it is well under a second, with
-  fewer errors.
+  fewer errors. For Swedish on such a PC, setup and Settings > Speech models offer **Swedish on this computer**
+  (KB-Whisper small: 8.6 errors per 100 words in the same test), used when Swedish is your only dictation language.
 - **Disk:** about 1 GB for the app, plus the speech models it downloads the first time each is needed: about 1.6 GB
   (English, Spanish and most languages) and about 3 GB more for the larger model (Swedish, Greek and some others).
   On an NVIDIA card it also downloads the GPU libraries once, in the background. Without one, dictation runs on the

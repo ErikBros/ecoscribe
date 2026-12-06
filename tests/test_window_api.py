@@ -526,3 +526,21 @@ def test_lists_show_only_the_users_languages(tmp_path):
     assert [o["value"] for o in api.get_settings()["options"]["meet_langs"]] == ["en", "sv", "en,sv", "auto"]
     assert api.save_settings({"meet_lang": "en", "extra_languages": ["es"], "languages": "en,es"})["ok"]
     assert [o["value"] for o in api.get_settings()["options"]["meet_langs"]] == ["en", "es", "en,es", "auto"]
+
+
+def test_swedish_on_the_processor_offers_kb_whisper_small(api, monkeypatch):
+    """dictado-4w7f.5: an extra, unticked row after the standard three; downloadable and deletable."""
+    monkeypatch.setattr("ecoscribe.models.no_gpu", lambda w: "this computer has no NVIDIA graphics card")
+    monkeypatch.setattr("ecoscribe.models.is_ready", lambda name, root=None: name == "small")
+    monkeypatch.setattr("ecoscribe.models.disk_size", lambda name, root=None: 484_000_000)
+    deleted = []
+    monkeypatch.setattr("ecoscribe.models.delete", lambda name, root=None: deleted.append(name) or True)
+    rows = api.setup_info("en,sv")["models"]
+    assert [m["name"] for m in rows] == ["small", "large-v3-turbo", "Systran/faster-whisper-large-v3",
+                                         "KBLab/kb-whisper-small"]
+    assert (rows[-1]["required"], rows[-1]["checked"], rows[-1]["ready"]) == (False, False, False)
+    assert [m["name"] for m in api.setup_info("en")["models"]][-1] != "KBLab/kb-whisper-small"
+    api._config_path.parent.mkdir(parents=True, exist_ok=True)
+    api._config_path.write_text('[whisper]\nlanguages = ["sv"]\n', encoding="utf-8")
+    assert api.models_info()["models"][-1]["name"] == "KBLab/kb-whisper-small"
+    assert api.delete_model("KBLab/kb-whisper-small") == {"ok": True} and deleted == ["KBLab/kb-whisper-small"]
