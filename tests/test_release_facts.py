@@ -71,12 +71,24 @@ def test_todays_guides_match_v1_31_0():
     assert facts.problems(found, ASSETS) == []
 
 
+def test_a_dmg_still_building_on_a_new_release_is_not_a_problem(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    found = _docs(tmp_path, "Download **`Ecoscribe-<version>.dmg`** from Releases\n", "README.md")
+    windows_only = {"Ecoscribe-Setup-1.32.0.exe": 78_000_000}
+    now = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
+    fresh = {"published_at": (now - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    old = {"published_at": (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    assert facts.mac_building(fresh, now) and not facts.mac_building(old, now) and not facts.mac_building({}, now)
+    assert facts.problems(found, windows_only, mac_building=True) == []
+    assert facts.problems(found, windows_only, mac_building=False)
+
+
 @pytest.mark.skipif(bool(os.environ.get("CI")), reason="CI unit runs stay off the network")
 def test_guides_match_the_latest_release():
-    assets = facts.latest_assets()
-    if assets is None:
+    release = facts.latest_release()
+    if release is None:
         pytest.skip("GitHub not reachable")
-    assert facts.problems(facts.promises(REPO), assets) == []
+    assert facts.problems(facts.promises(REPO), facts.assets_of(release), facts.mac_building(release)) == []
 
 
 def test_the_front_page_sends_you_to_the_guides_of_your_version():

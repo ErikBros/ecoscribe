@@ -232,6 +232,8 @@ def main(argv: list[str] | None = None, shell: Shell | None = None) -> int:
             return 1
         if platform == "windows":
             a.notes = with_guides(a.notes, version)
+    elif platform == "windows":
+        print(f"(dry run) the notes get a 'Guides for this version' section linking docs/ at v{version}.")
     sh = shell or Shell(a.dry_run)
     if platform == "windows":
         return release_windows(sh, version, asset, a.notes)
