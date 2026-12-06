@@ -88,15 +88,25 @@ def test_bad_input_never_blocks(repo, tmp_path):
     assert r.returncode == 0 and not r.stdout.strip()
 
 
-def test_the_real_repo_gates_nothing_until_a_one_way_note_is_accepted(tmp_path):
-    """Today's one-way notes (0002, 0005) are proposed: auto mode gets no extra blocks before Erik's Yes."""
+@pytest.mark.parametrize("governed, note_file", [
+    (Path("ecoscribe") / "engine.py", "0002-speech-stays-on-this-computer.md"),
+    (Path("tools") / "privacy_guard.py", "0005-public-code-private-data.md"),
+])
+def test_the_real_repo_gates_files_of_its_accepted_one_way_notes(tmp_path, governed, note_file):
+    """0002 and 0005 are accepted one-way notes (Erik's Yes, dictado-4w7f.15): their files wait until the note is read."""
     env = dict(os.environ, ECOSCRIBE_DECISION_GATE_MARKS=str(tmp_path / "marks"))
     env.pop("ECOSCRIBE_DECISIONS_ROOT", None)
-    payload = {"session_id": "s", "tool_name": "Edit", "tool_input": {"file_path": str(REPO / "ecoscribe" / "engine.py")},
-               "cwd": str(REPO)}
-    r = subprocess.run([sys.executable, str(HOOK), "--mode", "touch"], input=json.dumps(payload), env=env,
-                       capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0 and not r.stdout.strip()
+
+    def hook(mode, tool, path):
+        payload = {"session_id": "s", "tool_name": tool, "tool_input": {"file_path": str(REPO / path)}, "cwd": str(REPO)}
+        r = subprocess.run([sys.executable, str(HOOK), "--mode", mode], input=json.dumps(payload), env=env,
+                           capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, r.stderr
+        return json.loads(r.stdout) if r.stdout.strip() else None
+
+    assert denied(hook("touch", "Edit", governed))
+    hook("read", "Read", Path("docs") / "decisions" / note_file)
+    assert not denied(hook("touch", "Edit", governed))
 
 
 def test_settings_register_both_hooks():

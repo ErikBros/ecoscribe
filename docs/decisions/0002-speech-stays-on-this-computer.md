@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-06
 door: one-way
 decided-by: Erik
@@ -31,5 +31,5 @@ rule, so a later change could swap in a cloud speech service "because it is fast
   "your speech stays on your computer" is what users rely on.
 
 ## Confirmation
-The reviewer reads this note for any change to the files it governs. Status stays `proposed` until Erik's Yes on
-the decision page (dictado-4w7f.15); then the decision gate (`.claude/hooks/decision_gate.py`) blocks edits to them until it is read.
+The reviewer reads this note for any change to the files it governs. Accepted on Erik's Yes on the decision page
+(2026-12-06, dictado-4w7f.15): the decision gate (`.claude/hooks/decision_gate.py`) blocks edits to them until it is read.
