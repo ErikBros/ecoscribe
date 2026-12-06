@@ -131,9 +131,23 @@ def _s(x) -> str:
     return f"{x:g} s"
 
 
+def run_url() -> str | None:
+    """This GitHub Actions run's page, where its log and the nogpu-logs files are."""
+    e = os.environ
+    if e.get("GITHUB_RUN_ID") and e.get("GITHUB_REPOSITORY"):
+        return f"{e.get('GITHUB_SERVER_URL', 'https://github.com')}/{e['GITHUB_REPOSITORY']}/actions/runs/{e['GITHUB_RUN_ID']}"
+    return None
+
+
+def no_result() -> dict:
+    """The result when the check stopped before timing: the Setup didn't download or didn't install."""
+    return {"limit_s": None, "clip_s": None, "first_s": None, "transcribe_s": None, "device": None, "model": None,
+            "text": "", "ok": False, "reason": "the check stopped before timing: the Setup's download or install failed"}
+
+
 def speed_section(res: dict) -> str:
     """The release notes' speed section for a measure() result, passed or failed."""
-    clip = _s(round(res["clip_s"], 1))
+    clip = _s(round(res["clip_s"], 1)) if res.get("clip_s") is not None else "short"
     lines = [SPEED_HEAD, "", f"Checked on {RUNNER}, with this release's installer and nothing else running."]
     if res.get("transcribe_s") is not None:
         device = {"cpu": "the CPU", "cuda": "a graphics card"}.get(res.get("device"), "an unknown device")
@@ -142,7 +156,8 @@ def speed_section(res: dict) -> str:
     if res.get("first_s") is not None:
         lines.append(f"The first run, which also downloads the speech model, took {_s(res['first_s'])}.")
     if not res.get("ok"):
-        lines += ["", f"**Check failed:** {res.get('reason') or 'no result'}."]
+        url = run_url()
+        lines += ["", f"**Check failed:** {res.get('reason') or 'no result'}." + (f" Details: {url}" if url else "")]
     return "\n".join(lines) + "\n"
 
 
@@ -198,9 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         print(install(a.setup, a.log))
         return 0
     if a.cmd == "notes":
-        if not a.result.exists():
-            print(f"no result at {a.result}: nothing to write", file=sys.stderr)
-            return 1
+        if not a.result.exists():  # download or install failed: the notes still say the check stopped
+            print(f"no result at {a.result}: writing that the check stopped before timing", file=sys.stderr)
+            return update_notes(a.tag, no_result(), a.repo)
         return update_notes(a.tag, json.loads(a.result.read_text(encoding="utf-8")), a.repo)
     root = a.root or Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "nogpu-sessions"
     tray = tray_running()

@@ -266,3 +266,31 @@ def test_a_hung_worker_still_leaves_a_failed_result(tmp_path, monkeypatch):
     assert not res["ok"] and res["first_s"] == 50.0
     assert "still running after 300 s" in res["reason"] and "stopped" in res["reason"]
     assert "still running after 300 s" in ng.speed_section(res)
+
+
+def test_no_result_still_writes_a_failed_section_with_the_run_link(tmp_path, monkeypatch):
+    """Round 2: a failed download or install leaves no result; the notes still say the check stopped, and where."""
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_SERVER_URL", "https://github.com")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "ErikBros/ecoscribe")
+    monkeypatch.setenv("GITHUB_RUN_ID", "12345")
+    seen = {}
+
+    def fake_update(tag, res, repo, **kw):
+        seen.update(tag=tag, res=res, repo=repo)
+        return 0
+    monkeypatch.setattr(ng, "update_notes", fake_update)
+    assert ng.main(["notes", "--tag", "v1.32.0", "--result", str(tmp_path / "missing.json")]) == 0
+    res = seen["res"]
+    assert seen["tag"] == "v1.32.0" and not res["ok"]
+    assert "download or install" in res["reason"]
+    s = ng.speed_section(res)
+    assert ng.SPEED_HEAD in s and "**Check failed:**" in s
+    assert "https://github.com/ErikBros/ecoscribe/actions/runs/12345" in s
+
+
+def test_workflow_notes_step_runs_without_a_result_file():
+    wf = WORKFLOW.read_text(encoding="utf-8")
+    i = wf.index("tools/nogpu_check.py notes")
+    step = wf[wf.rindex("- name:", 0, i):i]
+    assert "hashFiles" not in step and "always()" in step and "steps.rel.outputs.tag != ''" in step

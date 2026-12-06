@@ -89,8 +89,8 @@ jobs:
         if: steps.rel.outputs.skip != 'true'
         run: python tools/nogpu_check.py time --clip tests/fixtures/en_fox.wav --limit "$NOGPU_LIMIT_S" --out nogpu-result.json --root "$RUNNER_TEMP/logs/sessions"
       - name: Add the time to the notes
-        # also after a failed or slow run, so the notes say what happened
-        if: always() && steps.rel.outputs.skip != 'true' && github.event_name != 'pull_request' && hashFiles('nogpu-result.json') != ''
+        # also after a failed or slow run, or a failed download or install, so the notes say what happened
+        if: always() && steps.rel.outputs.tag != '' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python tools/nogpu_check.py notes --tag "${{ steps.rel.outputs.tag }}" --result nogpu-result.json

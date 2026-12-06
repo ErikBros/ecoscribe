@@ -72,8 +72,9 @@ app's GPU selftest, installs only when all PASS, and prints the `Installed:` / `
 Release with `python3 tools/release.py X.Y.Z --notes FILE` on Windows; GitHub's `mac-release` run then builds and
 attaches the .dmg (check it finished: `gh run list --workflow mac-release`; if it failed, re-run it, or build on the
 Mac and run `tools/release.py --platform mac`), and `nogpu-release` installs and times it on a GitHub machine without
-a GPU (`gh run list --workflow nogpu-release`; red means the 5 s clip went over its limit or the install failed: the
-notes' "Speed without a graphics card" section says which). After a Mac install:
+a GPU (`gh run list --workflow nogpu-release`; red means the 5 s clip went over its limit, the worker failed or hung,
+or the download or install failed: the notes' "Speed without a graphics card" section says which and links the run,
+whose nogpu-logs files hold the install and worker logs). After a Mac install:
 `python3 tools/record_install.py mac`.
 
 ## 5. Tickets
