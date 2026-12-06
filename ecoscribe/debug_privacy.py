@@ -19,10 +19,10 @@ from pathlib import Path
 # The same home-folder rule and allowlist as .gitleaks.toml's personal-home-path, the guard that keeps the public
 # repo free of user names (tests/test_crash.py checks they stay the same).
 HOME_RE = re.compile(r'''(?i)(?:[a-z]:[\\/]+users|/mnt/[a-z]/users|/users|/home)[\\/]+([a-z0-9][a-z0-9._-]{1,})''')
-# A home folder's whole name: the guard's pattern, then on to the next separator when the name has a space in it
-# (a Users folder called First Last), so no part of the name stays. With no separator after it, the name ends at
-# the space.
-_HOME_FOLDER = re.compile(HOME_RE.pattern + r'''(?:[^\\/"\n]*(?=[\\/]))?''')
+# A home folder's whole name: the guard's pattern, plus up to three more words when the name has spaces in it
+# (a Users folder called First Last), so no part of the name stays. The extra words count only when a separator
+# follows the last one; otherwise the name ends at the space and the words after it stay.
+_HOME_FOLDER = re.compile(HOME_RE.pattern + r'''(?:(?:[ ][^\s\\/"]+){1,3}(?=[\\/]))?''')
 ALLOW_RE = re.compile(r'''(?i)^(me|you|user|username|name|runner|runneradmin|public|default|shared|someone|example|alice|bob|test|tester|dev|ubuntu|vscode|appdata|x|a|b)$''')
 FOLDER = "the Ecoscribe folder"
 USER = "<user>"
