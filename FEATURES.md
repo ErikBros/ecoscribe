@@ -84,7 +84,7 @@ Built once for both. "Check on Mac" = works in tests, still to be tried for real
 | Copy a file to paste in another app (Meetings > Share in Slack) | done (CF_HDROP, as Explorer copies) | done (file URLs, as Finder copies; checked on a Mac with Slack, dictado-9jts) |
 | Names on your screen | done (UI Automation, one COM thread) | done (Accessibility API) |
 | Speech engine on the GPU | done (faster-whisper, CUDA) | done (mlx-whisper, Metal) |
-| Speech processes run at full speed in the background | done (dictado-n2gd: the engine worker and the live meeting process opt out of power throttling, so Windows keeps them off a hybrid CPU's efficiency cores, where large-v3 took ~1.1 s per clip instead of ~0.73 s; engine-worker.log says full_speed=yes) | dictado-ygi6 (check whether background QoS slows the mlx work) |
+| Speech processes run at full speed in the background | done (dictado-n2gd: the engine worker and the live meeting process opt out of power throttling, so Windows keeps them off a hybrid CPU's efficiency cores, where large-v3 took ~1.1 s per clip instead of ~0.73 s; engine-worker.log says full_speed=yes; dictado-cgj9: the background app too, in both dictation modes, and its keyboard hook process, so its main thread keeps getting CPU time while a speakers job loads the PC; ecoscribe.log says full_speed=yes) | dictado-ygi6 (check whether background QoS slows the mlx work) |
 | Mic list in Settings | done | done |
 | Unmute the mic only while recording | done | not needed: macOS mics aren't left muted at volume 0 |
 | System audio for meetings (the other side of a call) | done (WASAPI loopback) | done (Core Audio process tap; real capture: check on Mac, dictado-tjn) |
