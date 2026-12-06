@@ -1,5 +1,6 @@
 """Tiny IPC between the background app and the window: one named event + process launch
-(per platform: ecoscribe/platform/windows/ipc.py, ecoscribe/platform/macos/ipc.py)."""
+(per platform: ecoscribe/platform/windows/ipc.py, ecoscribe/platform/macos/ipc.py), and the meeting worker's
+handles: adopt it by pid after a restart, its stop event (ecoscribe/platform/*/procs.py)."""
 from __future__ import annotations
 
 import sys
@@ -53,3 +54,8 @@ if sys.platform == "darwin":  # macOS: same names over Unix sockets (ecoscribe/p
                           focus_listener, focus_ui, open_ui, self_command, signal_reload, spawn)
 else:  # named events, FindWindow (ecoscribe/platform/windows/ipc.py)
     from .platform.windows.ipc import ReloadWatcher, end_stale_ui, focus_ui, signal_reload, spawn  # noqa: F401
+
+if sys.platform == "darwin":  # pids and signals; the stop event is a no-op (the worker stops on DIR/stop)
+    from .platform.macos.procs import PidProc, StopEvent, attach_pid  # noqa: F401
+else:  # kernel32 handles, the named stop event
+    from .platform.windows.procs import PidProc, StopEvent, attach_pid  # noqa: F401

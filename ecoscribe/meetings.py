@@ -22,18 +22,14 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
 
 from . import sessions
-
-if sys.platform == "darwin":
-    from .platform.macos.speakers import gpu_room as _gpu_room
-else:
-    from .platform.windows.speakers import gpu_room as _gpu_room
+from .diarize import gpu_room as _gpu_room  # platform/*/speakers.py: room for the speakers pass
+from .ipc import PidProc, StopEvent as _StopEvent, attach_pid  # noqa: F401  (platform/*/procs.py)
 
 log = logging.getLogger(__name__)
 STATE = "meetings.json"
@@ -47,22 +43,6 @@ def read_state(data_dir: Path) -> dict:
         return json.loads((Path(data_dir) / STATE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"meeting": None, "job": None, "queue": []}
-
-
-if sys.platform == "darwin":  # ecoscribe/platform/macos/procs.py; the worker stops on DIR/stop, no named event
-    from .platform.macos.procs import PidProc, attach_pid  # noqa: F401
-
-    class _StopEvent:
-        def __init__(self, name: str = STOP_EVENT):
-            pass
-
-        def set(self):
-            pass
-
-        def reset(self):
-            pass
-else:  # ecoscribe/platform/windows/procs.py: kernel32 handles, the named stop event
-    from .platform.windows.procs import PidProc, StopEvent as _StopEvent, attach_pid  # noqa: F401
 
 
 def _default_spawn(args):

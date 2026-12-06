@@ -1,4 +1,5 @@
-"""Process bits for macOS: adopt a worker by pid after a restart, the exe name of a pid, liveness."""
+"""Process bits for macOS: adopt a worker by pid after a restart, the exe name of a pid, liveness, the meeting
+stop event (a no-op: the worker stops on DIR/stop)."""
 from __future__ import annotations
 
 import os
@@ -35,6 +36,19 @@ def exe_of_pid(pid: int) -> str:
     if name.startswith("python"):
         return "python"
     return name
+
+
+class StopEvent:
+    """The Windows named stop event's stand-in: the macOS meeting worker stops on DIR/stop instead."""
+
+    def __init__(self, name: str = "Local\\EcoscribeMeetingStop"):
+        pass
+
+    def set(self):
+        pass
+
+    def reset(self):
+        pass
 
 
 class PidProc:

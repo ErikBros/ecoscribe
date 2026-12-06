@@ -33,11 +33,11 @@ KNOWN = {
     "ecoscribe/diarize.py": {"ecoscribe.platform.macos.speakers", "ecoscribe.platform.windows.speakers"},
     "ecoscribe/engine.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/hotkeys.py": {"ecoscribe.platform.macos.keymap"},
-    "ecoscribe/ipc.py": {"ecoscribe.platform.macos.ipc", "ecoscribe.platform.windows.ipc"},
+    "ecoscribe/ipc.py": {"ecoscribe.platform.macos.ipc", "ecoscribe.platform.windows.ipc",
+                         # the meeting worker's handles: adopt by pid, the stop event (dictado-xxea, from meetings.py)
+                         "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs"},
     "ecoscribe/meeting.py": {"ecoscribe.platform.macos.audio_route", "ecoscribe.platform.macos.systap",
                              "ecoscribe.platform.windows.audio_route"},
-    "ecoscribe/meetings.py": {"ecoscribe.platform.macos.procs", "ecoscribe.platform.macos.speakers",
-                              "ecoscribe.platform.windows.procs", "ecoscribe.platform.windows.speakers"},
     "ecoscribe/models.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
     "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup"},
@@ -181,3 +181,11 @@ def test_the_mac_focus_listener_comes_from_ipc():
     names = {n for m, n in imports("ecoscribe/ipc.py", (REPO / "ecoscribe/ipc.py").read_text(encoding="utf-8"))
              if m == "ecoscribe.platform.macos.ipc"}
     assert "focus_listener" in names
+
+
+def test_both_procs_modules_have_the_meeting_stop_event():
+    """dictado-xxea: ipc.py re-exports StopEvent from either side (a no-op on macOS, whose worker stops on DIR/stop)."""
+    for side in SIDES:
+        tree = ast.parse((PKG / "platform" / side / "procs.py").read_text(encoding="utf-8"))
+        assert {"StopEvent", "PidProc", "attach_pid"} <= {n.name for n in tree.body
+                                                          if isinstance(n, (ast.ClassDef, ast.FunctionDef))}, side
