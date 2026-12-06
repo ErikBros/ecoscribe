@@ -25,3 +25,6 @@ fi
 
 # --- privacy guard (dictado-05h): the repo is public; see tools/privacy_guard.py ---
 python3 "$(git rev-parse --show-toplevel)/tools/privacy_guard.py" pre-commit || exit 1
+
+# --- one word per idea (dictado-4w7f.2): no docs/GLOSSARY.md _Avoid_ word in text shown on screen ---
+python3 "$(git rev-parse --show-toplevel)/tools/glossary_check.py" pre-commit || exit 1

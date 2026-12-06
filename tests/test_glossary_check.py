@@ -151,3 +151,10 @@ def test_no_text_on_screen_uses_an_avoided_word(capsys):
 def test_developer_only_text_is_not_screen_text():
     assert not g.on_screen("ecoscribe/platform/base.py")  # the platform contract's feature names
     assert not g.on_screen("ecoscribe/mcp_server.py")  # tool descriptions the Claude app reads
+
+
+def test_the_pre_commit_hook_runs_the_check():
+    hook = (ROOT / ".beads" / "hooks" / "pre-commit").read_text(encoding="utf-8")
+    assert re.search(r'^python3 "\$\(git rev-parse --show-toplevel\)/tools/glossary_check\.py" pre-commit \|\| exit 1$',
+                     hook, re.M)
+    assert "glossary_check" in (ROOT / "tools" / "quick_tests.sh").read_text(encoding="utf-8")
