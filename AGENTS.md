@@ -67,6 +67,8 @@ bd close <id>         # Complete work
 - Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
 - Run `bd prime` for detailed command reference and session close protocol
 - Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+- One test per bug: a commit that names a `bug` ticket and changes code also adds or changes a test, or says
+  `no test: <why>` in its message. The commit-msg hook (`tools/bug_test_gate.py`) blocks it otherwise.
 
 **Architecture in one line:** issues live in a local Dolt DB, synced by `bd sync` through the private remote ErikBros/ecoscribe-tickets (`refs/dolt/data`); no ticket JSONL in this repo. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
 
