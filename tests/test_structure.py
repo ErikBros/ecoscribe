@@ -42,7 +42,9 @@ KNOWN = {
     "ecoscribe/models.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
     "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup"},
-    "ecoscribe/supervise.py": {"ecoscribe.platform.macos.procs", "ecoscribe.platform.macos.sysutil"},
+    "ecoscribe/supervise.py": {"ecoscribe.platform.macos.procs", "ecoscribe.platform.macos.sysutil",
+                               # the give-up notice (dictado-4w7f.8), picked inline like the two above
+                               "ecoscribe.platform.macos.desktop", "ecoscribe.platform.windows.desktop"},
     "ecoscribe/transcribe.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/ui.py": {"ecoscribe.platform.windows.shell"},
     "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
