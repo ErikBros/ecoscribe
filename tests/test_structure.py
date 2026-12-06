@@ -208,3 +208,6 @@ def test_models_and_transcribe_reach_mlx_through_the_engine():
     """dictado-xxea: engine.py is the one door to the macOS speech engine (platform/macos/mlx_engine.py)."""
     tree = ast.parse((PKG / "engine.py").read_text(encoding="utf-8"))
     assert "mlx_engine" in {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for rel in ("ecoscribe/models.py", "ecoscribe/transcribe.py"):
+        names = {n for m, n in imports(rel, (REPO / rel).read_text(encoding="utf-8")) if m == "ecoscribe.engine"}
+        assert "mlx_engine" in names, rel
