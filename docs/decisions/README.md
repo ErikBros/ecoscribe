@@ -10,6 +10,10 @@ decides, writes the note as `accepted` and says so in one line. **One-way** (dat
 computer, publishing, money, what users see shipped): written as `proposed`, shown to Erik on a decision page, and
 `accepted` only on his Yes.
 
+The decision gate (`.claude/hooks/decision_gate.py`) enforces accepted one-way notes: Claude can't edit a file in
+such a note's `governs:` list until it has read that note in the same session. Two-way and proposed notes block
+nothing.
+
 The code map and the rules about what never depends on what: [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 - [0001 Windows and Mac code live apart, behind one platform contract](0001-platform-split.md) (accepted, two-way)
