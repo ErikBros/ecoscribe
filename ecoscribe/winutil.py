@@ -1,4 +1,5 @@
-"""Process helpers: logging here; single instance, CUDA DLL dirs, DPI, full speed and hard exit per platform."""
+"""Process helpers: logging here; single instance, CUDA DLL dirs, DPI, full speed, hard exit, is a pid alive and
+the watchdog's give-up notice per platform."""
 from __future__ import annotations
 
 import logging
@@ -17,6 +18,18 @@ def setup_logging(path: Path, level: int = logging.INFO) -> None:
 
 
 if sys.platform == "darwin":  # macOS: file lock, no CUDA/DPI, os._exit (ecoscribe/platform/macos/sysutil.py)
-    from .platform.macos.sysutil import add_cuda_dll_dirs, full_speed, hard_exit, release_instance, set_dpi_aware, single_instance  # noqa: F401
+    from .platform.macos.procs import alive as pid_alive  # noqa: F401
+    from .platform.macos.sysutil import add_cuda_dll_dirs, full_speed, hard_exit, held, release_instance, set_dpi_aware, single_instance  # noqa: F401
 else:  # named mutex, CUDA DLL dirs, TerminateProcess (ecoscribe/platform/windows/sysutil.py)
-    from .platform.windows.sysutil import add_cuda_dll_dirs, full_speed, hard_exit, release_instance, set_dpi_aware, single_instance  # noqa: F401
+    from .platform.windows.procs import alive as pid_alive  # noqa: F401
+    from .platform.windows.sysutil import add_cuda_dll_dirs, full_speed, hard_exit, held, release_instance, set_dpi_aware, single_instance  # noqa: F401
+
+
+def gave_up_notice(text: str, path: str, title: str = "Ecoscribe", plat: str = sys.platform) -> None:
+    """The watchdog's give-up notice (platform/*/desktop.py): the report's folder, then the native message.
+    `plat` picks the side, so a test can show the other platform's notice; errors are logged there, never raised."""
+    if plat == "darwin":
+        from .platform.macos.desktop import gave_up_notice as notice
+    else:
+        from .platform.windows.desktop import gave_up_notice as notice
+    notice(text, path, title)

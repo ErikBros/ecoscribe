@@ -292,3 +292,19 @@ def test_winproc_kill_ends_a_real_process():
     while wp.alive(h) and time.monotonic() < end:
         time.sleep(0.05)
     assert not wp.alive(h) and wp.exit_code(h) == 0xDEAD
+
+
+def test_running_asks_winutil_for_the_watchdog_mutex(monkeypatch):
+    """dictado-xxea: the named-mutex check lives in winutil (platform/*/sysutil.py), not inline here."""
+    from ecoscribe import supervise, winutil
+    asked = []
+    monkeypatch.setattr(winutil, "held", lambda name: asked.append(name) or True)
+    assert supervise.running() and asked == [supervise.MUTEX]
+
+
+def test_winutil_held_and_pid_alive_on_this_platform():
+    import os
+
+    from ecoscribe import winutil
+    assert winutil.held("Local\\EcoscribeTestNeverMade-xxea") is False
+    assert winutil.pid_alive(os.getpid())

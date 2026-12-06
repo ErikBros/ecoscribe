@@ -765,18 +765,10 @@ def _mic_label(name: str) -> str:
 
 
 def _press_enter() -> None:
-    import sys
-    if sys.platform == "darwin":
-        from .platform.macos.keys import press_enter
-        return press_enter()
-    from .platform.windows.sendkeys import send_keys
-    send_keys([(0x0D, True), (0x0D, False)])  # VK_RETURN
+    from .deliver import press_enter  # the platform's Enter key (deliver.py picks it)
+    press_enter()
 
 
 def _press_tab() -> None:
-    import sys
-    if sys.platform == "darwin":
-        from .platform.macos.keys import press_tab
-        return press_tab()
-    from .platform.windows.sendkeys import press_tab
+    from .deliver import press_tab  # the platform's Tab key, for "next field" (dictado-dy55)
     press_tab()

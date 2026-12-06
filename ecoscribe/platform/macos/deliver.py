@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 
 from . import keys
+from .keys import press_enter, press_tab  # noqa: F401  (through deliver.py)
 
 log = logging.getLogger(__name__)
 TRANSIENT = "org.nspasteboard.TransientType"

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import win32clipboard
 import win32con
 
-from .sendkeys import send_keys
+from .sendkeys import press_enter, press_tab, send_keys  # noqa: F401  (press_*: through deliver.py)
 from .win32types import kernel32, user32
 
 

@@ -25,7 +25,7 @@ import numpy as np
 from . import export, models, segclean, sessions
 from .choose import pick_language
 from .config import TranscribeCfg
-from .engine import _is_gpu_error
+from .engine import _is_gpu_error, mlx_engine
 from .routing import mixed_langs, model_for
 from .text import only_credits
 
@@ -45,8 +45,8 @@ def _default_factory(path, device, compute_type):
     return WhisperModel(path, device=device, compute_type=compute_type, local_files_only=True)
 
 
-if sys.platform == "darwin":  # mlx on the Apple GPU, CPU fallback (ecoscribe/platform/macos/mlx_engine.py)
-    from .platform.macos.mlx_engine import factory as _default_factory  # noqa: F811
+if sys.platform == "darwin":  # mlx on the Apple GPU, CPU fallback (ecoscribe/platform/macos/mlx_engine.py, via engine.py)
+    _default_factory = mlx_engine().factory  # noqa: F811
 
 
 def _decode(path: Path) -> np.ndarray:
@@ -183,8 +183,7 @@ def steps(cfg: TranscribeCfg, runtime_missing=None) -> list[tuple[str, str]]:
 def _plan(cfg: TranscribeCfg, factory) -> list[tuple[str, str]]:
     """steps(), or on the Mac with the real mlx factory: the Apple GPU, then the CPU."""
     if sys.platform == "darwin" and factory is _default_factory:
-        from .platform.macos.mlx_engine import steps as mac_steps
-        return mac_steps(cfg)
+        return mlx_engine().steps(cfg)
     return steps(cfg)
 
 

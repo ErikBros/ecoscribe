@@ -26,9 +26,9 @@ TIMEOUT_S = 3 * 3600
 
 
 if sys.platform == "darwin":  # /Applications/Ecoscribe Speakers.app (ecoscribe/platform/macos/speakers.py)
-    from .platform.macos.speakers import addon_exe
+    from .platform.macos.speakers import addon_exe, gpu_room  # noqa: F401  (gpu_room: meetings.py)
 else:  # %LOCALAPPDATA%\\Programs\\Ecoscribe Speakers (ecoscribe/platform/windows/speakers.py)
-    from .platform.windows.speakers import addon_exe
+    from .platform.windows.speakers import addon_exe, gpu_room  # noqa: F401  (gpu_room: meetings.py)
 
 
 def available(cfg, exe: Path | None = None) -> bool:

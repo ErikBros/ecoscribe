@@ -57,11 +57,7 @@ def tell_user(text: str, path, plat: str = sys.platform) -> None:
         winutil.release_instance()
     except Exception:
         log.exception("watchdog lock not released")
-    if plat == "darwin":
-        from .platform.macos.desktop import gave_up_notice
-    else:
-        from .platform.windows.desktop import gave_up_notice
-    gave_up_notice(text, str(path), GAVE_UP_TITLE)
+    winutil.gave_up_notice(text, str(path), GAVE_UP_TITLE, plat=plat)
 
 
 def _read(p: Path) -> dict:
@@ -277,12 +273,12 @@ class MacProc:
     """macOS: the handle is the pid. No exit code for a process we didn't start."""
 
     def open(self, pid):
-        from .platform.macos.procs import alive
-        return int(pid) if alive(pid) else None
+        from .winutil import pid_alive
+        return int(pid) if pid_alive(pid) else None
 
     def alive(self, h) -> bool:
-        from .platform.macos.procs import alive
-        return alive(h)
+        from .winutil import pid_alive
+        return pid_alive(h)
 
     def exit_code(self, h):
         return None
@@ -306,17 +302,8 @@ class MacProc:
 
 def running() -> bool:
     """Is a watchdog already up? (its named mutex exists)"""
-    if sys.platform == "darwin":
-        from .platform.macos.sysutil import held
-        return held(MUTEX)
-    try:
-        import win32api
-        import win32event
-        h = win32event.OpenMutex(0x00100000, False, MUTEX)
-        win32api.CloseHandle(h)
-        return True
-    except Exception:
-        return False
+    from . import winutil
+    return winutil.held(MUTEX)
 
 
 def ensure(log_=log) -> None:

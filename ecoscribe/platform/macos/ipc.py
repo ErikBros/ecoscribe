@@ -65,6 +65,11 @@ def focus_ui() -> bool:
     return signals.signal(UI_FOCUS, b"focus")
 
 
+def focus_listener() -> signals.Listener:
+    """The window process's end of UI_FOCUS: wait() gives b"focus" or b"page:<name>" from a second launch."""
+    return signals.Listener(UI_FOCUS)
+
+
 def open_ui(page: str | None = None) -> None:
     """Open the window, or focus it if it's already open."""
     if page and signals.signal(UI_FOCUS, b"page:" + page.encode()):

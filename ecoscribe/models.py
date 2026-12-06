@@ -302,8 +302,8 @@ def cpu_choices(languages, cpu) -> list[dict]:
 
 
 def _mlx():
-    from .platform.macos import mlx_engine
-    return mlx_engine
+    from .engine import mlx_engine  # macOS: the mlx weights (engine.py is the door to platform/macos/mlx_engine.py)
+    return mlx_engine()
 
 
 def is_ready(name: str, root: Path | None = None) -> bool:
