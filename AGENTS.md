@@ -126,6 +126,13 @@ bd close <id>         # Complete work
 - After an install: Windows records it itself (`tools/build.py --installer --install`); on the Mac run
   `python3 tools/record_install.py mac` (`build_mac.py` builds but doesn't install).
 
+## Words on screen
+
+[docs/GLOSSARY.md](docs/GLOSSARY.md) is the one word the app uses for each idea (Command mode, snippet, voice command,
+filler words, hedges...) and the `_Avoid_` words for it. `tools/glossary_check.py` runs in the pre-commit hook
+(`.beads/hooks/pre-commit`, staged files) and in CI (`tests/test_glossary_check.py`, the whole tree) and fails on an
+`_Avoid_` word in text shown on screen. A `_Pending_` entry is an open choice for the owner and is not checked yet.
+
 ## Public text
 
 The repo is public, and so is everything around it: commits, branch names, PR titles, bodies,
