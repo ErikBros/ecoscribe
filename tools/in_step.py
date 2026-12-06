@@ -11,8 +11,9 @@ What it checks:
 1. Tickets: `bd dolt pull` works (else: run `bd sync` before any ticket work).
 2. Work waiting: open PRs with every check green, and PRs open more than a day.
 3. Downloads: recent releases without the Mac .dmg or the Windows .exe.
-4. Versions: the bd memories installed-windows and installed-mac ("1.25.2 2026-11-03T08:02", written by
-   tools/record_install.py after an install) against the newest release.
+4. Versions: the bd key-value pairs installed-windows and installed-mac ("1.25.2 2026-11-03T08:02", written by
+   tools/record_install.py after an install, read with `bd kv list --json`) against the newest release. Until the
+   old bd memories are forgotten, their copy memory.installed-<platform> counts when the plain key is missing.
 5. Tickets left open: an open ticket named in a merged PR's title, with nothing done on it since the merge
    (dictado-0agh): close it if the work is finished.
 6. Safety: git hooks on (.beads/hooks), gitleaks installed, the local names file for the privacy guard,
@@ -96,7 +97,7 @@ class Facts:
     pull_error: str | None = None  # None: tickets pulled fine
     prs: list[dict] | None = None  # gh pr list --json rows; None: couldn't check
     releases: list[dict] | None = None  # [{"tag", "assets": [names], "draft", "prerelease"}]; None: couldn't check
-    installed: dict | None = None  # {"windows": "1.25.2 2026-...", "mac": ...}; None: couldn't check
+    installed: dict | None = None  # bd kv list: {"installed-windows": "1.25.2 2026-...", ...}; None: couldn't check
     tickets: list[dict] | None = None  # open + in-progress tickets (bd list --json rows); None: couldn't check
     merged: list[dict] | None = None  # recently merged PRs: {"number", "title", "mergedAt"}; None: couldn't check
     stop: list[str] = field(default_factory=list)  # safety problems, each naming its fix
@@ -208,7 +209,9 @@ def downloads_line(releases: list[dict]) -> str | None:
 
 
 def installed_version(installed: dict, platform: str) -> str | None:
-    words = str(installed.get(f"installed-{platform}") or installed.get(platform) or "").split()
+    """The version in the plain kv key installed-<platform>, else in the old bd memory (memory.installed-<platform>)."""
+    key = f"installed-{platform}"
+    words = str(installed.get(key) or installed.get(f"memory.{key}") or installed.get(platform) or "").split()
     return words[0] if words else None
 
 
@@ -314,20 +317,20 @@ def gh_env() -> dict:
 
 
 def check_bd(f: Facts) -> None:
-    """Pull, then read the memories and the mass-delete guard: one after another (one Dolt database)."""
+    """Pull, then read the key-value store and the mass-delete guard: one after another (one Dolt database)."""
     r = run(["bd", "dolt", "pull"], 7)
     f.pull_error = None if r.ok else (r.err or "unknown error")
     if r.err == "bd not found":
         f.unchecked.append("installed versions (bd not found)")
         return
-    r = run(["bd", "memories", "--json"], 3)
+    r = run(["bd", "kv", "list", "--json"], 3)
     try:
         f.installed = json.loads(r.out) if r.ok else None
     except ValueError:
         f.installed = None
     if not isinstance(f.installed, dict):
         f.installed = None
-        f.unchecked.append(f"installed versions (bd memories: {first_line(r.err, 40) or 'no answer'})")
+        f.unchecked.append(f"installed versions (bd kv list: {first_line(r.err, 40) or 'no answer'})")
     r = run(["bd", "list", "--status", "open,in_progress", "--limit", "0", "--json"], 5)
     try:
         f.tickets = json.loads(r.out) if r.ok else None
