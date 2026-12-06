@@ -1,6 +1,7 @@
 """One word per idea (dictado-4w7f.2): docs/GLOSSARY.md names each idea's word and the words to avoid, and
 tools/glossary_check.py fails when text shown on screen uses an avoided word. All test text is invented."""
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -153,8 +154,50 @@ def test_developer_only_text_is_not_screen_text():
     assert not g.on_screen("ecoscribe/mcp_server.py")  # tool descriptions the Claude app reads
 
 
+def _hook_tail(name, marker):
+    """The part of a .beads/hooks file from `marker` on, the bit this gate added."""
+    text = (ROOT / ".beads" / "hooks" / name).read_text(encoding="utf-8")
+    return text[text.index(marker):]
+
+
 def test_the_pre_commit_hook_runs_the_check():
-    hook = (ROOT / ".beads" / "hooks" / "pre-commit").read_text(encoding="utf-8")
-    assert re.search(r'^python3 "\$\(git rev-parse --show-toplevel\)/tools/glossary_check\.py" pre-commit \|\| exit 1$',
-                     hook, re.M)
+    tail = _hook_tail("pre-commit", "# --- one word per idea")
+    assert "tools/glossary_check.py" in tail and "pre-commit" in tail and "exit 1" in tail
     assert "glossary_check" in (ROOT / "tools" / "quick_tests.sh").read_text(encoding="utf-8")
+
+
+SH = shutil.which("sh")
+
+
+@pytest.mark.skipif(not SH or shutil.which("git") is None, reason="no sh or git")
+def test_the_hook_blocks_a_staged_avoid_word_and_skips_a_tree_without_the_checker(tmp_path):
+    """core.hooksPath points every worktree at the main checkout's hooks: a branch made before this gate has no
+    tools/glossary_check.py and must still commit (CI checks it on the merge with main)."""
+    hook = tmp_path / "hook.sh"
+    hook.write_text(_hook_tail("pre-commit", "# --- one word per idea"), encoding="utf-8")
+    repo = tmp_path / "repo"
+    (repo / "ecoscribe" / "web").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    (repo / "ecoscribe" / "web" / "index.html").write_text("<p>Add a macro</p>\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    run = lambda: subprocess.run([SH, str(hook)], cwd=repo, capture_output=True, text=True).returncode  # noqa: E731
+    assert run() == 0  # no checker in this tree: let through
+    (repo / "tools").mkdir()
+    shutil.copy(ROOT / "tools" / "glossary_check.py", repo / "tools" / "glossary_check.py")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "GLOSSARY.md").write_text(GLOSSARY, encoding="utf-8")
+    _git(repo, "add", "-A")
+    assert run() == 1
+
+
+@pytest.mark.skipif(not SH or shutil.which("git") is None, reason="no sh or git")
+def test_the_commit_msg_hook_skips_a_tree_without_the_bug_gate(tmp_path):
+    """Same for the one-test-per-bug gate (dictado-4w7f.4) in commit-msg."""
+    hook = tmp_path / "hook.sh"
+    hook.write_text(_hook_tail("commit-msg", "# --- one test per bug"), encoding="utf-8")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    msg = tmp_path / "msg"
+    msg.write_text("Fix (ticket: dictado-x1)\n", encoding="utf-8")
+    assert subprocess.run([SH, str(hook), str(msg)], cwd=repo, capture_output=True).returncode == 0
