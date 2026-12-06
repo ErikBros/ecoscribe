@@ -115,6 +115,11 @@ bd close <id>         # Complete work
   Windows creates the release with the installer; GitHub's `mac-release` run (`.github/workflows/mac-release.yml`)
   then builds, signs and attaches the `.dmg` (about 20 minutes). If that run fails, re-run it in Actions, or build on
   the Mac and upload with `tools/release.py --platform mac`.
+- Speed without a GPU, per release: GitHub's `nogpu-release` run (`.github/workflows/nogpu-release.yml`,
+  `tools/nogpu_check.py`) puts each new release's installer on a windows-latest machine (4 CPUs, no GPU),
+  times the installed `Ecoscribe.exe --transcribe` on the invented 5 s clip `tests/fixtures/en_fox.wav` (the
+  first run, which fetches the model, apart), adds that time to the notes just above the guides, and fails over
+  `NOGPU_LIMIT_S` (30 s, set once in the workflow). Re-run it in Actions with a tag.
 - The guides promise only what is downloadable: `python3 tools/release_facts.py` (and
   `tests/test_release_facts.py`, so the release gate's unit tests) checks each download README.md and `docs/` name,
   and each size they state, against the latest GitHub release (skipped in CI and offline).
