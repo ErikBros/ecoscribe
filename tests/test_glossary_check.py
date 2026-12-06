@@ -30,7 +30,8 @@ _Pending_: fillers or filler words (recommended: filler words)
 
 
 def hits(name, text, glossary=GLOSSARY):
-    return [(h.line, h.word) for h in g.find_hits({name: text}, g.enforced(g.parse(glossary)))]
+    entries = g.parse(glossary)
+    return [(h.line, h.word) for h in g.find_hits({name: text}, g.enforced(entries), g.allowed(entries))]
 
 
 def test_parse_reads_word_definition_avoid_and_pending():
@@ -40,6 +41,28 @@ def test_parse_reads_word_definition_avoid_and_pending():
     assert entries[0].avoid == ["text expansion", "macro"] and not entries[0].pending
     assert entries[1].pending
     assert g.enforced(entries) == {"text expansion": "Snippet", "macro": "Snippet"}
+
+
+ALLOW_GLOSSARY = """## Language
+
+**Voice command**:
+A phrase that makes the app do something.
+_Avoid_: command, commands
+_Allow_: Right Command
+
+**Command mode**:
+Select text and say what to change.
+_Avoid_: edit mode
+"""
+
+
+def test_allow_phrases_and_other_entry_words_are_not_hits():
+    """dictado-4w7f.14: a bare "command" is avoided, but not inside an entry's own word (Voice command, Command
+    mode, plurals too) or an `_Allow_:` phrase (the Mac key Right Command)."""
+    assert g.parse(ALLOW_GLOSSARY)[0].allow == ["Right Command"]
+    html = ("<p>See all commands</p>\n<p>Use voice commands, or Command mode</p>\n"
+            "<p>Hold Right Command</p>\n<p>A voice command or a command</p>\n")
+    assert hits("ecoscribe/web/index.html", html, ALLOW_GLOSSARY) == [(1, "commands"), (4, "command")]
 
 
 def test_html_text_and_visible_attributes_count():
@@ -140,7 +163,14 @@ def real_entries():
 
 def test_the_glossary_has_the_ideas_the_ticket_names():
     words = {e.word for e in real_entries()}
-    assert {"Command mode", "Snippet", "Voice command", "Style per app", "Hedges", "Filler words"} <= words
+    assert {"Command mode", "Snippet", "Voice command", "Format per app", "Hedges", "Filler words"} <= words
+
+
+def test_no_open_choices_left_after_the_word_picks():
+    """dictado-4w7f.14: the owner picked voice command, Format per app and filler words, so nothing is pending."""
+    assert [e.word for e in real_entries() if e.pending] == []
+    avoid = g.enforced(real_entries())
+    assert {"command", "commands", "style per app", "fillers"} <= set(avoid)
 
 
 def test_every_entry_says_what_it_is_and_what_to_avoid():

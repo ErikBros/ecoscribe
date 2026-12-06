@@ -135,5 +135,5 @@ def handler_for(ctl, watch=None, manual_key: str = "_manual", app=None):
                         log.exception("import of %s failed", p)
             threading.Thread(target=run, name="ecoscribe-import", daemon=True).start()
             return {"ok": True, "queued": len(paths)}
-        return {"ok": False, "error": f"unknown command: {cmd}"}
+        return {"ok": False, "error": f"unknown command: {cmd}"}  # glossary: ok, an API error for code, not text a user reads
     return handle
