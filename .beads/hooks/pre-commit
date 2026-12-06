@@ -25,3 +25,11 @@ fi
 
 # --- privacy guard (dictado-05h): the repo is public; see tools/privacy_guard.py ---
 python3 "$(git rev-parse --show-toplevel)/tools/privacy_guard.py" pre-commit || exit 1
+
+# --- one word per idea (dictado-4w7f.2): no docs/GLOSSARY.md _Avoid_ word in text shown on screen ---
+# Every worktree runs the main checkout's hooks (core.hooksPath): a branch made before this gate has no checker
+# yet and commits as before; CI checks it on the merge with main.
+_top=$(git rev-parse --show-toplevel)
+if [ -f "$_top/tools/glossary_check.py" ]; then
+  python3 "$_top/tools/glossary_check.py" pre-commit || exit 1
+fi

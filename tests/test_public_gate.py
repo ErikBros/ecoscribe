@@ -371,6 +371,11 @@ def test_weekly_waits_seven_days():
     assert audit.days_since_last('{"public-audit-last": "2026-11-05 clean"}', now) == pytest.approx(5, abs=0.1)
     assert audit.days_since_last('{"other": "x"}', now) is None
     assert audit.days_since_last("not json", now) is None
+    # dictado-xpku.1: the date is a plain bd kv key now; the old bd memory (memory.<key>) counts until it is forgotten
+    kv = '{"memory.public-audit-last": "2026-11-01 clean", "schema_version": 1}'
+    assert audit.days_since_last(kv, now) == pytest.approx(9, abs=0.1)
+    both = '{"public-audit-last": "2026-11-08 clean", "memory.public-audit-last": "2026-11-01 clean"}'
+    assert audit.days_since_last(both, now) == pytest.approx(2, abs=0.1)
 
 
 def test_ticket_text_once_published_still_counts_as_public():
@@ -404,7 +409,8 @@ def test_an_unreviewed_ticket_copy_is_a_hit_and_weekly_opens_a_private_ticket(mo
     audit = _audit()
     code, calls = _run_audit(monkeypatch, audit, {"dictado-q1": ["a b c d e f"]}, set(), weekly=True)
     assert code == 1 and "HIT PR #7 body" in capsys.readouterr().out
-    assert any(c[0] == "remember" and c[2] == "public-audit-last" and "1 hit" in c[3] for c in calls)
+    assert any(c[:3] == ("kv", "set", "public-audit-last") and "1 hit" in c[3] for c in calls)
+    assert ("kv", "list", "--json") in calls and not any(c[0] in ("remember", "memories") for c in calls)
     create = [c for c in calls if c[0] == "create"]
     assert create and "PR #7 body" in create[0][-1] and "a b c" not in create[0][-1]
 

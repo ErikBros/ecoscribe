@@ -15,7 +15,7 @@ import sys
 UI = ("ecoscribe/web/", "ecoscribe/notice.py", "ecoscribe/meetui.py",
       "ecoscribe/platform/windows/pillart.py", "ecoscribe/platform/windows/trayicon.py",
       "ecoscribe/platform/windows/shell.py", "ecoscribe/platform/macos/shell.py")
-NOT_GUIDES = {"docs/look-checklist.md"}  # in docs/ but for whoever changes the look, not for users
+NOT_GUIDES = {"docs/look-checklist.md", "docs/GLOSSARY.md"}  # in docs/ but for whoever changes the look or the words, not for users
 REASON = re.compile(r"^\W*docs:\s*not needed,?\s*because\s+\S", re.IGNORECASE | re.MULTILINE)
 
 

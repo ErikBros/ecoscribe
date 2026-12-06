@@ -72,13 +72,18 @@ it with progress, or delete one to free space (it downloads again when it's next
 offline.
 On a Windows PC without an NVIDIA graphics card, or with one under 3 GB, a third one, **For this computer** (about 0.5 GB), is the one dictation
 uses; the other two are only for meetings and files there, and slow.
+With Swedish ticked there, a fourth one is offered, unticked: **Swedish on this computer** (KB-Whisper small, free from
+the National Library of Sweden, about 0.5 GB). In a public test it made 9 errors in 100 Swedish words where the standard
+one made 22. Once downloaded, dictation switches to it at once when Swedish is your only dictation language, and it
+shows **In use** (it can't write English); delete it to go back to the standard one.
 
 ### Help
 
 - **User guides:** **All guides** and **Troubleshooting** open these guides on GitHub, as of the version you have.
 - **Run setup again:** languages, speech models, mic and key, step by step, like the first time.
-- **Copy debug info for Claude:** version, settings (calendar link removed), the end of every log, recent crashes and
-  freezes. Paste it to Claude.
+- **Copy debug info for Claude:** version, the settings you changed (word lists only as counts, calendar link
+  removed), the end of every log, recent crashes and freezes. Your user name and folder paths are left out, so it is
+  safe to paste anywhere. Paste it to Claude.
 - **Logs and crash reports > Open folder.**
 - **Detailed logging:** writes much more to the log. On while chasing a problem, off after.
 

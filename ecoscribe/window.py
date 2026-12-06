@@ -1348,11 +1348,11 @@ class Api:
         return {"items": out, "gave_up": st.get("state") == "crashed"}
 
     def copy_crash_report(self, name: str) -> dict:
-        from . import crash
+        from . import crash, debug_privacy
         d = self._crash_dir(name)
         if d is None:
             return {"ok": False, "error": "Report not found"}
-        self._copy(crash.for_claude(d))
+        self._copy(debug_privacy.scrub(crash.for_claude(d), self._data_dir))
         crash.mark_seen(d, "user")
         return {"ok": True}
 
@@ -1369,8 +1369,10 @@ class Api:
         return d if (d / "report.md").exists() else None
 
     def debug_info(self) -> str:
-        """Settings > Troubleshooting > Copy debug info for Claude: everything to start debugging."""
-        from . import __version__, crash
+        """Settings > Troubleshooting > Copy debug info for Claude: everything to start debugging, and nothing
+        personal (dictado-4w7f.6): no user name or folder path, only the settings that differ from the defaults,
+        lists as counts."""
+        from . import __version__, crash, debug_privacy
         d = self._data_dir
 
         def tail(name, n):
@@ -1380,20 +1382,15 @@ class Api:
             except OSError:
                 return f"(no {name})"
             return "\n".join(lines)
-        cfg = ""
-        try:
-            cfg = re.sub(r'(?m)^(calendar_url\s*=\s*).*$', r'\1"<removed>"',
-                         self._config_path.read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            pass
         reps = crash.reports(d)[:5]
         live = sorted((crash.crashes_dir(d) / "live").glob("freeze-*.log")) if (crash.crashes_dir(d) / "live").exists() else []
-        parts = [f"Ecoscribe debug info. Please find what's wrong. Data folder: {d}", "",
+        parts = ["Ecoscribe debug info. Please find what's wrong. Data folder: the Ecoscribe folder", "",
                  f"Version: {__version__}", f"Platform: {_platform()}", f"GPU: {_gpu()}", f"Status: {json.dumps(status.read(d / 'status.json') or {}, ensure_ascii=False)}", "",
                  "Recent crashes: " + (", ".join(p.name for p in reps) or "none"),
                  "Freezes recorded: " + (", ".join(p.name for p in live[-5:]) or "none"), "",
                  crash.health_text(crash.health(d)).replace("# Ecoscribe health", "## Health"),
-                 "## config.toml (calendar link removed)", "```", cfg.strip(), "```", ""]
+                 "## Settings that differ from the defaults (lists as counts)", "```",
+                 debug_privacy.settings_text(self._config_path), "```", ""]
         logs = (("ecoscribe.log", 200), ("engine-worker.log", 40), ("engine-worker-fault.log", 60),
                 ("gpu-failed.json", 5), ("supervisor.log", 30), ("detect.log", 20))
         if sys.platform == "darwin":  # native libraries (MLX, PyObjC) print their errors to stderr.log
@@ -1402,7 +1399,7 @@ class Api:
             parts += [f"## {name} (last {n} lines)", "```", tail(name, n), "```", ""]
         for p in live[-2:]:
             parts += [f"## {p.name}", "```", p.read_text(encoding="utf-8", errors="replace")[:5000], "```", ""]
-        return "\n".join(parts)
+        return debug_privacy.scrub("\n".join(parts), d)
 
     def copy_debug_info(self) -> dict:
         self._copy(self.debug_info())
@@ -1519,7 +1516,8 @@ class Api:
         from . import models
         c = self._load()
         langs = [x.strip() for x in str(languages).split(",") if x.strip()] or c.whisper.languages
-        rows = models.setup_models(c.whisper, langs, cpu=models.no_gpu(c.whisper))
+        cpu = models.no_gpu(c.whisper)
+        rows = models.setup_models(c.whisper, langs, cpu=cpu) + models.cpu_choices(langs, cpu)
         for m in rows:
             m["ready"] = models.is_ready(m["name"])
         perms = []
@@ -1558,6 +1556,8 @@ class Api:
                         row["done"], row["total"] = done, total
                     models.prepare(n, progress=progress)
                     row["ready"] = True
+                    if n == models.CPU_SV_MODEL:
+                        self._cpu_sv_changed()
             except Exception as e:
                 log.exception("setup model download failed")
                 dl["error"] = str(e) or type(e).__name__
@@ -1570,19 +1570,33 @@ class Api:
         """Settings > Speech models (dictado-z4q): both models, what each is for, on disk or not."""
         from . import models
         c = self._load()
-        rows = models.setup_models(c.whisper, c.whisper.languages, cpu=models.no_gpu(c.whisper))
+        cpu = models.no_gpu(c.whisper)
+        rows = models.setup_models(c.whisper, c.whisper.languages, cpu=cpu) + models.cpu_choices(c.whisper.languages, cpu)
+        using = models.cpu_model(c.whisper.languages) if cpu else None
         for m in rows:
             m["ready"] = models.is_ready(m["name"])
             m["disk"] = models.disk_size(m["name"]) if m["ready"] else 0
+            if using == models.CPU_SV_MODEL and m["name"] in (models.CPU_MODEL, models.CPU_SV_MODEL):
+                m["required"] = m["name"] == using  # the row tagged In use is the one dictation loads (dictado-4w7f.5)
         return {"models": rows}
+
+    def _cpu_sv_changed(self) -> None:
+        """KB-Whisper small came or went: reload, so Swedish-only dictation on the processor switches at once."""
+        from . import models
+        c = self._load()
+        if models.no_gpu(c.whisper) and list(c.whisper.languages) == ["sv"]:
+            self._signal()
 
     def delete_model(self, name: str) -> dict:
         from . import models
         c = self._load()
-        if name not in (c.whisper.model, c.whisper.sv_model, models.CPU_MODEL):
+        if name not in (c.whisper.model, c.whisper.sv_model, models.CPU_MODEL, models.CPU_SV_MODEL):
             return {"ok": False, "error": "unknown model"}
         try:
-            return {"ok": models.delete(name)}
+            ok = models.delete(name)
+            if ok and name == models.CPU_SV_MODEL:
+                self._cpu_sv_changed()
+            return {"ok": ok}
         except OSError:
             log.exception("model delete failed")
             return {"ok": False, "error": "It's in use right now. Try again in a few minutes, when Ecoscribe has been idle."}

@@ -204,3 +204,59 @@ def test_old_freeze_dumps_are_bounded(tmp_path):
     crash.prune(tmp_path)
     left = sorted(live.glob("freeze-*.log"), key=lambda p: p.stat().st_mtime)
     assert len(left) == crash.KEEP_FREEZES and left[0].name == "freeze-9-5.log"
+
+
+def test_debug_info_leaves_out_the_user_name_and_word_lists(tmp_path, monkeypatch):
+    """dictado-4w7f.6: the text gets pasted into chats, so no user name, folder path or word list in it."""
+    from ecoscribe import debug_privacy
+    monkeypatch.setattr(debug_privacy, "_user_names", lambda: {"zorbalinsky"})
+    copied = []
+    home = tmp_path / "Users" / "zorbalinsky"
+    data = home / "AppData" / "Local" / "ecoscribe"
+    data.mkdir(parents=True)
+    from ecoscribe.window import Api
+    api = Api(data_dir=data, config_path=home / "config.toml", signal_reload=lambda: True, copy=copied.append)
+    (data / "ecoscribe.log").write_text(
+        f"INFO loaded {data / 'models'}\nINFO user ZORBALINSKY signed in\n"
+        "INFO C:\\" + "Users\\" + "zorbalinsky\\Downloads\\x.txt written\n", encoding="utf-8")  # split: the repo guard
+    (home / "config.toml").write_text(
+        '[text]\nvocabulary = ["Quextrolium", "Fizzlewick", "Brandoporth"]\nappend_space = true\n'
+        'replacements = { "plonk wobble" = "Zantheriox" }\nsnippets = { "my sign" = "Glimmerquast regards" }\n'
+        '[meetings]\nmy_name = "Wendolyn Quarvass"\ncalendar_url = "https://x/private-SECRET/basic.ics"\n'
+        'mode = "auto"\n[ui]\nsounds = true\nexport_dir = "D:/Work/Plimvoss/out"\n'
+        '[audio]\ndevice = "Headset (Trevanya)"\n[personal]\ntitle_prefix = "kv-"\n', encoding="utf-8")
+    api.copy_debug_info()
+    text = copied[-1]
+    for private in ("zorbalinsky", "Quextrolium", "Fizzlewick", "Brandoporth", "plonk wobble", "Zantheriox",
+                    "Glimmerquast", "Wendolyn", "Quarvass", "SECRET", "Plimvoss", "Trevanya", "kv-",
+                    str(data), str(home)):
+        assert private.lower() not in text.lower(), private
+    assert "the Ecoscribe folder" in text
+    assert "vocabulary: 3 words" in text and "replacements: 1 entry" in text and "snippets: 1 entry" in text
+    assert 'meetings.mode = "auto"' in text and 'audio.device = "<set>"' in text  # free text: only that it's set
+    assert "append_space" not in text and "sounds" not in text  # defaults are left out
+    assert "INFO user <user> signed in" in text  # the log line stays, only the name goes
+
+
+def test_debug_info_home_folder_rule_matches_the_public_repo_guard():
+    """The app's home-folder pattern is the same one .gitleaks.toml (the pre-publish guard) uses."""
+    import tomllib
+    from ecoscribe import debug_privacy
+    rules = tomllib.loads((APP / ".gitleaks.toml").read_text(encoding="utf-8"))["rules"]
+    [rule] = [r for r in rules if r["id"] == "personal-home-path"]
+    assert debug_privacy.HOME_RE.pattern == rule["regex"]
+
+
+def test_crash_report_copy_leaves_out_the_folder_path(tmp_path, monkeypatch):
+    from ecoscribe import debug_privacy
+    monkeypatch.setattr(debug_privacy, "_user_names", lambda: {"zorbalinsky"})
+    copied = []
+    data = tmp_path / "Users" / "zorbalinsky" / "ecoscribe"
+    data.mkdir(parents=True)
+    from ecoscribe.window import Api
+    api = Api(data_dir=data, config_path=tmp_path / "config.toml", signal_reload=lambda: True, copy=copied.append)
+    log = data / "ecoscribe.log"
+    log.write_text("INFO zorbalinsky started\n")
+    d = crash.make_report(data, 9, 0xC0000005, log, version="1.4.1", now=1791288000)
+    assert api.copy_crash_report(d.name)["ok"]
+    assert "zorbalinsky" not in copied[-1].lower() and "the Ecoscribe folder" in copied[-1]

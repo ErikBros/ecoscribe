@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, hotkeys, paths, winutil
+from . import __version__, hotkeys, models, paths, winutil
 from .engine import dictation_model
 
 
@@ -494,7 +494,7 @@ def main(argv=None) -> int:
         def on_device(device, fallback):  # the status and the user learn where dictation really runs (dictado-kux)
             from . import gpu
             status.write(status_path, device=device, fallback=fallback,
-                         model="small" if fallback else dictation_model(cfg.whisper)[0])
+                         model=models.cpu_model(cfg.whisper.languages) if fallback else dictation_model(cfg.whisper)[0])
             if fallback:
                 log.warning("dictating on %s: %s", device, fallback)
                 ui.flash(gpu.notice(fallback, gpu.driver_cuda()), 10.0)
@@ -691,11 +691,11 @@ def main(argv=None) -> int:
             return
         app.ready = True
         status.write(status_path, state="ready", error=None, device=engine.device, fallback=engine.fallback_reason,
-                     model=dictation_model(cfg.whisper)[0] if engine.device == cfg.whisper.device else "small",
+                     model=dictation_model(cfg.whisper)[0] if engine.device == cfg.whisper.device else models.cpu_model(cfg.whisper.languages),
                      mic=recorder.device_name, fell_back=recorder.fell_back, languages=cfg.whisper.languages,
                      hotkey=cfg.hotkey.key)
         log.info("ready model=%s device=%s load_s=%.1f mic=%s fell_back=%s",
-                 dictation_model(cfg.whisper)[0] if engine.device == cfg.whisper.device else "small", engine.device,
+                 dictation_model(cfg.whisper)[0] if engine.device == cfg.whisper.device else models.cpu_model(cfg.whisper.languages), engine.device,
                  time.monotonic() - t0, recorder.device_name, recorder.fell_back)
         if engine.fallback_reason:
             ui.flash("No GPU: slow mode")

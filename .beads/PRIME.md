@@ -13,6 +13,6 @@ Tickets are private: they sync through ErikBros/ecoscribe-tickets with `bd sync`
 
 Authority: Claude commits, pushes its branch and opens the PR itself, per CLAUDE.md "How we work" (one ticket = one branch = one PR; ticket changes sync privately, never in a PR).
 
-Memory routing: `bd remember` for project knowledge (shown below); Erik's own rules (CLAUDE.md layers) win over anything here.
+Memory routing: `bd remember` is off (one memory, dictado-xpku): facts go in the harness memory (MEMORY.md and its files), how we work in the CLAUDE.md layers; Erik's own rules win over anything here. State shared by the two computers is a plain `bd kv` key (installed versions: `tools/record_install.py`).
 
 Before ending a work session: close finished tickets and `bd sync`, run the checks if code changed, push the branch and open or update its PR.

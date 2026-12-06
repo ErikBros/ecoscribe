@@ -48,6 +48,9 @@ cp -rf source dest          # NOT: cp -r source dest
 - `apt-get` - use `-y` flag
 - `brew` - use `HOMEBREW_NO_AUTO_UPDATE=1` env var
 
+> **One memory:** `bd remember` is off here (dictado-xpku). Facts go in the harness memory (MEMORY.md and its files),
+> how we work in CLAUDE.md, work in tickets. If `bd setup` rewrites the block below, put this line back in it.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:7510c1e2 -->
 ## Beads Issue Tracker
 
@@ -66,7 +69,11 @@ bd close <id>         # Complete work
 
 - Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
 - Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+- `bd remember` is off (one memory, dictado-xpku): facts go in the harness memory (MEMORY.md and its files),
+  how we work in CLAUDE.md, work in tickets. State shared by the two computers is a plain `bd kv` key
+  (the installed versions: `tools/record_install.py`).
+- One test per bug: a commit that names a `bug` ticket and changes code also adds or changes a test, or says
+  `no test: <why>` in its message. The commit-msg hook (`tools/bug_test_gate.py`) blocks it otherwise.
 
 **Architecture in one line:** issues live in a local Dolt DB, synced by `bd sync` through the private remote ErikBros/ecoscribe-tickets (`refs/dolt/data`); no ticket JSONL in this repo. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
 
@@ -104,11 +111,27 @@ bd close <id>         # Complete work
   day-old PRs, releases missing the `.dmg` or `.exe`, installed versions on both computers, safety
   (git hooks, gitleaks, local names file, mass-delete guard, private tickets repo). A `STOP:` line comes first: fix it.
 - `python3 tools/release.py X.Y.Z --notes FILE` is the release step on both computers (`--dry-run` shows the commands).
+  It closes the notes with a **Guides for this version** section pinned to that release (the pages the app's Help opens).
   Windows creates the release with the installer; GitHub's `mac-release` run (`.github/workflows/mac-release.yml`)
   then builds, signs and attaches the `.dmg` (about 20 minutes). If that run fails, re-run it in Actions, or build on
   the Mac and upload with `tools/release.py --platform mac`.
+- Speed without a GPU, per release: GitHub's `nogpu-release` run (`.github/workflows/nogpu-release.yml`,
+  `tools/nogpu_check.py`) puts each new release's installer on a windows-latest machine (4 CPUs, no GPU),
+  times the installed `Ecoscribe.exe --transcribe` on the invented 5 s clip `tests/fixtures/en_fox.wav` (the
+  first run, which fetches the model, apart), adds that time to the notes just above the guides, and fails over
+  `NOGPU_LIMIT_S` (30 s, set once in the workflow). Re-run it in Actions with a tag.
+- The guides promise only what is downloadable: `python3 tools/release_facts.py` (and
+  `tests/test_release_facts.py`, so the release gate's unit tests) checks each download README.md and `docs/` name,
+  and each size they state, against the latest GitHub release (skipped in CI and offline).
 - After an install: Windows records it itself (`tools/build.py --installer --install`); on the Mac run
   `python3 tools/record_install.py mac` (`build_mac.py` builds but doesn't install).
+
+## Words on screen
+
+[docs/GLOSSARY.md](docs/GLOSSARY.md) is the one word the app uses for each idea (Command mode, snippet, voice command,
+filler words, hedges...) and the `_Avoid_` words for it. `tools/glossary_check.py` runs in the pre-commit hook
+(`.beads/hooks/pre-commit`, staged files) and in CI (`tests/test_glossary_check.py`, the whole tree) and fails on an
+`_Avoid_` word in text shown on screen. A `_Pending_` entry is an open choice for the owner and is not checked yet.
 
 ## Public text
 

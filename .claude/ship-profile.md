@@ -40,7 +40,8 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
   `--pages` narrows it; `--variant "Name=<folder>"` (2 or 3 of them) when the change is a choice of look.
   The decision folder is the one served at http://localhost:8766 (Erik's personal CLAUDE.md names it); open the
   page in Chrome and start its `wait_send.py <round>` in the background.
-- Before showing it, the change passes `docs/look-checklist.md`; `npm run look` checks the testable part.
+- Before showing it, the change passes `docs/look-checklist.md`; `npm run look` checks the testable part; item 11, one word
+  per idea, is the pre-commit glossary check (`tools/glossary_check.py`).
 - The pill, the tray menu, the prompt box and other pop-ups live outside the window pages: draw them from their
   own code (the pill's states come from `ecoscribe/platform/windows/pillart.py`) or shoot them in the running app
   only after 45 s of idle, and add them to the same page.
@@ -64,7 +65,7 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
 ## Verify live
 - A merge: `gh pr view <n>` says MERGED and `git log origin/main` has the commit.
 - An install: the release gate's last lines read `Installed: yes, <version>` and `Running now: yes`, read from
-  `%LOCALAPPDATA%\ecoscribe\status.json` (state `ready`, the new version). `bd memories installed-windows` shows the
+  `%LOCALAPPDATA%\ecoscribe\status.json` (state `ready`, the new version). `bd kv get installed-windows` shows the
   new version, and `gh release view v<version>` lists `Ecoscribe-Setup-<version>.exe`.
 - `python3 tools/in_step.py` prints no `STOP:` line and no release still missing its Mac download.
 
@@ -80,11 +81,14 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
 - A Mac-only or Windows-only change that leaves the other platform without a done, a ticket or a reason.
 
 ## Design gate
-Design is any change to how the window, the pill, the tray menu, the prompt box, a pop-up, the installer screens
-or the What's new lines look or read: layout, colours, sizes, spacing, wording, labels, what a screen shows.
-/ship builds it, runs the look checklist, renders before and after (2 or 3 variants when it is a choice of look)
-on a decision page at http://localhost:8766, and then waits for Erik's Approve on that page before merge, install
-or calling it done. "Not this" with a note means rework and a new page. Logic-only PRs skip the gate.
+Design is real design work on the window, the pill, the tray menu, the prompt box, a pop-up, the installer screens
+or the What's new lines: a new screen or page, a redesign of an existing screen (its layout changes, things move),
+a new feature's look, or removing something visible he uses. Those changes are built, rendered and judged as usual,
+then wait for Erik's Approve on their look page before merge or deploy. Everything else that changes pixels (a bug
+fix, wording, spacing, a cut-off label, a count, a fix's colours) is a fix: it merges straight away and its
+before/after go on that day's 'Merged today: look if you like' page. Unsure about a fix: it merges. A look waiting
+for Erik is on a decision page at http://localhost:8766 (2 or 3 variants when it is a choice of look); 'Not this'
+with a note means rework and a new page. Logic-only PRs skip the gate.
 
 ## No-go
 - None of Erik's personal data anywhere public: no dictation or meeting text, no quotes of what he says, no numbers

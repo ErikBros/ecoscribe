@@ -39,7 +39,8 @@ outcomes in plain words and only real choices (money, publishing, his desktop, w
     call it done only after he approves. Logic-only PRs skip this. `tools/before_after.py` builds the
     page (every window page at 980/1470/1920 px, only what changed, slider, Approve / Not this); write it
     into his local decision-page folder so his answer is saved (his personal CLAUDE.md has where).
-    Before showing it, the change passes `docs/look-checklist.md` (`npm run look` checks the testable part).
+    Before showing it, the change passes `docs/look-checklist.md` (`npm run look` checks the testable part;
+    item 11, one word per idea, is the pre-commit glossary check).
 11. **User guides.** A PR that changes the window, the pill, the tray or the prompt box updates the guides in
     `docs/` (index: `docs/README.md`) or has a line in its body: `docs: not needed, because <reason>`.
     pr-shape checks it (`tools/docs_check.py`).
@@ -90,7 +91,9 @@ bd close <id>         # Complete work
 
 - Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
 - Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+- `bd remember` is off (one memory, dictado-xpku): facts go in the harness memory (MEMORY.md and its files),
+  how we work in CLAUDE.md, work in tickets. State shared by the two computers is a plain `bd kv` key
+  (the installed versions: `tools/record_install.py`).
 
 **Architecture in one line:** issues live in a local Dolt DB, synced by `bd sync` through the **private** remote
 ErikBros/ecoscribe-tickets (`refs/dolt/data`). The ticket files (`.beads/issues.jsonl`, `interactions.jsonl`) are

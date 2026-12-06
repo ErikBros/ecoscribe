@@ -121,7 +121,7 @@ def test_a_real_run_needs_the_file_and_the_notes(tmp_path, capsys):
 def test_record_install_dry_run(capsys):
     assert record_install.record("mac", "1.25.2", dry_run=True, when="2026-11-03T08:02")
     out = capsys.readouterr().out.splitlines()
-    assert out[0].endswith("remember --key installed-mac '1.25.2 2026-11-03T08:02'")
+    assert out[0].endswith("kv set installed-mac '1.25.2 2026-11-03T08:02'")  # a plain kv key, not a memory
     assert out[1].endswith("dolt push")
 
 
@@ -156,3 +156,36 @@ def test_build_folder_found_from_wsl_without_cmd_on_path(monkeypatch):
     monkeypatch.setattr(release.subprocess, "run", fake_run)
     assert release.windows_build_dir() == Path("/mnt/c/Users/someone/ecoscribe-build")
     assert seen[0] == release.WIN_CMD
+
+
+def test_guides_section_links_the_guides_at_the_release_tag():
+    text = release.guides_section("1.25.2")
+    assert text.startswith("## Guides for this version")
+    base = "https://github.com/ErikBros/ecoscribe/blob/v1.25.2/docs/"
+    for page in ("README.md", "windows.md", "mac.md"):
+        assert f"({base}{page})" in text
+    assert "/main/" not in text and "—" not in text
+
+
+def test_release_notes_end_with_the_guides_for_this_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(release.tempfile, "gettempdir", lambda: str(tmp_path / "t"))
+    (tmp_path / "t").mkdir()
+    sh = FakeShell()
+    assert release.main(_windows_args(tmp_path), shell=sh) == 0
+    create = next(c for c in sh.cmds if c[:3] == ["gh", "release", "create"])
+    guarded = next(c for c in sh.cmds if "tools/privacy_guard.py" in c)
+    sent = Path(create[create.index("--notes-file") + 1])
+    assert guarded[-1] == str(sent)  # the privacy guard reads exactly what gh publishes
+    text = sent.read_text(encoding="utf-8")
+    assert text.startswith("What's new: an invented change.\n")
+    assert text.rstrip().endswith(release.guides_section("1.25.2").rstrip())
+    assert (tmp_path / "notes.md").read_text(encoding="utf-8") == "What's new: an invented change.\n"  # untouched
+
+
+def test_notes_that_already_link_the_guides_get_them_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(release.tempfile, "gettempdir", lambda: str(tmp_path))
+    notes = tmp_path / "mine.md"
+    notes.write_text("- a change\n\n" + release.guides_section("1.25.2"), encoding="utf-8")
+    out = release.with_guides(notes, "1.25.2")
+    assert out.read_text(encoding="utf-8").count("Guides for this version") == 1
+

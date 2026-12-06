@@ -17,6 +17,9 @@ Get the latest version from **[Releases](https://github.com/ErikBros/ecoscribe/r
 Neither installer is signed with a paid certificate yet, which is why each OS warns once the first time.
 
 All user guides (dictation, meetings, Claude, Insights, Settings, troubleshooting): **[docs/README.md](docs/README.md)**.
+They follow the newest code, which can be ahead of the latest download. For the guides of the version you have,
+use Help in the app (Settings > General > Help > **All guides**) or **Guides for this version** at the end of your
+version's [release notes](https://github.com/ErikBros/ecoscribe/releases).
 
 ## What it does
 
