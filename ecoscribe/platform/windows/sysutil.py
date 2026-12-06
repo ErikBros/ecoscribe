@@ -26,6 +26,18 @@ def single_instance(name: str) -> bool:
     return True
 
 
+def held(name: str) -> bool:
+    """Does any process hold the named mutex `name`? (the watchdog asks before starting another)"""
+    try:
+        import win32api
+        import win32event
+        h = win32event.OpenMutex(0x00100000, False, name)  # SYNCHRONIZE
+        win32api.CloseHandle(h)
+        return True
+    except Exception:
+        return False
+
+
 def release_instance() -> None:
     """Let a freshly spawned copy take the single-instance mutex."""
     global _mutex
