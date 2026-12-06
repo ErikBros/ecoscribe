@@ -29,6 +29,10 @@ From **[Releases](https://github.com/ErikBros/ecoscribe/releases/latest)**:
 - **An NVIDIA graphics card is strongly recommended**, with 6 GB of graphics memory or more. Tested on an RTX 3070 Ti
   (8 GB). Without one, or with a card under 3 GB, Ecoscribe still works on the processor with a smaller model: slower
   and less accurate. Setup notices and picks that model for you.
+- **Laptop without a graphics card: about 2.5 s for a 5 s sentence** (English 7.2, Swedish 22.2, Greek 31.4 errors
+  per 100 words). Measured with that smaller model on public test recordings (FLEURS), held to 4 cores of a desktop
+  processor, so an older or slower laptop takes longer. With the graphics card it is well under a second, with
+  fewer errors.
 - **Disk:** about 1 GB for the app, plus the speech models it downloads the first time each is needed: about 1.6 GB
   (English, Spanish and most languages) and about 3 GB more for the larger model (Swedish, Greek and some others).
   On an NVIDIA card it also downloads the GPU libraries once, in the background. Without one, dictation runs on the

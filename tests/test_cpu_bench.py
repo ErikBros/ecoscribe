@@ -79,3 +79,15 @@ def test_run_waits_for_an_idle_pc_before_loading(monkeypatch):
     with pytest.raises(SystemExit):
         cb.main(["run", "--model", "small", "--lang", "en", "--clips", "2"])
     assert calls == ["cpu_bench"]
+
+
+def test_install_guide_says_how_long_dictation_takes_without_a_graphics_card():
+    """The numbers come from `cpu_bench.py report` on public FLEURS clips (never anyone's own voice)."""
+    import re
+    guide = " ".join((REPO / "docs" / "windows.md").read_text(encoding="utf-8").split())  # lines wrap
+    m = re.search(r"Laptop without a graphics card: about (\d+(?:\.\d)?) s for a 5 s sentence\*?\*? \(([^)]*)\)", guide)
+    assert m, "docs/windows.md has no 'Laptop without a graphics card: about N s for a 5 s sentence' line"
+    assert 0 < float(m.group(1)) < 30
+    for lang in ("English", "Swedish", "Greek"):
+        assert re.search(lang + r" \d+(\.\d)?", m.group(2)), f"no errors per 100 words for {lang}"
+    assert "errors per 100 words" in m.group(2)
