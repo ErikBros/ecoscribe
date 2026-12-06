@@ -86,22 +86,22 @@ def pretty_mic(name: str) -> str:
     return m.group(1).strip() if m else (name or "")
 
 
-if sys.platform == "darwin":  # ecoscribe/platform/macos/desktop.py + procs.py
+from .winutil import pid_alive as _pid_alive  # noqa: E402  (platform/*/procs.py; tests patch _pid_alive)
+
+if sys.platform == "darwin":  # ecoscribe/platform/macos/desktop.py
     from .platform.macos.desktop import DEFAULT_MIC_LABEL, WEBVIEW_GUI
     from .platform.macos.desktop import input_names as _mme_input_names
     from .platform.macos.desktop import reveal as _reveal
     from .platform.macos.desktop import dark_title_bar as _dark_title_bar
     from .platform.macos.desktop import startfile as _startfile
     from .platform.macos.desktop import system_dark as _system_dark
-    from .platform.macos.procs import alive as _pid_alive
-else:  # ecoscribe/platform/windows/desktop.py + procs.py
+else:  # ecoscribe/platform/windows/desktop.py
     from .platform.windows.desktop import DEFAULT_MIC_LABEL, WEBVIEW_GUI
     from .platform.windows.desktop import input_names as _mme_input_names
     from .platform.windows.desktop import reveal as _reveal
     from .platform.windows.desktop import dark_title_bar as _dark_title_bar
     from .platform.windows.desktop import startfile as _startfile
     from .platform.windows.desktop import system_dark as _system_dark
-    from .platform.windows.procs import alive as _pid_alive
 
 THEMES = [("system", "Match Windows" if sys.platform != "darwin" else "Match macOS"), ("light", "Light"), ("dark", "Dark")]
 
@@ -1608,8 +1608,7 @@ class Api:
 
 def _listen_for_focus(win) -> None:
     import threading
-    from .platform.macos import signals
-    lst = signals.Listener(ipc.UI_FOCUS)
+    lst = ipc.focus_listener()
 
     def run():
         while True:

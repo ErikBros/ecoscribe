@@ -50,6 +50,6 @@ def ask_page(page: str) -> None:
 
 if sys.platform == "darwin":  # macOS: same names over Unix sockets (ecoscribe/platform/macos/ipc.py)
     from .platform.macos.ipc import (RELOAD_EVENT, UI_FOCUS, UI_MUTEX, UI_TITLE, ReloadWatcher, _package_parent,  # noqa: F811,F401
-                          focus_ui, open_ui, self_command, signal_reload, spawn)
+                          focus_listener, focus_ui, open_ui, self_command, signal_reload, spawn)
 else:  # named events, FindWindow (ecoscribe/platform/windows/ipc.py)
     from .platform.windows.ipc import ReloadWatcher, end_stale_ui, focus_ui, signal_reload, spawn  # noqa: F401

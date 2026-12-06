@@ -44,8 +44,7 @@ KNOWN = {
     "ecoscribe/transcribe.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/ui.py": {"ecoscribe.platform.windows.shell"},
     "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
-                            "ecoscribe.platform.macos.procs", "ecoscribe.platform.macos.signals",
-                            "ecoscribe.platform.windows.desktop", "ecoscribe.platform.windows.procs"},
+                            "ecoscribe.platform.windows.desktop"},
     "ecoscribe/winutil.py": {"ecoscribe.platform.macos.sysutil", "ecoscribe.platform.windows.sysutil",
                              # pid_alive and the watchdog's give-up notice (dictado-xxea, from supervise.py)
                              "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs",
@@ -172,3 +171,13 @@ def test_text_cleanup_never_calls_claude():
     rel = "ecoscribe/text.py"
     names = {f"{m}.{n}" if n else m for m, n in imports(rel, (REPO / rel).read_text(encoding="utf-8"))}
     assert not {n for n in names if n.startswith("ecoscribe.claude_cli")}, names
+
+
+def test_the_mac_focus_listener_comes_from_ipc():
+    """dictado-xxea: the window's second-launch listener is ipc.focus_listener (platform/macos/ipc.py)."""
+    rel = "ecoscribe/platform/macos/ipc.py"
+    tree = ast.parse((REPO / rel).read_text(encoding="utf-8"))
+    assert "focus_listener" in {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    names = {n for m, n in imports("ecoscribe/ipc.py", (REPO / "ecoscribe/ipc.py").read_text(encoding="utf-8"))
+             if m == "ecoscribe.platform.macos.ipc"}
+    assert "focus_listener" in names
