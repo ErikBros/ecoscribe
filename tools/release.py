@@ -9,7 +9,7 @@ X.Y.Z defaults to ecoscribe/__init__.py, the platform to this computer (WSL coun
 Windows (makes the release, after tools/build.py --installer --install):
   1. python3 tools/privacy_guard.py text --file NOTES     the notes are public: no names, quotes, paths
      (NOTES: --notes FILE, else written from ecoscribe/whatsnew.py, the lines Home shows after the update,
-     always ending with "Guides for this version": the guides at the vX.Y.Z tag, the ones the app's Help opens)
+     plus a closing "Guides for this version" section pinned to that release, the pages the app's Help opens)
   2. gh release create vX.Y.Z Ecoscribe-Setup-X.Y.Z.exe --target main --latest
         --title "Ecoscribe X.Y.Z" --notes-file NOTES
   The release starts .github/workflows/mac-release.yml (dictado-trtz.5): a GitHub Mac builds, signs and
