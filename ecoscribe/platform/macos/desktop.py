@@ -26,9 +26,11 @@ def gave_up_notice(text: str, path: str, title: str = "Ecoscribe") -> None:
     except Exception:
         log.exception("report folder not opened")
     try:
-        subprocess.run(["osascript", "-e", "on run argv", "-e",
-                        f'display alert "{title}" message (item 1 of argv) as warning', "-e", "end run", text],
-                       capture_output=True)
+        r = subprocess.run(["osascript", "-e", "on run argv", "-e",
+                            f'display alert "{title}" message (item 1 of argv) as warning', "-e", "end run", text],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            log.error("give-up message not shown: osascript exit %s: %s", r.returncode, (r.stderr or "")[-300:])
     except Exception:
         log.exception("give-up message not shown")
 

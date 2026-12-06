@@ -324,3 +324,22 @@ def test_notice_errors_are_logged_not_raised(mod, monkeypatch, caplog):
     with caplog.at_level(logging.ERROR):
         mod.gave_up_notice("text", "/x/report-for-claude.md")
     assert len([r for r in caplog.records if r.exc_info]) == 2
+
+
+def test_windows_box_that_fails_is_logged(monkeypatch, caplog):
+    """MessageBoxW returns 0 when Windows can't show the box: said in the log, never raised."""
+    monkeypatch.setattr(win_desktop, "reveal", lambda p: None)
+    monkeypatch.setattr(win_desktop, "message_box", lambda text, title, flags: 0)
+    with caplog.at_level(logging.ERROR):
+        win_desktop.gave_up_notice("text", "X:\\x\\report-for-claude.md")
+    assert any("MessageBoxW returned 0" in r.getMessage() for r in caplog.records)
+
+
+def test_mac_alert_that_fails_is_logged(monkeypatch, caplog):
+    """osascript refusing the alert (exit 1) is said in the log with its error, never raised."""
+    monkeypatch.setattr(mac_desktop, "reveal", lambda p: None)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a[0], 1, "", "execution error: Not allowed to show UI (-1713)"))
+    with caplog.at_level(logging.ERROR):
+        mac_desktop.gave_up_notice("text", "/x/report-for-claude.md")
+    assert any("osascript exit 1" in r.getMessage() and "-1713" in r.getMessage() for r in caplog.records)

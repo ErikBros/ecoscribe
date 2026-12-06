@@ -37,7 +37,10 @@ def gave_up_notice(text: str, path: str, title: str = "Ecoscribe") -> None:
     except Exception:
         log.exception("report folder not opened")
     try:
-        message_box(text, title, GAVE_UP_FLAGS)
+        if not message_box(text, title, GAVE_UP_FLAGS):  # 0: Windows could not show it
+            import ctypes
+            log.error("give-up message not shown: MessageBoxW returned 0 (error %s)",
+                      getattr(ctypes, "GetLastError", lambda: "?")())
     except Exception:
         log.exception("give-up message not shown")
 
