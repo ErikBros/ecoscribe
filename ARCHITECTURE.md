@@ -60,7 +60,8 @@ Outside the package:
 Each one is written as something that never happens. The test or note that holds it is in brackets.
 
 - Feature code never imports `platform/windows/` or `platform/macos/` directly; it goes through the dispatcher
-  modules. The imports that exist today are a fixed list that only shrinks. [`tests/test_structure.py`, note 0001]
+  modules. The imports that exist today are a fixed list: the dispatcher modules, plus `__main__.py`, `ui.py` and
+  `window.py`, each with its reason written beside it. [`tests/test_structure.py`, note 0001]
 - `platform/windows/` and `platform/macos/` never import each other. [`tests/test_structure.py`]
 - An OS capability never exists on one platform without an entry for the other (done, a ticket, or not needed).
   [`tests/test_platform_contract.py`]

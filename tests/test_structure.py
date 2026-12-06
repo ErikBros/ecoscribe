@@ -3,13 +3,14 @@
 An AST walk of ecoscribe/ (no imports run, so it works the same on Windows, macOS and CI). It goes red when:
 - a module outside ecoscribe/platform/ imports platform/windows or platform/macos directly and that import is not in
   KNOWN (decision note 0001: feature code goes through the dispatcher modules such as deliver.py and startup.py);
-- an entry in KNOWN is no longer in the code (take it off the list: KNOWN only shrinks);
+- an entry in KNOWN is no longer in the code (take it off the list);
 - platform/windows and platform/macos import each other;
 - a module other than window.py imports pywebview, paths.py imports the rest of the app, or text.py calls Claude.
 
 Imports inside functions count too. A string passed to importlib is not seen: don't dodge the rule that way.
-A new direct import is a design choice: add a dispatcher function instead, or, if it truly belongs, add it to KNOWN
-in the same PR with the reason in the PR body.
+A new direct import is a design choice: add a dispatcher function to the feature's dispatcher module instead (its
+KNOWN entry takes the import over), or, if it truly belongs where it is, add it to KNOWN's stragglers in the same PR
+with the reason in a comment above it.
 """
 import ast
 from pathlib import Path
@@ -18,12 +19,13 @@ REPO = Path(__file__).resolve().parent.parent
 PKG = REPO / "ecoscribe"
 SIDES = ("windows", "macos")
 
-# Direct imports of an OS folder from shared code as of 2026-12-06: the dispatcher modules, plus app.py, ui.py and
-# __main__.py, which pick OS pieces themselves. dictado-xxea moves the stragglers behind dispatchers.
+# Direct imports of an OS folder from shared code (after dictado-xxea, 2026-12-06). Two kinds, and only these two:
+# - dispatcher modules: the one shared module per feature that picks the Windows or the macOS half, so the rest of
+#   the app calls it and never the OS folder (note 0001). When a straggler's import moves behind one, the
+#   dispatcher's entry takes it over.
+# - stragglers: shared modules that keep a direct import, each with its reason in the comment above its entry.
 KNOWN = {
-    "ecoscribe/__main__.py": {"ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
-                              "ecoscribe.platform.macos.shell", "ecoscribe.platform.windows.hook",
-                              "ecoscribe.platform.windows.shell"},
+    # --- dispatcher modules ---
     "ecoscribe/claude_link.py": {"ecoscribe.platform.macos.claude_link", "ecoscribe.platform.windows.claude_link"},
     "ecoscribe/commands.py": {"ecoscribe.platform.macos.commands", "ecoscribe.platform.windows.commands"},
     "ecoscribe/context.py": {"ecoscribe.platform.macos.context", "ecoscribe.platform.windows.context"},
@@ -31,6 +33,7 @@ KNOWN = {
     "ecoscribe/detect.py": {"ecoscribe.platform.macos.detect", "ecoscribe.platform.macos.procs",
                             "ecoscribe.platform.windows.detect"},
     "ecoscribe/diarize.py": {"ecoscribe.platform.macos.speakers", "ecoscribe.platform.windows.speakers"},
+    # the one door to the Mac-only mlx engine; models.py and transcribe.py go through engine.mlx_engine()
     "ecoscribe/engine.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/hotkeys.py": {"ecoscribe.platform.macos.keymap"},
     "ecoscribe/ipc.py": {"ecoscribe.platform.macos.ipc", "ecoscribe.platform.windows.ipc",
@@ -40,13 +43,25 @@ KNOWN = {
                              "ecoscribe.platform.windows.audio_route"},
     "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
     "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup"},
-    "ecoscribe/ui.py": {"ecoscribe.platform.windows.shell"},
-    "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
-                            "ecoscribe.platform.windows.desktop"},
     "ecoscribe/winutil.py": {"ecoscribe.platform.macos.sysutil", "ecoscribe.platform.windows.sysutil",
                              # pid_alive and the watchdog's give-up notice (dictado-xxea, from supervise.py)
                              "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs",
                              "ecoscribe.platform.macos.desktop", "ecoscribe.platform.windows.desktop"},
+    # --- stragglers, each kept for the reason above it ---
+    # The entry point wires each process together once at start: the tray, pill and prompt classes (shell), the
+    # key hook and its separate --hook process, and the Mac permission watcher. Picking them is its job; a
+    # dispatcher would only forward the same names, and nothing else in the app needs them.
+    "ecoscribe/__main__.py": {"ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
+                              "ecoscribe.platform.macos.shell", "ecoscribe.platform.windows.hook",
+                              "ecoscribe.platform.windows.shell"},
+    # Type hints only: the import sits under TYPE_CHECKING and never runs; __main__.py hands ui.Ui the real pieces.
+    "ecoscribe/ui.py": {"ecoscribe.platform.windows.shell"},
+    # The window is the only user of platform/*/desktop.py's window helpers (system theme, dark title bar, reveal and
+    # open a file, mic names, the webview GUI name; the give-up notice, desktop.py's one other piece, goes through
+    # winutil.py), so window.py picks them in its one platform block, as a dispatcher would. The Mac permission rows
+    # in Settings (status and asking, macOS only) have no Windows half to dispatch to.
+    "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
+                            "ecoscribe.platform.windows.desktop"},
 }
 
 
