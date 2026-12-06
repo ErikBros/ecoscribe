@@ -284,6 +284,7 @@ def test_no_result_still_writes_a_failed_section_with_the_run_link(tmp_path, mon
     res = seen["res"]
     assert seen["tag"] == "v1.32.0" and not res["ok"]
     assert "download or install" in res["reason"]
+    assert "see the run" in res["reason"]
     s = ng.speed_section(res)
     assert ng.SPEED_HEAD in s and "**Check failed:**" in s
     assert "https://github.com/ErikBros/ecoscribe/actions/runs/12345" in s

@@ -140,9 +140,9 @@ def run_url() -> str | None:
 
 
 def no_result() -> dict:
-    """The result when the check stopped before timing: the Setup didn't download or didn't install."""
+    """The result when the check stopped before timing (a failed download or install, or the time step itself failed)."""
     return {"limit_s": None, "clip_s": None, "first_s": None, "transcribe_s": None, "device": None, "model": None,
-            "text": "", "ok": False, "reason": "the check stopped before timing: the Setup's download or install failed"}
+            "text": "", "ok": False, "reason": "the check stopped before timing (the Setup's download or install, or the timing step, failed; see the run)"}
 
 
 def speed_section(res: dict) -> str:
@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         print(install(a.setup, a.log))
         return 0
     if a.cmd == "notes":
-        if not a.result.exists():  # download or install failed: the notes still say the check stopped
+        if not a.result.exists():  # download, install or the time step failed: the notes still say the check stopped
             print(f"no result at {a.result}: writing that the check stopped before timing", file=sys.stderr)
             return update_notes(a.tag, no_result(), a.repo)
         return update_notes(a.tag, json.loads(a.result.read_text(encoding="utf-8")), a.repo)
