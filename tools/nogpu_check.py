@@ -91,7 +91,11 @@ def _read(d: Path, name: str) -> dict:
 def _one_run(exe: str, clip: Path, root: Path, lang: str, run, clock, timeout: float) -> dict:
     d = make_session(root, clip, lang)
     t0 = clock()
-    rc = run([str(exe), "--transcribe", str(d)], timeout=timeout).returncode
+    try:  # subprocess.run kills the worker when the timeout passes
+        rc = run([str(exe), "--transcribe", str(d)], timeout=timeout).returncode
+    except subprocess.TimeoutExpired:
+        return {"secs": round(clock() - t0, 1), "device": None, "model": None, "text": "",
+                "reason": f"the worker was still running after {timeout:g} s (stopped)"}
     secs = round(clock() - t0, 1)
     meta = _read(d, "meta.json")
     text = " ".join(s.get("text", "") for s in _read(d, "transcript.json").get("segments", [])).strip()

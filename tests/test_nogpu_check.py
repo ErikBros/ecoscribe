@@ -240,3 +240,29 @@ def test_workflow_installs_times_and_writes_the_notes():
     notes_step = wf[wf.index("tools/nogpu_check.py notes") - 400:wf.index("tools/nogpu_check.py notes")]
     assert "always()" in notes_step  # a failed or slow run still writes its time into the notes
     assert "contents: write" in wf
+
+
+def test_a_hung_worker_still_leaves_a_failed_result(tmp_path, monkeypatch):
+    """Round 2: a worker still running at its timeout is stopped and reported, so the notes still get a section."""
+    import subprocess
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    clock = Clock()
+    worker = FakeWorker(clock, secs=(50.0, 0.0))
+
+    def run(cmd, timeout=None, **kw):
+        if len(worker.calls) == 1:  # the timed run hangs
+            worker.calls.append(cmd)
+            clock.t += timeout
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        return worker(cmd, timeout=timeout, **kw)
+    monkeypatch.setattr(ng, "tray_running", lambda: False)
+    monkeypatch.setattr(ng.time, "monotonic", clock)
+    monkeypatch.setattr(ng.subprocess, "run", run)
+    out = tmp_path / "result.json"
+    assert ng.main(["time", "--exe", "E.exe", "--clip", str(CLIP), "--limit", "30", "--out", str(out),
+                    "--root", str(tmp_path / "s")]) == 1
+    res = json.loads(out.read_text(encoding="utf-8"))
+    assert not res["ok"] and res["first_s"] == 50.0
+    assert "still running after 300 s" in res["reason"] and "stopped" in res["reason"]
+    assert "still running after 300 s" in ng.speed_section(res)
