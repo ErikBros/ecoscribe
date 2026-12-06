@@ -59,6 +59,29 @@ class FocusWatch:
         return self.pids
 
 
+def _wait_for_file_page(browser, timeout_s: float):
+    """The window's own page (file:), or None after timeout_s.
+
+    The sync API takes in browser events (a new page, a page's new address) only inside its own calls, so the
+    wait between looks is a Playwright call, never time.sleep(): with a sleep, a page that loaded after the
+    debug port opened was never seen (dictado-v6fe)."""
+    end = time.monotonic() + timeout_s
+    while True:
+        pages = [pg for c in browser.contexts for pg in c.pages]
+        page = next((pg for pg in pages if pg.url.startswith("file:")), None)
+        if page is not None or time.monotonic() > end:
+            return page
+        try:
+            if pages:
+                pages[0].wait_for_timeout(300)
+            elif browser.contexts:
+                browser.contexts[0].wait_for_event("page", timeout=300)
+            else:
+                time.sleep(0.3)
+        except pw.Error:  # TimeoutError, or the blank page closed meanwhile: look again
+            pass
+
+
 @pytest.fixture
 def window(tmp_path):
     port = _free_port()
@@ -83,14 +106,10 @@ def window(tmp_path):
                     proc.kill()
                     pytest.fail(f"the test window never opened its debug port (exit {proc.poll()})")
                 time.sleep(0.5)
-        page = None
-        while page is None:
-            page = next((pg for c in browser.contexts for pg in c.pages if pg.url.startswith("file:")), None)
-            if page is None:
-                if time.monotonic() > end:
-                    proc.kill()
-                    pytest.fail("the test window never loaded its page")
-                time.sleep(0.3)
+        page = _wait_for_file_page(browser, 60)
+        if page is None:
+            proc.kill()
+            pytest.fail("the test window never loaded its page")
         page.wait_for_selector("body[data-ready='1']", timeout=30000)
         watch = FocusWatch()  # from here on: the start-up flash is pywebview's Show(), see above
         try:
@@ -115,3 +134,45 @@ def test_real_window_is_driven_without_focus_or_mouse(window):
     page.wait_for_selector("#r-list-view", state="visible")
     assert page.evaluate("typeof window.pywebview.api.list_sessions") == "function"  # the real Python bridge
     assert pid not in watch.stop(), "the test window took focus"
+
+
+def _edge() -> Path | None:
+    for root in (os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES")):
+        exe = Path(root or "") / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        if root and exe.is_file():
+            return exe
+    return None
+
+
+def test_file_page_that_opens_after_connect_is_found(tmp_path):
+    """dictado-v6fe: when the debug port opens before the page loads, the page must still be found.
+    The sync API only takes in browser events inside its own calls: a time.sleep() wait never saw it."""
+    import urllib.request
+    edge = _edge()
+    if edge is None:
+        pytest.skip("needs Microsoft Edge")
+    port = _free_port()
+    proc = subprocess.Popen([str(edge), "--headless=new", f"--remote-debugging-port={port}", "--no-first-run",
+                             f"--user-data-dir={tmp_path / 'profile'}", "about:blank"])
+    html = tmp_path / "page.html"
+    html.write_text("<p>test page</p>")
+    try:
+        with pw.sync_playwright() as p:
+            end = time.monotonic() + 30
+            browser = None
+            while browser is None:
+                try:
+                    browser = p.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+                except Exception:
+                    if time.monotonic() > end:
+                        pytest.fail("headless Edge never opened its debug port")
+                    time.sleep(0.5)
+            assert not any(pg.url.startswith("file:") for c in browser.contexts for pg in c.pages)
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?{html.as_uri()}", method="PUT")
+            urllib.request.urlopen(req, timeout=10).read()
+            page = _wait_for_file_page(browser, 5)
+            assert page is not None and page.url == html.as_uri()
+            browser.close()
+    finally:
+        proc.kill()
+        proc.wait(10)
