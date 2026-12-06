@@ -4,8 +4,9 @@ both computers.
 
     python3 tools/record_install.py windows|mac [--version X.Y.Z] [--dry-run]
 
-Stores the bd memory installed-<platform> = "<version> <local time, YYYY-MM-DDTHH:MM>" (memories travel
-with the tickets) and pushes it with `bd dolt push`. The version defaults to ecoscribe/__init__.py.
+Stores the bd key-value pair installed-<platform> = "<version> <local time, YYYY-MM-DDTHH:MM>" (`bd kv set`; the
+key-value store travels with the tickets) and pushes it with `bd dolt push`. A plain key, not a bd memory: bd remember
+is off in this repo (dictado-xpku.1). The version defaults to ecoscribe/__init__.py.
 
 Windows: tools/release_gate.py calls record() after a passing install (tools/build.py --installer --install),
 under Windows Python, so bd runs in WSL. Mac: tools/build_mac.py only builds, so the Mac session runs this
@@ -55,13 +56,13 @@ def run(cmd: list[str], timeout: float = 60) -> tuple[bool, str]:
 
 
 def record(platform: str, version: str | None = None, dry_run: bool = False, when: str | None = None) -> bool:
-    """True when the memory was stored and pushed; prints a warning (never raises) otherwise."""
+    """True when the key was stored and pushed; prints a warning (never raises) otherwise."""
     version = version or tree_version()
     if platform not in PLATFORMS or not VERSION.fullmatch(version or ""):
         print(f"warning: install not recorded: platform {platform!r}, version {version!r}")
         return False
     value = f"{version} {when or time.strftime('%Y-%m-%dT%H:%M')}"
-    steps = [("bd remember", ["remember", "--key", f"installed-{platform}", value]), ("bd dolt push", ["dolt", "push"])]
+    steps = [("bd kv set", ["kv", "set", f"installed-{platform}", value]), ("bd dolt push", ["dolt", "push"])]
     for name, args in steps:
         cmd = bd_cmd(args)
         if dry_run:
@@ -74,7 +75,7 @@ def record(platform: str, version: str | None = None, dry_run: bool = False, whe
                   f"run: python3 tools/record_install.py {platform} --version {version}")
             return False
     if not dry_run:
-        print(f"Recorded: {platform} has {version} (bd memory installed-{platform}, pushed)")
+        print(f"Recorded: {platform} has {version} (bd kv installed-{platform}, pushed)")
     return True
 
 

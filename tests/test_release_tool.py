@@ -121,7 +121,7 @@ def test_a_real_run_needs_the_file_and_the_notes(tmp_path, capsys):
 def test_record_install_dry_run(capsys):
     assert record_install.record("mac", "1.25.2", dry_run=True, when="2026-11-03T08:02")
     out = capsys.readouterr().out.splitlines()
-    assert out[0].endswith("remember --key installed-mac '1.25.2 2026-11-03T08:02'")
+    assert out[0].endswith("kv set installed-mac '1.25.2 2026-11-03T08:02'")  # a plain kv key, not a memory
     assert out[1].endswith("dolt push")
 
 
