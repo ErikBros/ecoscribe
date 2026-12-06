@@ -11,7 +11,8 @@ case "${1:-py}" in
     . tools/winpy.sh
     files=()
     for t in text replacements voice_commands platform_contract config meetings mcp window_api app \
-             transcribe commands snippets segclean routing meeting_notes export insights sessions glossary_check; do
+             transcribe commands snippets segclean routing meeting_notes export insights sessions glossary_check \
+             structure decisions; do
       files+=("$APP_W\\tests\\test_$t.py")
     done
     WTIMEOUT=110 wtest "${files[@]}" -q -x -m "not gpu and not win" ;;

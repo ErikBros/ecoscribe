@@ -23,6 +23,7 @@ log and recent crashes; no dictation or meeting text, no user name and no folder
 | Installing an update says a meeting is recording | Stop the meeting first, wait for it to show Ready, then click Retry. Setup won't cut a recording. In the app, **Install now** says **Finish the call first** and works once the call ends. |
 | A new version says "The download stopped" | Home names the reason and when it tries again. Check the connection or free disk space, then press **Install now** to try at once. |
 | A crash card on Home | Ecoscribe restarted itself and kept the dictation you were in. **Copy crash report for Claude** and paste it. |
+| "Ecoscribe stopped after 3 crashes" | It crashed 3 times in 10 minutes, so it stopped restarting itself. The folder behind the message has `report-for-claude.md` selected: send that one file to Claude (no dictation, settings or names in it). Then start **Ecoscribe** from the Start menu. |
 | Anything else | Open the log: tray icon > **Open log**, or Settings > General > Help > Logs and crash reports > Open folder. |
 
 ## Mac
@@ -32,6 +33,7 @@ log and recent crashes; no dictation or meeting text, no user name and no folder
 | Right Command does nothing | System Settings > Privacy & Security: **Accessibility** and **Input Monitoring** must both be on for Ecoscribe. If you just turned them on, quit Ecoscribe from the menu bar and open it again. |
 | The first dictation came out empty | macOS asked for the microphone during it. Click Allow; the next ones work. |
 | Meeting transcript only has "Me" | Allow **Screen & System Audio Recording** for Ecoscribe in System Settings > Privacy & Security (macOS 14.4 or newer). |
+| "Ecoscribe stopped after 3 crashes" | It crashed 3 times in 10 minutes, so it stopped restarting itself. The Finder window behind the alert has `report-for-claude.md` selected: send that one file to Claude (no dictation, settings or names in it). Then open **Ecoscribe** from Applications. |
 | "Ecoscribe can't be opened" after an update | Each new version needs **Open Anyway** once ([Getting started on a Mac, step 2](mac.md#2-install)). |
 | Anything else | `~/Library/Application Support/Ecoscribe` has `ecoscribe.log` and the crash reports. |
 
@@ -43,7 +45,8 @@ WKWebView window, AppKit menu bar, CGEventTap, a Core Audio process tap for meet
 hook, the tray and the meetings controller. It starts workers for the dictation model (`--engine-worker`, on demand),
 meetings (`--meeting DIR`), file jobs (`--transcribe DIR`), the speakers pass (`--speakers DIR`, runs
 `EcoscribeSpeakers.exe <audio> <out.json>`, pyannote), the Claude app connection (`--mcp`, read-only MCP server over
-stdio) and search by meaning (`--meaning-index`). A watchdog restarts a crashed or frozen app.
+stdio) and search by meaning (`--meaning-index`). A watchdog restarts a crashed or frozen app; after 3 crashes in 10 minutes it stops, shows one message
+("Ecoscribe stopped after 3 crashes...") on top of the report folder and leaves `report-for-claude.md` there.
 
 Data folder: Windows `%LOCALAPPDATA%\ecoscribe\` (settings in `%APPDATA%\ecoscribe\config.toml`), Mac
 `~/Library/Application Support/Ecoscribe/` (settings in `config.toml` there). Files to read when something fails:
@@ -59,7 +62,8 @@ Data folder: Windows `%LOCALAPPDATA%\ecoscribe\` (settings in `%APPDATA%\ecoscri
 - `meaning.log`: search by meaning (model download, indexing); `transcripts\.search-misses.json` counts the searches
   that found nothing, `transcripts\.meaning.sqlite` is its index (a cache, safe to delete)
 - `crashes\`: crash reports, freeze traces and the last snapshot before a frozen app was restarted; `crashes\health.md`
-  counts starts, crashes, freezes and restarts by version (no text)
+  counts starts, crashes, freezes and restarts by version (no text); after a give-up, `crashes\<time>\report-for-claude.md`
+  holds only versions, exit codes, the crashing frame and the trace with folders taken out (safe to send)
 - `voices.json`: voices learned for Remember voices (one averaged speaker embedding per name)
 - `config.toml` sections: `[hotkey]`, `[audio]`, `[whisper]`, `[text]` (vocabulary, screen_names, voice_commands,
   snippets, replacements, app_styles, self_corrections, command_mode), `[ui]`, `[meetings]`, `[transcribe]`,

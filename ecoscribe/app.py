@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import queue
 import sys
 import threading
@@ -725,7 +724,8 @@ class App:
                 out.append(line)
             tmp = self.history_path.with_suffix(".tmp")
             tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
-            os.replace(tmp, self.history_path)
+            from .sessions import replace_retry
+            replace_retry(tmp, self.history_path)  # dictado-vsxt: a reader can hold it on Windows
 
     def _add_scores(self, rid: str, scored: dict) -> None:
         """clarity, heard, unsure onto a line already written (dictado-h1vn.1)."""

@@ -94,6 +94,69 @@ def test_freeze_watch_answer_during_the_dump_leaves_no_marker(tmp_path):
     assert fw.check() is not None
     assert not fw.frozen and not fw.marker().exists()
 
+def _sleepy_watch(tmp_path):
+    """Fake clocks: t[0] the awake clock (stops while the PC sleeps), w[0] the clock that keeps counting."""
+    t, w = [0.0], [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], wall=lambda: w[0], version="2.0.0")
+    return fw, t, w
+
+
+def _wake(fw, t, w, asleep_s=3600.0, waking_s=4.0):
+    """The PC slept an hour; the first check after it sees the awake clock 4 s on (the resume itself)."""
+    t[0] += waking_s
+    w[0] += asleep_s + waking_s
+    return fw.check()
+
+
+def test_freeze_watch_ignores_waking_from_sleep(tmp_path):
+    """dictado-xuow: the resume after a sleep counted as a 3 to 4 s freeze with an idle main thread."""
+    fw, t, w = _sleepy_watch(tmp_path)
+    assert _wake(fw, t, w) is None
+    assert not (tmp_path / "crashes" / "live").exists() or not list((tmp_path / "crashes" / "live").glob("freeze-*"))
+    assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
+    assert fw.count == 0 and not fw.frozen
+
+
+def test_freeze_watch_short_stall_soon_after_a_wake_is_not_a_freeze(tmp_path):
+    fw, t, w = _sleepy_watch(tmp_path)
+    _wake(fw, t, w)
+    t[0] += 60.0; w[0] += 60.0
+    fw.beat()  # answering normally a minute after the wake
+    t[0] += 4.0; w[0] += 4.0  # then a 4 s stall, the PC still busy after waking
+    assert fw.check() is None
+    assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
+
+
+def test_freeze_watch_short_stall_with_no_wake_is_still_a_freeze(tmp_path):
+    fw, t, w = _sleepy_watch(tmp_path)
+    t[0] += 4.0; w[0] += 4.0
+    assert fw.check().name == "freeze-7-1.log"
+    assert crash.health(tmp_path)["2.0.0"]["freezes"] == 1
+
+
+def test_freeze_watch_long_stall_right_after_a_wake_is_still_a_freeze(tmp_path):
+    fw, t, w = _sleepy_watch(tmp_path)
+    _wake(fw, t, w)
+    t[0] += 12.0; w[0] += 12.0
+    assert fw.check().name == "freeze-7-1.log"
+    assert crash.health(tmp_path)["2.0.0"]["freezes"] == 1
+
+
+def test_freeze_watch_wake_noticed_by_the_beat_still_gives_the_grace(tmp_path):
+    """The main thread can answer first after the resume; a stall a minute later is still the PC waking."""
+    fw, t, w = _sleepy_watch(tmp_path)
+    t[0] += 0.5; w[0] += 3600.5
+    fw.beat()
+    t[0] += 64.0; w[0] += 64.0
+    fw.beat()
+    t[0] += 3.5; w[0] += 3.5
+    assert fw.check() is None
+    t[0] += 120.0; w[0] += 120.0  # well past the 120 s after the wake
+    fw.beat()
+    t[0] += 4.0; w[0] += 4.0
+    assert fw.check() is not None
+
+
 def _api(tmp_path, copied):
     from ecoscribe.window import Api
     return Api(data_dir=tmp_path / "data", config_path=tmp_path / "config.toml", signal_reload=lambda: True,

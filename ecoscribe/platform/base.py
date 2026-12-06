@@ -97,6 +97,10 @@ CAPABILITIES: dict[str, dict] = {
         "windows": "ecoscribe.platform.windows.desktop:reveal",
         "macos": "ecoscribe.platform.macos.desktop:reveal",
     },
+    "Says so when the watchdog stops restarting after 3 crashes": {  # dictado-4w7f.8, supervise.tell_user
+        "windows": "ecoscribe.platform.windows.desktop:gave_up_notice,message_box",  # Explorer, then MessageBoxW
+        "macos": "ecoscribe.platform.macos.desktop:gave_up_notice",  # open -R, then osascript display alert
+    },
     "Speech processes run at full speed in the background": {  # dictado-n2gd
         "windows": "ecoscribe.platform.windows.sysutil:full_speed",  # power throttling off: not on the efficiency cores
         "macos": ("ticket", "dictado-ygi6"),  # does background QoS put the mlx work on the efficiency cores?

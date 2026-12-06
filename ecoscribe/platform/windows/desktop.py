@@ -2,7 +2,10 @@
 (macOS: ecoscribe/platform/macos/desktop.py)."""
 from __future__ import annotations
 
+import logging
 import os
+
+log = logging.getLogger(__name__)
 
 
 def startfile(path: str) -> None:
@@ -14,6 +17,32 @@ def reveal(path: str) -> None:
     """Explorer on the file's folder with the file selected (dictado-yq9)."""
     import subprocess
     subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')  # noqa: S602,S603,S607 (explorer wants /select,"path" as is)
+
+
+MB_OK, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST = 0x0, 0x30, 0x10000, 0x40000
+GAVE_UP_FLAGS = MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST
+
+
+def message_box(text: str, title: str, flags: int) -> int:
+    """Windows' own message box (MessageBoxW); blocks until it is closed."""
+    import ctypes
+    return ctypes.windll.user32.MessageBoxW(None, text, title, flags)
+
+
+def gave_up_notice(text: str, path: str, title: str = "Ecoscribe") -> None:
+    """dictado-4w7f.8: the watchdog stopped restarting Ecoscribe. Explorer on the report for Claude, then one
+    warning message on top of it (topmost, brought to the front) until OK. Errors are logged, never raised."""
+    try:
+        reveal(path)
+    except Exception:
+        log.exception("report folder not opened")
+    try:
+        if not message_box(text, title, GAVE_UP_FLAGS):  # 0: Windows could not show it
+            import ctypes
+            log.error("give-up message not shown: MessageBoxW returned 0 (error %s)",
+                      getattr(ctypes, "GetLastError", lambda: "?")())
+    except Exception:
+        log.exception("give-up message not shown")
 
 
 def input_names() -> list[str]:
