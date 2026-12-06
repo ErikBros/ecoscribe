@@ -149,8 +149,8 @@ class Engine:
 
     def _cpu(self, reason: str) -> None:
         self.fallback_reason = reason
-        from .models import CPU_MODEL
-        self.model = self._make(CPU_MODEL, "cpu", "int8")
+        from .models import cpu_model  # small, or KB-Whisper small for Swedish when the user chose it (dictado-4w7f.5)
+        self.model = self._make(cpu_model(self.cfg.languages), "cpu", "int8")
         self.device = "cpu"
         self._warmup()
 
