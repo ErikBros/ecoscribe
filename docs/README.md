@@ -4,6 +4,10 @@ Ecoscribe types what you say into any app and takes notes in your calls, on Wind
 your own computer: no account, no subscription, and no audio or text leaves it (the only exceptions are the ones
 you switch on yourself, listed in each guide).
 
+Online, these guides follow the newest code, which can be ahead of the latest download. For the
+guides of the version you have, use Help in the app (Settings > General > Help > **All guides**) or **Guides for
+this version** at the end of your version's [release notes](https://github.com/ErikBros/ecoscribe/releases).
+
 ## Getting started
 
 Download, install, first-run setup, where your files are.

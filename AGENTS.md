@@ -104,9 +104,13 @@ bd close <id>         # Complete work
   day-old PRs, releases missing the `.dmg` or `.exe`, installed versions on both computers, safety
   (git hooks, gitleaks, local names file, mass-delete guard, private tickets repo). A `STOP:` line comes first: fix it.
 - `python3 tools/release.py X.Y.Z --notes FILE` is the release step on both computers (`--dry-run` shows the commands).
+  It closes the notes with a **Guides for this version** section pinned to that release (the pages the app's Help opens).
   Windows creates the release with the installer; GitHub's `mac-release` run (`.github/workflows/mac-release.yml`)
   then builds, signs and attaches the `.dmg` (about 20 minutes). If that run fails, re-run it in Actions, or build on
   the Mac and upload with `tools/release.py --platform mac`.
+- The guides promise only what is downloadable: `python3 tools/release_facts.py` (and
+  `tests/test_release_facts.py`, so the release gate's unit tests) checks each download README.md and `docs/` name,
+  and each size they state, against the latest GitHub release (skipped in CI and offline).
 - After an install: Windows records it itself (`tools/build.py --installer --install`); on the Mac run
   `python3 tools/record_install.py mac` (`build_mac.py` builds but doesn't install).
 

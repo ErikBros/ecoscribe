@@ -20,7 +20,7 @@ From **[Releases](https://github.com/ErikBros/ecoscribe/releases/latest)**:
 
 | File | What it is | Needed? |
 |---|---|---|
-| `Ecoscribe-Setup-<version>.exe` | The app (about 0.5 GB) | Yes |
+| `Ecoscribe-Setup-<version>.exe` | The app (about 75 MB download) | Yes |
 | `Ecoscribe-Speakers-Setup-<version>.exe` | Speaker add-on: tells the people on a call apart (2.1 GB download, 4.6 GB installed) | Optional: its own release, **[Speaker add-on 1.2.0](https://github.com/ErikBros/ecoscribe/releases/tag/speakers-1.2.0)** |
 
 ## 2. Requirements
