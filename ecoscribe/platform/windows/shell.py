@@ -565,19 +565,20 @@ class Tray:
             pystray.MenuItem("Open log", lambda: os.startfile(str(log_path))),
             pystray.MenuItem("Quit", lambda: on_quit()),
         )
-        from .trayicon import cached
+        from .trayicon import LatestOnly, cached
         self._state = "idle"
         self.icon = cached(pystray.Icon)("ecoscribe", self._images["idle"], "Ecoscribe", menu)
+        self._show = LatestOnly(self._set_icon)  # Shell_NotifyIcon waits for Explorer: never on tk's thread
         threading.Thread(target=self.icon.run, name="ecoscribe-tray", daemon=True).start()
+
+    def _set_icon(self, image) -> None:
+        self.icon.icon = image
 
     def set_state(self, state: str) -> None:
         if state == self._state:  # nothing to redraw
             return
         self._state = state
-        try:
-            self.icon.icon = self._images.get(state, self._images["idle"])
-        except Exception:
-            pass
+        self._show.put(self._images.get(state, self._images["idle"]))
 
     def refresh(self) -> None:
         try:
