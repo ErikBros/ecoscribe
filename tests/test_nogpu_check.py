@@ -88,3 +88,61 @@ def test_runs_only_on_github_actions(monkeypatch):
     assert "GitHub" in str(e.value.code)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     ng.refuse_outside_ci()
+
+
+GUIDES = "## Guides for this version\n\nHow Ecoscribe 1.32.0 works, in the guides written for it:\n"
+OK = {"limit_s": 30, "clip_s": 4.77, "first_s": 95.0, "transcribe_s": 18.5, "device": "cpu",
+      "model": "large-v3-turbo", "text": "The quick brown fox.", "ok": True, "reason": None}
+
+
+def test_section_names_the_time_the_limit_and_the_first_run():
+    s = ng.speed_section(OK)
+    assert s.startswith(ng.SPEED_HEAD + "\n")
+    assert "18.5 s" in s and "4.8 s" in s and "30 s" in s and "95 s" in s
+    assert "large-v3-turbo" in s and "4 CPUs" in s
+    assert "\u2014" not in s  # no em dashes in text people read
+
+
+def test_section_of_a_failed_run_says_why():
+    bad = dict(OK, ok=False, transcribe_s=31.2, reason="transcribing the 4.77 s clip took 31.2 s, over the 30 s limit")
+    s = ng.speed_section(bad)
+    assert "31.2 s" in s and "over the 30 s limit" in s
+    first = dict(OK, ok=False, transcribe_s=None, reason="first run: the worker failed (exit 1): boom")
+    assert "boom" in ng.speed_section(first)
+
+
+def test_section_goes_just_before_the_guides():
+    body = "## What's new\n\n- Something.\n\n" + GUIDES
+    out = ng.with_speed(body, ng.speed_section(OK))
+    assert out.index("## What's new") < out.index(ng.SPEED_HEAD) < out.index("## Guides for this version")
+    assert out.rstrip().endswith(GUIDES.rstrip())
+
+
+def test_a_second_run_replaces_the_section():
+    body = "## What's new\n\n- Something.\n\n" + GUIDES
+    once = ng.with_speed(body, ng.speed_section(OK))
+    twice = ng.with_speed(once, ng.speed_section(dict(OK, transcribe_s=20.1)))
+    assert twice.count(ng.SPEED_HEAD) == 1 and "20.1 s" in twice and "18.5 s" not in twice
+    assert twice.index(ng.SPEED_HEAD) < twice.index("## Guides for this version")
+
+
+def test_notes_without_guides_get_the_section_at_the_end():
+    out = ng.with_speed("## What's new\n\n- Something.\n", ng.speed_section(OK))
+    assert out.startswith("## What's new") and out.rstrip().endswith(ng.speed_section(OK).rstrip())
+    assert ng.with_speed("", ng.speed_section(OK)).startswith(ng.SPEED_HEAD)
+
+
+def test_notes_edits_the_release_through_gh(tmp_path):
+    calls = []
+
+    def gh(cmd, **kw):
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "release", "view"]:
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"body": "## What's new\n\n" + GUIDES}))
+        notes = Path(cmd[cmd.index("--notes-file") + 1]).read_text(encoding="utf-8")
+        calls.append(notes)
+        return SimpleNamespace(returncode=0, stdout="")
+    assert ng.update_notes("v1.32.0", OK, "ErikBros/ecoscribe", run=gh, tmp=tmp_path) == 0
+    assert calls[0][:4] == ["gh", "release", "view", "v1.32.0"] and "ErikBros/ecoscribe" in calls[0]
+    assert calls[1][:4] == ["gh", "release", "edit", "v1.32.0"]
+    assert ng.SPEED_HEAD in calls[2] and calls[2].rstrip().endswith(GUIDES.rstrip())

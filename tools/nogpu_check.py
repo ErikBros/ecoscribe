@@ -21,7 +21,12 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release import GUIDES_HEAD  # noqa: E402  the notes' closing section; the speed section goes just before it
+
 RUN_TIMEOUT_S = 1800  # the first run downloads the model (about 1.6 GB)
+SPEED_HEAD = "## Speed on a PC with no graphics card"
+RUNNER = "a GitHub Windows machine with 4 CPUs, 16 GB of memory and no graphics card"
 
 
 def refuse_outside_ci() -> None:
@@ -89,3 +94,51 @@ def measure(exe: str, clip: Path, root: Path, limit_s: float, lang: str = "en", 
         res["reason"] = f"transcribing the {res['clip_s']} s clip took {timed['secs']} s, over the {limit_s:g} s limit"
     res["ok"] = res["reason"] is None
     return res
+
+
+def _s(x) -> str:
+    return f"{x:g} s"
+
+
+def speed_section(res: dict) -> str:
+    """The release notes' speed section for a measure() result, passed or failed."""
+    clip = _s(round(res["clip_s"], 1))
+    lines = [SPEED_HEAD, "", f"Checked on {RUNNER}, with this release's installer and nothing else running."]
+    if res.get("transcribe_s") is not None:
+        device = {"cpu": "the CPU", "cuda": "a graphics card"}.get(res.get("device"), "an unknown device")
+        lines.append(f"Transcribing a {clip} clip took **{_s(res['transcribe_s'])}** (limit {_s(res['limit_s'])}), "
+                     f"on {device} with {res.get('model') or 'an unknown model'}.")
+    if res.get("first_s") is not None:
+        lines.append(f"The first run, which also downloads the speech model, took {_s(res['first_s'])}.")
+    if not res.get("ok"):
+        lines += ["", f"**Check failed:** {res.get('reason') or 'no result'}."]
+    return "\n".join(lines) + "\n"
+
+
+def with_speed(body: str, section: str) -> str:
+    """`body` with `section` in place of an earlier speed section, else just before the guides, else at the end."""
+    body = body or ""
+    if SPEED_HEAD in body:
+        start = body.index(SPEED_HEAD)
+        nxt = body.find("\n## ", start + len(SPEED_HEAD))
+        rest = body[nxt + 1:] if nxt != -1 else ""
+        body = body[:start].rstrip() + ("\n\n" + rest if rest else "")
+    body = body.strip()
+    if GUIDES_HEAD in body:
+        i = body.index(GUIDES_HEAD)
+        head = body[:i].rstrip()
+        return (head + "\n\n" if head else "") + section.rstrip() + "\n\n" + body[i:].rstrip() + "\n"
+    return (body + "\n\n" if body else "") + section.rstrip() + "\n"
+
+
+def update_notes(tag: str, res: dict, repo: str, run=subprocess.run, tmp: Path | None = None) -> int:
+    """Writes the speed section into release `tag`'s notes with gh."""
+    view = run(["gh", "release", "view", tag, "--repo", repo, "--json", "body"],
+               capture_output=True, text=True, encoding="utf-8")
+    if view.returncode != 0:
+        print(f"could not read the notes of {tag}", file=sys.stderr)
+        return 1
+    body = json.loads(view.stdout or "{}").get("body") or ""
+    out = Path(tmp or tempfile.gettempdir()) / f"nogpu-notes-{tag}.md"
+    out.write_text(with_speed(body, speed_section(res)), encoding="utf-8")
+    return run(["gh", "release", "edit", tag, "--repo", repo, "--notes-file", str(out)]).returncode
