@@ -5,8 +5,8 @@ both computers.
     python3 tools/record_install.py windows|mac [--version X.Y.Z] [--dry-run]
 
 Stores the bd key-value pair installed-<platform> = "<version> <local time, YYYY-MM-DDTHH:MM>" (`bd kv set`; the
-key-value store travels with the tickets) and pushes it with `bd dolt push`. A plain key, not a bd memory: bd remember
-is off in this repo (dictado-xpku.1). The version defaults to ecoscribe/__init__.py.
+key-value store travels with the tickets) and pushes it with `bd dolt push`. A plain key, not a bd memory
+(bd remember is off in this repo, dictado-xpku.1). The version defaults to ecoscribe/__init__.py.
 
 Windows: tools/release_gate.py calls record() after a passing install (tools/build.py --installer --install),
 under Windows Python, so bd runs in WSL. Mac: tools/build_mac.py only builds, so the Mac session runs this

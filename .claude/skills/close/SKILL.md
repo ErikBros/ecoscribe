@@ -96,8 +96,9 @@ Ask Erik exactly, in one line each:
 2. "Anything I should remember for next time?"
 3. "Any rule to add or change?"
 
-Each real answer becomes a `bd remember` (project knowledge; CLAUDE.md: not MEMORY.md) or a rule in
-`CLAUDE.md` through a PR. Show the text first. Same privacy rule: no personal data.
+Each real answer becomes a memory file in this repo's harness memory (a fact, with its one index line in
+`MEMORY.md`) or a rule in `CLAUDE.md` through a PR; `bd remember` is off (one memory, dictado-xpku).
+Show the text first. Same privacy rule: no personal data.
 
 ## 8. Next-session prompt + the last block
 
@@ -106,7 +107,7 @@ session on this platform, in the shape Erik uses:
 
 ```
 Ecoscribe (ErikBros/ecoscribe), <Windows|Mac> session. Read CLAUDE.md first: <process one-liner>.
-HARD RULE: <privacy one-liner>. Read `bd memories` too.
+HARD RULE: <privacy one-liner>. Read the project memory (MEMORY.md) too.
 State: <installed version, release, main sha, open PRs and why>.
 Work, in order: <numbered, ticket ids, one line each>.
 Waiting on Erik (don't do): <ticket ids>.

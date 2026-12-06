@@ -48,6 +48,9 @@ cp -rf source dest          # NOT: cp -r source dest
 - `apt-get` - use `-y` flag
 - `brew` - use `HOMEBREW_NO_AUTO_UPDATE=1` env var
 
+> **One memory:** `bd remember` is off here (dictado-xpku). Facts go in the harness memory (MEMORY.md and its files),
+> how we work in CLAUDE.md, work in tickets. If `bd setup` rewrites the block below, put this line back in it.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:7510c1e2 -->
 ## Beads Issue Tracker
 
@@ -66,7 +69,9 @@ bd close <id>         # Complete work
 
 - Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
 - Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+- `bd remember` is off (one memory, dictado-xpku): facts go in the harness memory (MEMORY.md and its files),
+  how we work in CLAUDE.md, work in tickets. State shared by the two computers is a plain `bd kv` key
+  (the installed versions: `tools/record_install.py`).
 
 **Architecture in one line:** issues live in a local Dolt DB, synced by `bd sync` through the private remote ErikBros/ecoscribe-tickets (`refs/dolt/data`); no ticket JSONL in this repo. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
 
