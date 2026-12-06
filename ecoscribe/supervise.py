@@ -9,7 +9,12 @@ gets the real exit code:
 - killed (Task Manager, the installer's taskkill) -> ends, no restart
 - a crash                                          -> crash report, restart within ~2 s
   with --after-crash <report> so the app says so on the pill and recovers the audio;
-  the 3rd crash in 10 minutes stops the restarts (state "crashed": Home says so).
+  the 3rd crash in 10 minutes stops the restarts (state "crashed": Home says so at the next start). At that
+  moment the watchdog itself says so (dictado-4w7f.8): report-for-claude.md in the give-up report folder
+  (crash.claude_report, safe to send), that folder opened with the file selected, and one native message
+  on top: "Ecoscribe stopped after 3 crashes. Start it from the Start menu; a report for Claude is in this
+  folder" (macOS: "from Applications"). Only main() passes that message (tell_user); a Supervisor built
+  without `tell` shows nothing, so no test opens a pop-up.
 - with hang_s (both platforms, 60 s): frozen longer than that (FreezeWatch's marker) -> a last snapshot
   (dictado-dhr: up to SNAPSHOT_S for the app's every-thread dump), report, kill, restart.
 Every crash, frozen restart and give-up is counted by version in crashes/health.json (counts only).
@@ -34,6 +39,29 @@ MAX_CRASHES, WINDOW_S = 3, 600
 RESTART_WAIT_S = 30
 HANG_S = 60.0  # a main thread frozen this long (as watched by the watchdog) is killed and restarted
 SNAPSHOT_S = 3.0  # how long a frozen app gets to write its last every-thread snapshot before the kill
+GAVE_UP_TITLE = "Ecoscribe"
+
+
+def gave_up_text(plat: str = sys.platform) -> str:
+    """The give-up message: Start menu on Windows, Applications on macOS."""
+    where = "Applications" if plat == "darwin" else "the Start menu"
+    return f"Ecoscribe stopped after {MAX_CRASHES} crashes. Start it from {where}; a report for Claude is in this folder"
+
+
+def tell_user(text: str, path, plat: str = sys.platform) -> None:
+    """main()'s tell: first let go of the watchdog's lock (an Ecoscribe started from the Start menu while the
+    message is still up gets a watchdog of its own), then the report's folder and the blocking native message
+    on top of it. Errors are logged by the platform's gave_up_notice."""
+    from . import winutil
+    try:
+        winutil.release_instance()
+    except Exception:
+        log.exception("watchdog lock not released")
+    if plat == "darwin":
+        from .platform.macos.desktop import gave_up_notice
+    else:
+        from .platform.windows.desktop import gave_up_notice
+    gave_up_notice(text, str(path), GAVE_UP_TITLE)
 
 
 def _read(p: Path) -> dict:
@@ -45,14 +73,17 @@ def _read(p: Path) -> dict:
 
 class Supervisor:
     def __init__(self, data: Path, spawn, proc, log_path: Path, config_path: Path | None = None, version: str = "",
-                 clock=time.time, hang_s: float | None = None):
+                 clock=time.time, hang_s: float | None = None, tell=None):
         """proc: object with open(pid) -> handle | None, alive(handle) -> bool, exit_code(handle) -> int | None,
-        and kill(handle) when hang_s is set."""
+        and kill(handle) when hang_s is set. tell(text, path): says so when the watchdog gives up (main() passes
+        tell_user; the default shows nothing)."""
         self.data, self.spawn, self.proc, self.clock = Path(data), spawn, proc, clock
         self.log_path, self.config_path, self.version = log_path, config_path, version
         self.pid: int | None = None
         self.handle = None
         self.crashes: list[float] = []
+        self.events: list[dict] = []  # the crashes in the window: {t, code, frozen, report} for the report for Claude
+        self.tell = tell or (lambda text, path: None)
         self.waiting_since: float | None = None
         self.hang_s = hang_s
         self._frozen_seen: tuple | None = None  # (pid, when this watchdog first saw its frozen marker)
@@ -149,6 +180,8 @@ class Supervisor:
         self.crashes = [t for t in self.crashes if now - t < WINDOW_S] + [now]
         gave_up = len(self.crashes) >= MAX_CRASHES
         report = crash.make_report(self.data, old, code, self.log_path, self.config_path, self.version, now, gave_up)
+        self.events = [e for e in self.events if now - e["t"] < WINDOW_S] + [
+            {"t": now, "code": code, "frozen": frozen, "report": report}]
         if frozen:
             last = (report / f"freeze-{old}-final.log").exists()
             with open(report / "report.md", "a", encoding="utf-8") as f:
@@ -166,10 +199,25 @@ class Supervisor:
                   crash.exit_name(code), report)
         if gave_up:
             self._mark_crashed(report)
+            self._tell(report)
             return "gave_up"
         self.spawn(["--restarted", "--after-crash", str(report)])
         self.waiting_since = self.clock()
         return "ok"
+
+    def _tell(self, report: Path) -> None:
+        """The give-up, said once: the report for Claude, then the message. Neither failing stops the give-up;
+        without the report the message points at the report folder."""
+        path = report
+        try:
+            path = crash.claude_report(report, self.version, self.events,
+                                       crash.health(self.data).get(self.version or "?", {}))
+        except Exception:
+            log.exception("no report for Claude in %s", report)
+        try:
+            self.tell(gave_up_text(), path)
+        except Exception:
+            log.exception("the give-up message was not shown")
 
     def _mark_crashed(self, report: Path) -> None:
         p = self.data / "status.json"
@@ -291,7 +339,7 @@ def main() -> int:
         return 0
     mac = sys.platform == "darwin"
     sup = Supervisor(data, spawn=ipc.spawn, proc=MacProc() if mac else WinProc(), log_path=data / "ecoscribe.log",
-                     config_path=paths.config_path(), version=__version__, hang_s=HANG_S)
+                     config_path=paths.config_path(), version=__version__, hang_s=HANG_S, tell=tell_user)
     log.info("watchdog %s up pid=%d", __version__, os.getpid())
     r = sup.run()
     log.info("watchdog ends: %s", r)

@@ -57,7 +57,7 @@ class Procs:
 
 def setup(tmp_path, tell=True, hang_s=None):
     data = tmp_path / "data"
-    data.mkdir()
+    data.mkdir(parents=True)
     (data / "status.json").write_text(json.dumps({"pid": 100, "state": "ready", "mic": "Jane's AirPods"}))
     log = data / "ecoscribe.log"
     log.write_text("INFO ecoscribe.app: pasted: the purple giraffe meets us at noon\n")
