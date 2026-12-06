@@ -15,8 +15,9 @@ per line, with the reason after " # "); they are counted, not reported again. On
 reviewed: a speech or gitleaks hit is always reported.
 
 --weekly (run by /close, dictado-trtz.6): does nothing when the last audit, on either computer, was less
-than 7 days ago (private ticket memory public-audit-last). Otherwise it runs, records the date and the
-result there, and on a hit opens a private P1 ticket with the locations (never in anything public).
+than 7 days ago (the private bd key-value pair public-audit-last, `bd kv`; its old bd memory copy
+memory.public-audit-last counts until it is forgotten). Otherwise it runs, records the date and the result
+there with `bd kv set`, and on a hit opens a private P1 ticket with the locations (never in anything public).
 """
 from __future__ import annotations
 
@@ -172,10 +173,12 @@ def bd(*args: str, timeout: int = 60) -> tuple[int, str]:
     return r.returncode, r.stdout
 
 
-def days_since_last(memories_json: str, today: float) -> float | None:
-    """Days since the date in the public-audit-last memory ("YYYY-MM-DD ..."), None when there is none."""
+def days_since_last(kv_json: str, today: float) -> float | None:
+    """Days since the date in the public-audit-last kv key ("YYYY-MM-DD ..."; `bd kv list --json`), falling back to
+    the old bd memory memory.public-audit-last; None when there is none."""
     try:
-        value = json.loads(memories_json or "{}").get(LAST_KEY) or ""
+        kv = json.loads(kv_json or "{}")
+        value = kv.get(LAST_KEY) or kv.get(f"memory.{LAST_KEY}") or ""
         then = time.mktime(time.strptime(value.split()[0], "%Y-%m-%d"))
     except (ValueError, IndexError, AttributeError):
         return None
@@ -183,9 +186,9 @@ def days_since_last(memories_json: str, today: float) -> float | None:
 
 
 def record_run(hits: list[str]) -> None:
-    """Shared memory with the date and result; a private ticket listing where the hits are (never public)."""
+    """Shared kv key with the date and result; a private ticket listing where the hits are (never public)."""
     result = f"{len(hits)} hit(s)" if hits else "clean"
-    bd("remember", "--key", LAST_KEY, f"{time.strftime('%Y-%m-%d')} {result}")
+    bd("kv", "set", LAST_KEY, f"{time.strftime('%Y-%m-%d')} {result}")
     if hits:
         code, out = bd("list", "--status", "open,in_progress", "--title", HIT_TICKET, "--json")
         if not (code == 0 and HIT_TICKET in out):
@@ -200,7 +203,7 @@ def main(argv: list[str]) -> int:
     repo = argv[argv.index("--repo") + 1] if "--repo" in argv else DEFAULT_REPO
     weekly = "--weekly" in argv
     if weekly:
-        code, out = bd("memories", "--json")
+        code, out = bd("kv", "list", "--json")
         since = days_since_last(out, time.time()) if code == 0 else None
         if since is not None and since < WEEK_DAYS:
             print(f"public audit: last run {int(since)} day(s) ago, next in {WEEK_DAYS - int(since)}.")
