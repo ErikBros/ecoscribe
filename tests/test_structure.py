@@ -38,10 +38,8 @@ KNOWN = {
                          "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs"},
     "ecoscribe/meeting.py": {"ecoscribe.platform.macos.audio_route", "ecoscribe.platform.macos.systap",
                              "ecoscribe.platform.windows.audio_route"},
-    "ecoscribe/models.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
     "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup"},
-    "ecoscribe/transcribe.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/ui.py": {"ecoscribe.platform.windows.shell"},
     "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
                             "ecoscribe.platform.windows.desktop"},
@@ -189,3 +187,9 @@ def test_both_procs_modules_have_the_meeting_stop_event():
         tree = ast.parse((PKG / "platform" / side / "procs.py").read_text(encoding="utf-8"))
         assert {"StopEvent", "PidProc", "attach_pid"} <= {n.name for n in tree.body
                                                           if isinstance(n, (ast.ClassDef, ast.FunctionDef))}, side
+
+
+def test_models_and_transcribe_reach_mlx_through_the_engine():
+    """dictado-xxea: engine.py is the one door to the macOS speech engine (platform/macos/mlx_engine.py)."""
+    tree = ast.parse((PKG / "engine.py").read_text(encoding="utf-8"))
+    assert "mlx_engine" in {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}

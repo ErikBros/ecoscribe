@@ -62,8 +62,15 @@ def _default_factory(name, device, compute_type, local_files_only=False):
     return WhisperModel(name, device=device, compute_type=compute_type, local_files_only=local_files_only)
 
 
-if sys.platform == "darwin":  # mlx on the Apple GPU behind the same interface (ecoscribe/platform/macos/mlx_engine.py)
-    from .platform.macos.mlx_engine import factory as _default_factory  # noqa: F811
+def mlx_engine():
+    """macOS only: the mlx speech engine module (ecoscribe/platform/macos/mlx_engine.py). The one door to it, so
+    models.py (its downloads) and transcribe.py (the file job's factory and steps) don't import the OS folder."""
+    from .platform.macos import mlx_engine as mod
+    return mod
+
+
+if sys.platform == "darwin":  # mlx on the Apple GPU behind the same interface
+    _default_factory = mlx_engine().factory  # noqa: F811
 
 
 from .languages import needs_big_model
