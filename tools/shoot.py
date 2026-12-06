@@ -51,7 +51,7 @@ SHOTS = {
     "ajustes-comandos": "page=ajustes&vc=1", "ajustes-comandos-es": "page=ajustes&vc=1&langs=en,es",
     "ajustes-idiomas": "page=ajustes&sec=words", "ajustes-reuniones": "page=ajustes&sec=meetings", "ajustes-modelos": "page=ajustes&sec=models",
     "ajustes-ayuda": "page=ajustes&sec=help", "ajustes-idiomas-es": "page=ajustes&sec=words&langs=en,sv,es",
-    "ajustes-estilos-sin-comandos": "page=ajustes&styles=1&vc=0",  # the same with Voice commands off in Behaviour (dictado-lrm)
+    "ajustes-estilos-sin-comandos": "page=ajustes&styles=1&vc=0",  # the same with Voice commands off on Words (dictado-lrm)
     "ajustes-estilos-oscuro": "page=ajustes&styles=1&theme=dark",  # Style per app in dark (dictado-lrm)
     # Command mode's writing style file (dictado-jq7p): none set, one set, and in dark
     "ajustes-claude": "page=ajustes&sec=dictation&cm=1", "ajustes-claude-estilo": "page=ajustes&sec=dictation&cm=1&cmstyle=1",

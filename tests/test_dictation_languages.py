@@ -121,8 +121,8 @@ def test_combo_hotkeys_keep_L():
 
 @windows_only
 def test_numpad_enter_is_the_dictation_key_when_on():
-    """Settings > Numpad Enter dictates too: the numpad's Enter (extended flag) acts as the key and
-    is swallowed; the main Enter (no flag) and the option off are untouched."""
+    """[hotkey] numpad_enter = true in config.toml (dictado-7umy): the numpad's Enter (extended
+    flag) acts as the key and is swallowed; the main Enter (no flag) and the option off are untouched."""
     from ecoscribe.platform.windows.hook import HookThread
     from ecoscribe.platform.windows.win32types import LLKHF_EXTENDED, VK_RETURN
     off = HookThread(lambda a: None, RCTRL, 0.3, emit=lambda e: None, consume=False)
