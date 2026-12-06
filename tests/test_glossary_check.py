@@ -48,6 +48,12 @@ def test_html_text_and_visible_attributes_count():
     assert hits("ecoscribe/web/index.html", html) == [(2, "text expansion"), (3, "macro"), (4, "macro")]
 
 
+def test_html_words_alone_in_an_inline_tag_count():
+    """Everything outside script and style is on screen: a lone lowercase word in <b> or <a> is text too."""
+    html = '<p>Shows the <b>macro</b> list</p>\n<p>Open <a href="#" title="macro">text expansion</a></p>\n'
+    assert hits("ecoscribe/web/index.html", html) == [(1, "macro"), (2, "macro"), (2, "text expansion")]
+
+
 def test_html_comments_scripts_styles_ids_and_classes_do_not():
     html = ('<!-- text expansion -->\n<div id="macro" class="macro">Fine</div>\n'
             '<script>const t = "macro";</script>\n<style>.macro{color:red}</style>\n')

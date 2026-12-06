@@ -6,8 +6,9 @@ open: its Avoid words are not enforced until the pick is made and the line goes.
 
 "Shown on screen" means the strings a user reads: the window (ecoscribe/web: HTML text and visible attributes, JS
 string literals), the pill, tray, prompt box, pop-ups and What's new (string constants in ecoscribe/**/*.py, less
-the developer-only files in NOT_ON_SCREEN) and the installer (packaging/windows/*.iss). Comments, docstrings, log calls and identifier-like strings (no space and
-no capital: keys, ids, CSS classes) are not. Matching is whole word and case-insensitive. A real exception carries
+the developer-only files in NOT_ON_SCREEN) and the installer (packaging/windows/*.iss). Comments, docstrings and
+log calls are not. In code (JS, Python, .iss) a string with no space and no capital is a key, id or CSS class, not
+text; in HTML every text node outside script and style counts, a lone word in <b> too. Matching is whole word and case-insensitive. A real exception carries
 `glossary: ok` in a comment on the same line, with the reason.
 
     python3 tools/glossary_check.py               the whole tree (tests/test_glossary_check.py runs it in CI)
@@ -280,8 +281,8 @@ def on_screen(path: str) -> bool:
 
 def pieces(path: str, src: str) -> list[Piece]:
     if path.endswith(".html"):
-        found = html_pieces(src)
-    elif path.endswith(".js"):
+        return html_pieces(src)  # outside script and style every text node is on screen: no prose filter
+    if path.endswith(".js"):
         found = js_pieces(src)
     elif path.endswith(".py"):
         found = py_pieces(src)
@@ -289,7 +290,7 @@ def pieces(path: str, src: str) -> list[Piece]:
         found = iss_pieces(src)
     else:
         return []
-    return [p for p in found if _prose(p[2])]
+    return [p for p in found if _prose(p[2])]  # code strings: identifiers, keys and classes are not text
 
 
 def find_hits(files: dict[str, str], avoid: dict[str, str]) -> list[Hit]:
