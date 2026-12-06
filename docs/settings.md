@@ -72,6 +72,10 @@ it with progress, or delete one to free space (it downloads again when it's next
 offline.
 On a Windows PC without an NVIDIA graphics card, or with one under 3 GB, a third one, **For this computer** (about 0.5 GB), is the one dictation
 uses; the other two are only for meetings and files there, and slow.
+With Swedish ticked there, a fourth one is offered, unticked: **Swedish on this computer** (KB-Whisper small, free from
+the National Library of Sweden, about 0.5 GB). In a public test it made 9 errors in 100 Swedish words where the standard
+one made 22. Once downloaded, dictation switches to it at once when Swedish is your only dictation language, and it
+shows **In use** (it can't write English); delete it to go back to the standard one.
 
 ### Help
 

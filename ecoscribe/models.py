@@ -196,7 +196,12 @@ def for_transcribe(name: str, cfg, download=_hf_download, progress=None) -> Path
 # ---------------- first-run setup (dictado-zpz) ----------------
 # Approximate download sizes, shown before the real total is known.
 CPU_MODEL = "small"  # dictation without an NVIDIA GPU (engine.py's CPU fallback); dictado-7t38
-SIZES = {"large-v3-turbo": 1_620_000_000, "Systran/faster-whisper-large-v3": 3_090_000_000, CPU_MODEL: 484_000_000}
+# dictado-4w7f.5: KB-Whisper small (KBLab, Apache 2.0), offered for Swedish on the processor. Public FLEURS clips held
+# to 4 cores (tools/cpu_bench.py): Swedish 8.6 errors per 100 words against small's 22.2, but English 78.7 (it
+# writes English as Swedish), so only for Swedish alone, and only once the user downloads it.
+CPU_SV_MODEL = "KBLab/kb-whisper-small"
+SIZES = {"large-v3-turbo": 1_620_000_000, "Systran/faster-whisper-large-v3": 3_090_000_000, CPU_MODEL: 484_000_000,
+         CPU_SV_MODEL: 484_000_000}
 
 
 NO_CARD = "this computer has no NVIDIA graphics card"
@@ -274,6 +279,26 @@ def setup_models(wcfg, languages, cpu: str | bool = False) -> list[dict]:
     return [{"name": CPU_MODEL, "label": "For this computer", "tag": "Needed on this computer",
              "use": f"Dictation on the processor: {why}", "why": why,
              "size": SIZES[CPU_MODEL], "required": True}] + rows
+
+
+def cpu_model(languages) -> str:
+    """The model dictation on the processor loads (engine.py's _cpu): CPU_SV_MODEL when Swedish is the only
+    dictation language and the user downloaded it, else CPU_MODEL. Never starts a download."""
+    if list(languages or []) == ["sv"] and is_ready(CPU_SV_MODEL):
+        return CPU_SV_MODEL
+    return CPU_MODEL
+
+
+def cpu_choices(languages, cpu) -> list[dict]:
+    """The optional rows after setup_models' on a PC that dictates on the processor (cpu: no_gpu's reason):
+    KB-Whisper small when Swedish is ticked, unticked; downloading it is the choice (dictado-4w7f.5)."""
+    if not cpu or "sv" not in (languages or []):
+        return []
+    return [{"name": CPU_SV_MODEL, "label": "Swedish on this computer",
+             "use": "KB-Whisper small, free from the National Library of Sweden: Swedish dictation here with far fewer "
+                    "errors (9 instead of 22 in 100 words in a public test). Used once downloaded, when Swedish is "
+                    "your only dictation language: it can't write English",
+             "size": SIZES[CPU_SV_MODEL], "required": False, "checked": False}]
 
 
 def _mlx():
