@@ -223,15 +223,17 @@ def test_debug_info_leaves_out_the_user_name_and_word_lists(tmp_path, monkeypatc
         '[text]\nvocabulary = ["Quextrolium", "Fizzlewick", "Brandoporth"]\nappend_space = true\n'
         'replacements = { "plonk wobble" = "Zantheriox" }\nsnippets = { "my sign" = "Glimmerquast regards" }\n'
         '[meetings]\nmy_name = "Wendolyn Quarvass"\ncalendar_url = "https://x/private-SECRET/basic.ics"\n'
-        'mode = "auto"\n[ui]\nsounds = true\n', encoding="utf-8")
+        'mode = "auto"\n[ui]\nsounds = true\nexport_dir = "D:/Work/Plimvoss/out"\n'
+        '[audio]\ndevice = "Headset (Trevanya)"\n[personal]\ntitle_prefix = "kv-"\n', encoding="utf-8")
     api.copy_debug_info()
     text = copied[-1]
     for private in ("zorbalinsky", "Quextrolium", "Fizzlewick", "Brandoporth", "plonk wobble", "Zantheriox",
-                    "Glimmerquast", "Wendolyn", "Quarvass", "SECRET", str(data), str(home)):
+                    "Glimmerquast", "Wendolyn", "Quarvass", "SECRET", "Plimvoss", "Trevanya", "kv-",
+                    str(data), str(home)):
         assert private.lower() not in text.lower(), private
     assert "the Ecoscribe folder" in text
     assert "vocabulary: 3 words" in text and "replacements: 1 entry" in text and "snippets: 1 entry" in text
-    assert 'meetings.mode = "auto"' in text
+    assert 'meetings.mode = "auto"' in text and 'audio.device = "<set>"' in text  # free text: only that it's set
     assert "append_space" not in text and "sounds" not in text  # defaults are left out
     assert "INFO user <user> signed in" in text  # the log line stays, only the name goes
 

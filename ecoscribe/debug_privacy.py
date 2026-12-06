@@ -20,7 +20,18 @@ HOME_RE = re.compile(r'''(?i)(?:[a-z]:[\\/]+users|/mnt/[a-z]/users|/users|/home)
 ALLOW_RE = re.compile(r'''(?i)^(me|you|user|username|name|runner|runneradmin|public|default|shared|someone|example|alice|bob|test|tester|dev|ubuntu|vscode|appdata|x|a|b)$''')
 FOLDER = "the Ecoscribe folder"
 USER = "<user>"
-HIDDEN = {"calendar_url": '"<removed>"', "my_name": '"<set>"'}  # a secret link, a person's name
+HIDDEN = {"calendar_url": '"<removed>"'}  # a secret link
+# Free text the user typed or picked (a person's name, a mic name, a folder): only that it is set
+FREE_TEXT = {"my_name", "device", "title_prefix", "export_dir", "root", "models_root", "command_style_file"}
+PATH_RE = re.compile(r"^(?:[a-z]:[\\/]|[\\/~]|\\\\)", re.IGNORECASE)
+
+
+def _is_free_text(section: str, key: str, value) -> bool:
+    if not isinstance(value, str):
+        return False
+    if key == "device" and section == "whisper":  # cuda / mlx / cpu, not a name
+        return False
+    return key in FREE_TEXT or bool(PATH_RE.match(value))
 
 
 def _user_names() -> set[str]:
@@ -79,6 +90,8 @@ def settings_text(config_path: Path) -> str:
             note = "" if key in known else "  (unknown key)"
             if key in HIDDEN:
                 out.append(f"{section}.{key} = {HIDDEN[key]}{note}")
+            elif _is_free_text(section, key, value):
+                out.append(f'{section}.{key} = "<set>"{note}')
             elif isinstance(value, (list, dict)):
                 out.append(f"{section}.{key}: {_count(value)}{note}")
             else:
