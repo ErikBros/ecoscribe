@@ -14,8 +14,8 @@ Windows (makes the release, after tools/build.py --installer --install):
         --title "Ecoscribe X.Y.Z" --notes-file NOTES
   The release starts .github/workflows/mac-release.yml (dictado-trtz.5): a GitHub Mac builds, signs and
   attaches Ecoscribe-X.Y.Z.dmg. tools/in_step.py reports a release still without it. It also starts
-  .github/workflows/nogpu-release.yml (dictado-4w7f.3): a GitHub Windows machine with no graphics card installs
-  the Setup, times a 5 s transcription and adds a "Speed on a PC with no graphics card" section to the notes.
+  .github/workflows/nogpu-release.yml (dictado-4w7f.3): a GitHub Windows machine without a GPU sets up
+  this release, times a 5 s transcription and adds a "Speed without a graphics card" section to the notes.
 Mac (by hand, only when that run failed; after tools/build_mac.py):
   1. gh release view vX.Y.Z                                 the Windows session makes the release
   2. gh release upload vX.Y.Z Ecoscribe-X.Y.Z.dmg --clobber

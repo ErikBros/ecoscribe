@@ -1,10 +1,10 @@
-# Every release installed and timed on a PC with no graphics card (dictado-4w7f.3).
+# Speed without a GPU, checked for each new release (dictado-4w7f.3).
 #
 # A GitHub windows-latest machine (4 CPUs, 16 GB, no GPU; free on a public repo) downloads the release's
 # Ecoscribe-Setup-X.Y.Z.exe, installs it silently for the current user without starting the app, and times the
 # installed file-transcription worker (`Ecoscribe.exe --transcribe`, which needs no background app) on the invented
 # 4.8 s clip tests/fixtures/en_fox.wav. The first run also fetches the speech model and is reported on its own; the
-# second is the timed one. The time goes into the release notes, just before "Guides for this version", and the run
+# second is the timed one. That time is added to the notes, just above "Guides for this version", and the run
 # fails when it is over NOGPU_LIMIT_S.
 #
 # On a pull request that touches this check it times the latest release and writes nothing, so a broken check shows
@@ -88,7 +88,7 @@ jobs:
         id: time
         if: steps.rel.outputs.skip != 'true'
         run: python tools/nogpu_check.py time --clip tests/fixtures/en_fox.wav --limit "$NOGPU_LIMIT_S" --out nogpu-result.json --root "$RUNNER_TEMP/logs/sessions"
-      - name: Write the time into the release notes
+      - name: Add the time to the notes
         # also after a failed or slow run, so the notes say what happened
         if: always() && steps.rel.outputs.skip != 'true' && github.event_name != 'pull_request' && hashFiles('nogpu-result.json') != ''
         env:

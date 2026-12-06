@@ -1,4 +1,4 @@
-"""tools/nogpu_check.py: every release installed and timed on a PC with no graphics card (dictado-4w7f.3)."""
+"""tools/nogpu_check.py: speed without a GPU, checked for each new release (dictado-4w7f.3)."""
 import json
 import sys
 from pathlib import Path

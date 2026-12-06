@@ -1,4 +1,4 @@
-"""Every release installed and timed on a PC with no graphics card (dictado-4w7f.3).
+"""Speed without a GPU, checked for each new release (dictado-4w7f.3).
 
 Run by .github/workflows/nogpu-release.yml on a GitHub windows-latest machine (4 CPUs, 16 GB, no GPU), never on
 a real PC: it installs over the app there. The installed `Ecoscribe.exe --transcribe <session>` (the file
@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release import GUIDES_HEAD  # noqa: E402  the notes' closing section; the speed section goes just before it
 
 RUN_TIMEOUT_S = 1800  # the first run downloads the model (about 1.6 GB)
-SPEED_HEAD = "## Speed on a PC with no graphics card"
+SPEED_HEAD = "## Speed without a graphics card"
 RUNNER = "a GitHub Windows machine with 4 CPUs, 16 GB of memory and no graphics card"
 
 
@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     a_t.add_argument("--lang", default="en")
     a_t.add_argument("--out", type=Path, required=True)
     a_t.add_argument("--root", type=Path, default=None, help="where the session folders go (default: a temp folder)")
-    a_n = sub.add_parser("notes", help="write the result into the release notes")
+    a_n = sub.add_parser("notes", help="add the result to the notes of a release")
     a_n.add_argument("--tag", required=True)
     a_n.add_argument("--result", type=Path, required=True)
     a_n.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "ErikBros/ecoscribe"))
