@@ -5,9 +5,10 @@ lock; the window calls them only when the background app isn't running."""
 from __future__ import annotations
 
 import json
-import os
 import shutil
 from pathlib import Path
+
+from .sessions import replace_retry
 
 VOICE_TESTS = "voice-tests"  # dictado-2zln: corrected dictations, audio + the right text, for speech model checks
 VOICE_TESTS_MAX = 400  # newest only: about 0.3 GB of 16 kHz audio at most
@@ -42,7 +43,7 @@ def _rewrite(path: Path, rid: str | None, ts: str | None, change) -> bool:
         return False
     tmp = path.with_suffix(".tmp")
     tmp.write_text("\n".join(out) + ("\n" if out else ""), encoding="utf-8")
-    os.replace(tmp, path)
+    replace_retry(tmp, path)  # dictado-vsxt: History reading the file on Windows would make a plain replace fail
     return True
 
 
