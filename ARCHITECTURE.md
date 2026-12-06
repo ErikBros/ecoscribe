@@ -60,13 +60,13 @@ Outside the package:
 Each one is written as something that never happens. The test or note that holds it is in brackets.
 
 - Feature code never imports `platform/windows/` or `platform/macos/` directly; it goes through the dispatcher
-  modules. The imports that exist today are a fixed list that only shrinks. [note 0001]
-- `platform/windows/` and `platform/macos/` never import each other. [not yet tested]
+  modules. The imports that exist today are a fixed list that only shrinks. [`tests/test_structure.py`, note 0001]
+- `platform/windows/` and `platform/macos/` never import each other. [`tests/test_structure.py`]
 - An OS capability never exists on one platform without an entry for the other (done, a ticket, or not needed).
   [`tests/test_platform_contract.py`]
-- No module but `window.py` imports pywebview: the window stays its own process. [not yet tested]
-- `paths.py` imports nothing else from the app, so anything can ask where files live. [not yet tested]
-- `text.py` never calls Claude: the built-in cleanup is rules only and needs no network. [not yet tested]
+- No module but `window.py` imports pywebview: the window stays its own process. [`tests/test_structure.py`]
+- `paths.py` imports nothing else from the app, so anything can ask where files live. [`tests/test_structure.py`]
+- `text.py` never calls Claude: the built-in cleanup is rules only and needs no network. [`tests/test_structure.py`]
 - No audio or recording ever leaves the computer; speech models run locally. [note 0002]
 - The MCP server never changes a meeting. [`tests/test_mcp.py`, note 0003]
 - A ticket file, a dictation or meeting text never lands in this repo. [`tests/test_repo_hygiene.py`,
