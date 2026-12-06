@@ -77,3 +77,11 @@ def test_guides_match_the_latest_release():
     if assets is None:
         pytest.skip("GitHub not reachable")
     assert facts.problems(facts.promises(REPO), assets) == []
+
+
+def test_the_front_page_sends_you_to_the_guides_of_your_version():
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    para = next(p for p in text.split("\n\n") if "(docs/README.md)" in p and "guides" in p.lower())
+    assert "Help" in para and "release notes" in para and "Guides for this version" in para
+    index = (REPO / "docs" / "README.md").read_text(encoding="utf-8").split("\n\n")
+    assert any("Help" in p and "release notes" in p for p in index[:3])
