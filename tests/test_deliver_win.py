@@ -72,16 +72,34 @@ def test_shift_held_waits_then_pastes(target):
 
 def _hold_clipboard(seconds):
     """Another process holds the clipboard WITH an owner window, like real apps do.
-    (OpenClipboard(NULL) does not block other processes, measured 2026-10-01.)"""
+    (OpenClipboard(NULL) does not block other processes, measured 2026-10-01.)
+    If someone else has it open right then (the clipboard service reading the last paste), the holder
+    retries for up to 3 s instead of dying with Access denied (dictado-v6fe)."""
     import subprocess
     import sys
-    code = ("import win32clipboard,win32gui,time;"
-            "h=win32gui.CreateWindowEx(0,'STATIC','holder',0,0,0,0,0,0,0,0,None);"
-            "win32clipboard.OpenClipboard(h);print('held',flush=True);"
-            f"time.sleep({seconds});win32clipboard.CloseClipboard()")
+    code = ("import win32clipboard,win32gui,time\n"
+            "h=win32gui.CreateWindowEx(0,'STATIC','holder',0,0,0,0,0,0,0,0,None)\n"
+            "end=time.monotonic()+3\n"
+            "while True:\n"
+            "    try:\n"
+            "        win32clipboard.OpenClipboard(h)\n"
+            "        break\n"
+            "    except win32clipboard.error:\n"
+            "        if time.monotonic()>end: raise\n"
+            "        time.sleep(0.01)\n"
+            "print('held',flush=True)\n"
+            f"time.sleep({seconds})\nwin32clipboard.CloseClipboard()\n")
     p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
     assert p.stdout.readline().strip() == "held"
     return p
+
+
+def test_holder_waits_for_a_busy_clipboard():
+    """dictado-v6fe: the holder itself must not fail when another reader has the clipboard open right then
+    (the clipboard service reading the last paste, a restore): it waits its turn like real apps do."""
+    first = _hold_clipboard(0.6)
+    second = _hold_clipboard(0.1)  # starts while the first one still holds it
+    assert first.wait(5) == 0 and second.wait(5) == 0
 
 
 def test_clipboard_busy_retries(target):
