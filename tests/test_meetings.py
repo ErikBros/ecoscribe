@@ -48,7 +48,7 @@ class Event:
         self.reset_n += 1
 
 
-def make(tmp_path, attach=None, speakers=False, room=False, idle=None, clock=None):
+def make(tmp_path, attach=None, speakers=False, room=False, idle=None, clock=None, gpu=None):
     cfg = Config()
     cfg.transcribe.root = str(tmp_path / "tr")
     sp, ev = Spawner(), Event()
@@ -57,7 +57,7 @@ def make(tmp_path, attach=None, speakers=False, room=False, idle=None, clock=Non
     c = meetings.Controller(tmp_path / "data", cfg, spawn=sp, on_change=changes.append, stop_event=ev,
                             attach=attach or (lambda pid: None), speakers_ok=lambda: speakers,
                             speakers_room=room if callable(room) else (lambda: room),
-                            idle=idle or (lambda: 0.0), **extra)
+                            idle=idle or (lambda: 0.0), gpu_taken=gpu or (lambda pids=(): None), **extra)
     return c, sp, ev, changes
 
 
@@ -580,3 +580,116 @@ def test_a_put_off_save_survives_a_restart(tmp_path):
     c.poll()
     c2, sp2, _, _ = make(tmp_path)
     assert c2.state()["later"] == [str(d)] and sp2.procs == []
+
+
+GAME = "PassTheFear.exe uses the graphics card"
+
+
+class Game:
+    """Who holds the GPU, as winutil.gpu_taken_by answers; records the pids it was told to skip."""
+    def __init__(self, why=None):
+        self.why, self.asked = why, []
+
+    def __call__(self, pids=()):
+        self.asked.append(set(pids))
+        return self.why
+
+
+def test_a_finished_call_waits_while_a_game_holds_the_gpu(tmp_path):
+    """dictado-e3mn: a game right after a call. The final pass is stopped once the audio is on disk, the
+    meeting waits queued (the game keeps its video memory) and its transcript is made after the game ends."""
+    game, clock = Game(), Clock()
+    c, sp, _, _ = make(tmp_path, gpu=game, clock=clock)
+    d = c.start_meeting("sv")
+    c.poll()
+    assert game.asked == []  # a recording call is never checked or stopped: the call can't wait
+    c.stop_meeting()
+    game.why = GAME
+    c.poll()
+    assert not sp.procs[0].killed  # its FLACs aren't written yet: the audio is never cut
+    sessions.write_meta(d, status="finalizing")
+    c.poll()
+    assert sp.procs[0].killed and len(sp.procs) == 1  # stopped at once (a fresh check), nothing restarted it
+    assert sp.procs[0].pid in game.asked[-1]  # the meeting's own worker never counts as the game
+    st = c.state()
+    assert st["meeting"] is None and st["job"] is None and st["queue"] == [str(d)] and st["gpu_taken"] == GAME
+    m = sessions.read_meta(d)
+    assert m["status"] == "queued" and m["waits"] == "gpu"
+    clock.t += 600
+    c.poll()
+    assert len(sp.procs) == 1  # still gaming: still waiting
+    game.why = None
+    clock.t += meetings.ROOM_EVERY_S
+    c.poll()
+    assert len(sp.procs) == 1  # just ended (or an alt-tab): wait GPU_CLEAR_S after the last sighting
+    clock.t += meetings.GPU_CLEAR_S
+    c.poll()
+    assert sp.procs[-1].args == ["--transcribe", str(d)]
+    assert sessions.read_meta(d).get("waits") is None and c.state()["gpu_taken"] is None
+
+
+def test_without_a_game_the_final_pass_runs_on(tmp_path):
+    game = Game()
+    c, sp, _, _ = make(tmp_path, gpu=game)
+    d = c.start_meeting("sv")
+    c.stop_meeting()
+    sessions.write_meta(d, status="finalizing")
+    c.poll()
+    assert not sp.procs[0].killed and len(game.asked) == 1 and c.state()["meeting"]["dir"] == str(d)
+
+
+def test_a_game_that_starts_during_the_final_pass_stops_it(tmp_path):
+    game, clock = Game(), Clock()
+    c, sp, _, _ = make(tmp_path, gpu=game, clock=clock)
+    d = c.start_meeting("sv")
+    c.stop_meeting()
+    sessions.write_meta(d, status="finalizing")
+    c.poll()
+    game.why = GAME
+    clock.t += 5
+    c.poll()
+    assert not sp.procs[0].killed  # asked at most every ROOM_EVERY_S
+    clock.t += meetings.ROOM_EVERY_S
+    c.poll()
+    assert sp.procs[0].killed and c.state()["queue"] == [str(d)]
+
+
+def test_a_file_job_waits_for_the_game_and_a_running_one_is_put_back(tmp_path):
+    game, clock = Game(GAME), Clock()
+    c, sp, _, _ = make(tmp_path, gpu=game, clock=clock)
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
+    assert sp.procs == [] and sessions.read_meta(a)["waits"] == "gpu"
+    game.why = None
+    clock.t += meetings.GPU_CLEAR_S + meetings.ROOM_EVERY_S
+    c.poll()
+    assert sp.procs[-1].args == ["--transcribe", str(a)] and sessions.read_meta(a).get("waits") is None
+    game.why = GAME
+    clock.t += meetings.ROOM_EVERY_S
+    c.poll()
+    assert sp.procs[-1].killed and c.state()["job"] is None and c.state()["queue"] == [str(a)]
+    assert sessions.read_meta(a)["status"] == "queued" and sessions.read_meta(a)["waits"] == "gpu"
+
+
+def test_a_put_off_save_and_the_speakers_pass_wait_for_the_game_too(tmp_path):
+    game, clock = Game(GAME), Clock()
+    c, sp, _, _ = make(tmp_path, gpu=game, clock=clock, speakers=True, room=True, idle=lambda: 10_000.0)
+    d = c.start_meeting("sv")
+    c.stop_meeting()
+    c.save_later()
+    sessions.write_meta(d, status="finalizing")
+    c.poll()
+    assert c.state()["later"] == [str(d)] and len(sp.procs) == 1  # idle PC (a gamepad isn't input), game on
+    s = sessions.create("Done one", "sv", "meeting", tmp_path / "tr")
+    sessions.write_meta(s, status="done", speakers="pending")
+    c.queue.append(s)
+    clock.t += meetings.ROOM_EVERY_S
+    c.poll()
+    assert len(sp.procs) == 1 and sessions.read_meta(s).get("waits") is None  # speakers: its own line says it waits
+
+
+def test_a_broken_gpu_check_runs_the_transcription_as_before(tmp_path):
+    def boom(pids=()):
+        raise OSError("no counters")
+    c, sp, _, _ = make(tmp_path, gpu=boom)
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
+    assert sp.procs[-1].args == ["--transcribe", str(a)]
