@@ -85,9 +85,9 @@ CAPABILITIES: dict[str, dict] = {
         "windows": "ecoscribe.platform.windows.sysutil:idle_seconds",  # GetLastInputInfo
         "macos": "ecoscribe.platform.macos.sysutil:idle_seconds",  # ioreg IOHIDSystem HIDIdleTime
     },
-    "A meeting's transcription waits while a game or a full-screen app holds the graphics card": {  # dictado-e3mn
+    "A meeting's transcription waits while another heavy program or a full-screen app uses the graphics card": {  # dictado-e3mn
         "windows": "ecoscribe.platform.windows.sysutil:gpu_taken_by,busy_3d",  # SHQueryUserNotificationState + PDH 3D use
-        "macos": ("ticket", "dictado-qha4"),
+        "macos": "ecoscribe.platform.macos.sysutil:gpu_taken_by,busy_gpu",  # Quartz window list + ioreg GPU time
     },
     "Copy a file to paste in another app (Meetings > Share in Slack)": {  # dictado-pnuy
         "windows": "ecoscribe.platform.windows.deliver:set_clipboard_files",  # CF_HDROP, as Explorer copies

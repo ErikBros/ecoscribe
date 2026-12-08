@@ -961,14 +961,14 @@ async function load(query) {
   check(window.__notes?.["2026-10-05_1400_retro"]?.endsWith("- budget") && doc.querySelector("#r-notes-state").textContent === "Saved.", "typing saves the notes");
   check(box.value.endsWith("- budget"), "a live poll doesn't overwrite the notes");
 }
-{ // dictado-e3mn: a transcription that waits for a game says so; any other queued one waits its turn
+{ // dictado-e3mn: a transcription that waits for the graphics card says so; any other queued one waits its turn
   const { window, doc, errors } = await load("page=reuniones");
   const api = window.__ecoscribe.api, orig = api.get_session;
   const queued = (waits) => { api.get_session = async (n) => { const out = await orig(n); return { ...out, session: { ...out.session, status: "queued", pct: 0, waits } }; }; };
   queued("gpu");
   await window.__ecoscribe.openSession("2026-10-05_1130_podcast"); await sleep(100);
-  check(!doc.querySelector("#r-d-progress").hidden && doc.querySelector("#r-d-progress-text").textContent === "Queued: starts when the game or full-screen app is closed.",
-    "a transcription waiting for a game says it starts when the game is closed");
+  check(!doc.querySelector("#r-d-progress").hidden && doc.querySelector("#r-d-progress-text").textContent === "Queued: starts when the graphics card is free.",
+    "a transcription waiting for the graphics card says it starts when it is free");
   queued(null);
   await window.__ecoscribe.openSession("2026-10-05_1130_podcast"); await sleep(100);
   check(doc.querySelector("#r-d-progress-text").textContent === "Queued: starts when the previous one finishes." && errors.length === 0,

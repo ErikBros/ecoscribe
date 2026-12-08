@@ -19,10 +19,10 @@ pending`, never touching the session's status (the transcript is usable meanwhil
 is the one job that may run while a call records (dictado-ngp): back-to-back calls held it for
 hours, and it needs ~1 min and ~2.6 GB of GPU. Only when the GPU has room; else after the call.
 
-While a game or a full-screen app holds the graphics card (dictado-e3mn), no transcription runs on it: a
+While another heavy program or a full-screen app uses the graphics card (dictado-e3mn), no transcription runs on it: a
 meeting's final pass is stopped once its audio is on disk and queued, a running job goes back to the queue
-front, and nothing starts until GPU_CLEAR_S after the game was last seen. A call still records (it can't wait),
-and there is no CPU fallback: large-v3 on the CPU would take far longer and load the CPU the game needs too.
+front, and nothing starts until GPU_CLEAR_S after that program was last seen. A call still records (it can't wait),
+and there is no CPU fallback: large-v3 on the CPU would take far longer and load the CPU that program needs too.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ STOP_EVENT = "Local\\EcoscribeMeetingStop"
 ROOM_EVERY_S = 30
 QUIT_WAIT_S = 30  # Quit while a call records: how long it may wait for the audio files (dictado-7n9r)
 LATER_IDLE_S = 120  # a save the user put off runs once nobody has touched the PC for this long (dictado-gzc3)
-GPU_CLEAR_S = 120  # after a game was last seen on the GPU, wait this long: an alt-tab doesn't restart a job
+GPU_CLEAR_S = 120  # after a heavy program was last seen on the GPU, wait this long: an alt-tab doesn't restart a job
 
 
 def _idle_seconds() -> float:
@@ -88,9 +88,9 @@ class Controller:
         self.idle = idle  # () -> seconds since the last key or mouse input
         self.later: list[Path] = []  # saves the user put off: they run when the PC is idle (dictado-gzc3)
         self._idle_at: tuple[float, bool] | None = None  # (when, idle enough): asked at most every ROOM_EVERY_S
-        self.gpu_taken = gpu_taken  # (skip pids) -> why a game holds the GPU, or None (dictado-e3mn)
+        self.gpu_taken = gpu_taken  # (skip pids) -> why a heavy program holds the GPU, or None (dictado-e3mn)
         self._gpu_at: float | None = None  # when it was last asked: at most every ROOM_EVERY_S
-        self._gpu_why: str | None = None  # the game's reason, kept until GPU_CLEAR_S after the last sighting
+        self._gpu_why: str | None = None  # the heavy program's reason, kept until GPU_CLEAR_S after the last sighting
         self._gpu_seen = 0.0
         self._final_asked: Path | None = None  # the final pass already given its fresh check
         self._waiting: set[Path] = set()  # sessions whose meta says waits: gpu
@@ -472,8 +472,8 @@ class Controller:
         return {p for p in (getattr(w["proc"], "pid", None) for w in (self.meeting, self.job) if w) if p}
 
     def _gpu_held(self, fresh: bool = False) -> str | None:
-        """Lock held. Why a game holds the GPU, or None. Asked at most every ROOM_EVERY_S (or now, when fresh),
-        and still held until GPU_CLEAR_S after the game was last seen."""
+        """Lock held. Why a heavy program holds the GPU, or None. Asked at most every ROOM_EVERY_S (or now, when fresh),
+        and still held until GPU_CLEAR_S after it was last seen."""
         now = self.clock()
         if fresh or self._gpu_at is None or now - self._gpu_at >= ROOM_EVERY_S:
             self._gpu_at = now
@@ -505,7 +505,7 @@ class Controller:
         self._waiting = self._waiting | set(dirs) if value else set()
 
     def _gpu_wait(self) -> None:
-        """Lock held, each poll (dictado-e3mn). A game holds the GPU: a meeting's final pass (its audio on disk)
+        """Lock held, each poll (dictado-e3mn). A heavy program holds the GPU: a meeting's final pass (its audio on disk)
         and a running job are stopped and queued at the front; they rerun from the saved audio once it's free.
         A recording call is never touched."""
         m = self.meeting
@@ -551,7 +551,7 @@ class Controller:
                 d = next((q for q in self.queue if self._kind(q) == "speakers"), None)
                 if d is None or not self._room():
                     return
-            if self._gpu_held():  # a game holds the GPU (dictado-e3mn): everything waits for it
+            if self._gpu_held():  # a heavy program holds the GPU (dictado-e3mn): everything waits for it
                 self._set_waits("gpu")
                 return
             self.queue.remove(d)
