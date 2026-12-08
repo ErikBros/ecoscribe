@@ -614,6 +614,16 @@ async function load(query) {
   check(doc.querySelector(".r-row .r-chip").textContent === "Recording", "first row is the recording one");
   check([...doc.querySelectorAll(".r-chip")].some((c) => c.textContent === "Transcribing 42 %"), "job shows its percent");
   check(!doc.querySelector("#r-now").hidden && doc.querySelector("#r-start").disabled, "banner while recording, start disabled");
+  { // a meeting that is saving leaves Record meeting on: the next call starts, the save finishes after
+    const api = window.__ecoscribe.api, ls = api.list_sessions;
+    api.list_sessions = async (q, tag) => { const out = await ls(q, tag);
+      return { ...out, state: { ...out.state, meeting: { name: "2026-10-05_1400_retro", app: "chrome", lang: "sv", started: "2026-10-05T14:00:00", status: "stopping" } } }; };
+    await sleep(1300);
+    check(doc.querySelector("#r-now-title").textContent === "Saving the meeting" && !doc.querySelector("#r-start").disabled,
+      "saving banner, Record meeting stays on");
+    api.list_sessions = ls; await sleep(1300);
+    check(doc.querySelector("#r-start").disabled, "recording again: start disabled");
+  }
   check(doc.querySelector("#r-lang").options.length === 2 && doc.querySelector("#r-lang").value === "en", "meeting languages: only the user's English, and Detect (dictado-607)");
   const s = doc.querySelector("#r-search");
   s.value = "planering"; s.dispatchEvent(new window.Event("input")); await sleep(250);

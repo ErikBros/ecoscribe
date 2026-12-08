@@ -1547,9 +1547,9 @@ function timeOf(iso) { const d = new Date(iso || 0); return isNaN(d) ? "" : d.to
 function paintNow(state) {
   const m = state && state.meeting;
   $("#r-now").hidden = !m;
-  $("#r-start").disabled = !!m;
+  const stopping = !!m && (m.status === "stopping" || m.status === "finalizing");
+  $("#r-start").disabled = !!m && !stopping;  // a new call can start while the last one saves: its save finishes after
   if (!m) return;
-  const stopping = m.status === "stopping" || m.status === "finalizing";
   $("#r-now-title").textContent = stopping ? "Saving the meeting" : "Recording";
   const lang = (R_LANGS.find(([c]) => c === m.lang) || [null, DICT_LANGS[m.lang] || m.lang])[1];
   $("#r-now-meta").textContent = [m.app ? appName(m.app + ".exe") : "", lang, m.started ? `since ${when(m.started)}` : ""].filter(Boolean).join(" · ");

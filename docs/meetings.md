@@ -26,6 +26,8 @@ computer's sound). Everything stays on your computer.
 - **A web page that uses the mic and talks back** (a language-practice or voice page) can look like a call in a browser. Add a word from its tab title to `not_calls` under `[meetings]` in `config.toml` (for example `not_calls = ["Practice"]`) and it isn't taken for a call; a Meet, Zoom or Teams tab still is.
 - **By hand:** Home > **Record a meeting**, the Meetings tab > **Record meeting**, or the tray icon > *Transcribe meeting
   now* / *Stop meeting*.
+- **While the last meeting is saving** ("Saving the meeting"), **Record meeting** still works: the new call records
+  at once and the last meeting's transcript finishes after it.
 - **The call ends** when the app has been off the mic for 10 seconds (Settings > Meetings > Stop recording after the
   call ends: 5 seconds to 2 minutes; longer keeps one recording through a quick rejoin). If both sides go quiet for a
   long time without the call ending, a box asks **Did the meeting end?** (Stop / Keep going).
