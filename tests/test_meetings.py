@@ -580,3 +580,144 @@ def test_a_put_off_save_survives_a_restart(tmp_path):
     c.poll()
     c2, sp2, _, _ = make(tmp_path)
     assert c2.state()["later"] == [str(d)] and sp2.procs == []
+
+
+# -- Quit (dictado-7n9r): no worker keeps the GPU busy after Ecoscribe quits ------------------
+
+def test_quit_stops_a_running_job_and_the_next_start_transcribes_it(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
+    b = c.enqueue_file(audio(tmp_path, "b.m4a"), "sv")
+    c.shutdown()
+    assert sp.procs[0].killed and sp.alive() == []
+    assert sessions.read_meta(a)["status"] == "queued"
+    st = meetings.read_state(tmp_path / "data")
+    assert st["job"] is None and st["queue"] == [str(a), str(b)]
+    c.poll()  # the 1 s poll may still fire before the app is gone: nothing new starts
+    assert sp.alive() == []
+    c2, sp2, _, _ = make(tmp_path)
+    assert [p.args for p in sp2.procs] == [["--transcribe", str(a)]]
+
+
+def test_quit_stops_a_meetings_final_pass_and_the_next_start_reruns_it(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    q = c.enqueue_file(audio(tmp_path, "q.m4a"), "sv")
+    c.start_meeting("sv", app="msteams")  # the queued file's job is killed and waits
+    d = c.state()["meeting"]["dir"]
+    c.stop_meeting()
+    (Path(d) / "audio" / "mix.flac").write_bytes(b"fLaC" + b"\0" * 64)
+    sessions.write_meta(Path(d), status="finalizing")  # call over: the worker transcribes on the GPU
+    c.shutdown()
+    assert sp.alive() == []
+    st = meetings.read_state(tmp_path / "data")
+    assert st["meeting"] is None and st["queue"] == [d, str(q)]
+    assert sessions.read_meta(Path(d))["status"] == "queued"
+    c2, sp2, _, _ = make(tmp_path)
+    assert [p.args for p in sp2.procs] == [["--transcribe", d]]
+
+
+def test_quit_while_recording_saves_the_audio_first_then_stops_the_worker(tmp_path):
+    c, sp, ev, _ = make(tmp_path)
+    d = c.start_meeting("sv", app="msteams")
+    waits = []
+
+    def sleep(s):  # the worker finishes its audio files while quit waits
+        waits.append(s)
+        (d / "audio" / "mix.flac").write_bytes(b"fLaC" + b"\0" * 64)
+        sessions.write_meta(d, status="finalizing")
+    c.shutdown(sleep=sleep)
+    assert (d / "stop").exists() and ev.set_n == 1 and waits
+    assert sp.procs[0].killed and sp.alive() == []
+    assert meetings.read_state(tmp_path / "data")["queue"] == [str(d)]
+    assert sessions.read_meta(d)["status"] == "queued"
+
+
+def test_quit_while_recording_gives_up_waiting_and_still_stops_the_worker(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    t = [0.0]
+    c.clock = lambda: t[0]
+    d = c.start_meeting("sv")
+    (d / "audio" / "mix.flac").write_bytes(b"fLaC" + b"\0" * 64)  # flushed so far
+
+    def sleep(s):  # the worker never reports its audio done
+        t[0] += s
+    c.shutdown(wait_s=10, sleep=sleep)
+    assert 10 <= t[0] < 12
+    assert sp.procs[0].killed and sp.alive() == []
+    assert meetings.read_state(tmp_path / "data")["queue"] == [str(d)]
+
+
+def test_quit_stops_a_speakers_pass_and_the_next_start_runs_it_again(tmp_path):
+    c, sp, _, _ = make(tmp_path, speakers=True)
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
+    finish(sp.procs[0], a)
+    c.poll()
+    assert sp.procs[-1].args == ["--speakers", str(a)]
+    c.shutdown()
+    assert sp.alive() == []
+    assert sessions.read_meta(a)["speakers"] == "pending" and sessions.read_meta(a)["status"] == "done"
+    c2, sp2, _, _ = make(tmp_path, speakers=True)
+    assert [p.args for p in sp2.procs] == [["--speakers", str(a)]]
+
+
+def test_quit_with_nothing_running_changes_nothing(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    c.shutdown()
+    assert sp.procs == [] and meetings.read_state(tmp_path / "data")["queue"] == []
+
+
+def test_quit_while_recording_with_nothing_recorded_fails_the_meeting(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    d = c.start_meeting("sv")
+    c.shutdown(wait_s=0)
+    assert sp.alive() == []
+    assert meetings.read_state(tmp_path / "data")["queue"] == []
+    assert sessions.read_meta(d)["status"] == "failed"
+
+
+def test_quit_leaves_a_finished_transcript_alone(tmp_path):
+    """The worker wrote done and is still running its after-steps: stop it, never rerun the transcript."""
+    c, sp, _, _ = make(tmp_path)
+    d = c.start_meeting("sv")
+    c.stop_meeting()
+    (d / "audio" / "mix.flac").write_bytes(b"fLaC" + b"\0" * 64)
+    sessions.write_meta(d, status="done")
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
+    c.shutdown()
+    assert sp.alive() == []
+    assert sessions.read_meta(d)["status"] == "done"
+    assert meetings.read_state(tmp_path / "data")["queue"] == [str(a)]
+
+
+def test_quit_leaves_a_finished_file_job_alone(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
+    sessions.write_meta(a, status="done")  # done, the worker still finishing up
+    c.shutdown()
+    assert sp.procs[0].killed and sessions.read_meta(a)["status"] == "done"
+    assert meetings.read_state(tmp_path / "data")["queue"] == []
+
+
+def test_quit_leaves_a_finished_speakers_pass_alone(tmp_path):
+    c, sp, _, _ = make(tmp_path, speakers=True)
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
+    finish(sp.procs[0], a)
+    c.poll()
+    sessions.write_meta(a, speakers="done")
+    c.shutdown()
+    assert sp.alive() == [] and sessions.read_meta(a)["speakers"] == "done"
+    assert sessions.read_meta(a)["status"] == "done"
+    assert meetings.read_state(tmp_path / "data")["queue"] == []
+
+
+def test_quit_keeps_a_put_off_save_waiting_for_an_idle_pc(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    d = c.start_meeting("sv")
+    c.stop_meeting()
+    assert c.save_later() is True  # Finish later, before its audio files are done
+    (d / "audio" / "mix.flac").write_bytes(b"fLaC" + b"\0" * 64)
+    sessions.write_meta(d, status="finalizing")
+    c.shutdown()
+    assert sp.alive() == []
+    st = meetings.read_state(tmp_path / "data")
+    assert st["queue"] == [] and st["later"] == [str(d)]

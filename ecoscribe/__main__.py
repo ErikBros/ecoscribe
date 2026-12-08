@@ -556,10 +556,13 @@ def main(argv=None) -> int:
             except Exception:
                 log.exception("self-update: at quit")
         status.write(status_path, state="stopped")  # the watchdog reads this: a quit, not a crash
-        if meet_ctl:
-            meet_ctl.stop_meeting()  # the worker finalizes on its own; a queued job waits for the next start
         if watch:
-            watch.stop()
+            watch.stop()  # first: no call detected now starts a meeting
+        if meet_ctl:  # dictado-7n9r: no worker outlives the app; its session reruns at the next start
+            try:
+                meet_ctl.shutdown()
+            except Exception:
+                log.exception("meetings: shutdown at quit")
         app.shutdown()
         getattr(engine, "close", lambda: None)()
         recorder.close()

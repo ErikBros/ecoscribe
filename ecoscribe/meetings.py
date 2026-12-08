@@ -5,7 +5,8 @@ once is never allowed (three models at once stalled dictation in t0u.2): imports
 queue FIFO, and a call can't wait, so a meeting started while a job runs kills the
 job (its session goes back to the FRONT of the queue and restarts from scratch
 after the meeting). The state lives in <data>/meetings.json for the window and
-the pill; workers are detached, so a restarted background app adopts them by pid.
+the pill; workers are detached, so a restarted background app adopts them by pid. Quit is not a
+restart: shutdown() stops every worker and queues its session for the next start (dictado-7n9r).
 
 A call that starts while the last meeting is saving waits only until that worker has finished
 its audio files (status finalizing, seconds after the stop); then the old worker's final pass is
@@ -35,6 +36,7 @@ log = logging.getLogger(__name__)
 STATE = "meetings.json"
 STOP_EVENT = "Local\\EcoscribeMeetingStop"
 ROOM_EVERY_S = 30
+QUIT_WAIT_S = 30  # Quit while a call records: how long it may wait for the audio files (dictado-7n9r)
 LATER_IDLE_S = 120  # a save the user put off runs once nobody has touched the PC for this long (dictado-gzc3)
 
 
@@ -84,6 +86,7 @@ class Controller:
         self.next_meeting: dict | None = None  # dir, app, lang
         self.queue: list[Path] = []
         self._last: dict | None = None
+        self._closed = False  # set by shutdown(): no new worker starts
         self._restore(read_state(self.data), attach)
         with self._lock:
             self._next()
@@ -265,6 +268,56 @@ class Controller:
             self._publish()
             return True
 
+    def shutdown(self, wait_s: float = QUIT_WAIT_S, sleep=time.sleep) -> None:
+        """Quit (dictado-7n9r): no worker outlives the app, so a quit frees the GPU at once. A call
+        still recording first gets up to wait_s to finish its audio files; then every worker is
+        killed and its session goes back to the queue front, so the next start transcribes it."""
+        with self._lock:
+            self._closed = True  # the 1 s poll may still fire: it starts nothing from now on
+            self.stop_meeting()  # a waiting call is cancelled; a recording one starts saving
+            m = self.meeting
+        if m is not None:
+            end = self.clock() + wait_s
+            while (m["proc"].poll() is None and self._meta_status(m["dir"]) not in ("finalizing", "done", "failed")
+                   and self.clock() < end):
+                sleep(0.25)
+        with self._lock:
+            self.next_meeting = None
+            if self.meeting is not None:
+                d, proc, later = self.meeting["dir"], self.meeting["proc"], self.meeting.get("later")
+                self.meeting = None
+                if proc.poll() is None:
+                    log.info("quit: stopping the meeting worker of %s", d)
+                    self._kill(proc)
+                # unfinished with audio: queued for the next start; nothing recorded: failed; done: left alone
+                self._recover_or_fail(d, "Ecoscribe quit before the transcript was written")
+                if later and d in self.queue:  # the user put this save off: it still waits for an idle PC
+                    self.queue.remove(d)
+                    self.later.append(d)
+                self._after_done(d)
+            if self.job is not None:
+                jd, proc, kind = self.job["dir"], self.job["proc"], self.job.get("kind")
+                self.job = None
+                rc = proc.poll()
+                if rc is None:
+                    log.info("quit: stopping the %s job of %s", kind, jd)
+                    self._kill(proc)
+                    try:
+                        m = sessions.read_meta(jd)
+                    except Exception:
+                        m = {}
+                    if kind == "speakers" and m.get("speakers") in ("pending", "running"):
+                        self._requeue_front(jd)
+                    elif kind != "speakers" and m.get("status") in ACTIVE:
+                        self._requeue_front(jd)
+                    elif kind != "speakers":
+                        self._after_done(jd)  # it finished as quit came: only its speakers pass is left
+                elif kind == "speakers":
+                    self._speakers_reaped(jd, rc)
+                else:
+                    self._reaped(jd, rc, "the transcription")
+            self._publish()
+
     def enqueue_file(self, path: Path, lang: str, title: str | None = None) -> Path:
         d = sessions.import_file(Path(path), lang, self.root, title=title)  # copy outside the lock
         with self._lock:
@@ -278,6 +331,8 @@ class Controller:
     def poll(self) -> None:
         """Call every second: reap finished or dead workers, start the next job."""
         with self._lock:
+            if self._closed:  # quitting: shutdown() owns the workers now
+                return
             self._hand_over()
             self._defer()
             if self.meeting is not None:
@@ -391,11 +446,11 @@ class Controller:
         return self._idle_at[1]
 
     def _next(self) -> None:
-        if self.job is None and not self.queue and self.meeting is None and self.later and self._pc_idle():
+        if not self._closed and self.job is None and not self.queue and self.meeting is None and self.later and self._pc_idle():
             d = self.later.pop(0)
             log.info("the PC is idle: the put-off save of %s runs", d)
             self.queue.append(d)
-        while self.job is None and self.queue:
+        while not self._closed and self.job is None and self.queue:
             if self.meeting is None:
                 d = self.queue.pop(0)
             else:  # a call records: only a speakers pass, and only with room on the GPU (dictado-ngp)
