@@ -81,6 +81,7 @@ Built once for both. "Check on Mac" = works in tests, still to be tried for real
 | Title bar matches the window's light or dark look | done (Windows 11 dark title bar) | done (the window's appearance, Aqua or Dark Aqua; checked on a Mac in Dark mode: Light in Settings gives a light title bar, Match macOS a dark one) (dictado-zkh) |
 | Which app gets the paste, read just before it (Style per app) | done (process name + window title) | done (bundle id + window title through Accessibility) |
 | Paste text where the cursor is | done (clipboard + Ctrl+V) | done (NSPasteboard + Cmd+V) |
+| Finish later: a put-off meeting save waits until nobody has used the computer for 2 minutes | done (GetLastInputInfo) | done (ioreg HIDIdleTime; unit-tested, not yet seen on a Mac) |
 | Copy a file to paste in another app (Meetings > Share in Slack) | done (CF_HDROP, as Explorer copies) | done (file URLs, as Finder copies; checked on a Mac with Slack, dictado-9jts) |
 | Names on your screen | done (UI Automation, one COM thread) | done (Accessibility API) |
 | Speech engine on the GPU | done (faster-whisper, CUDA) | done (mlx-whisper, Metal) |

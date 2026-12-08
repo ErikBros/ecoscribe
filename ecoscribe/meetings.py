@@ -35,6 +35,12 @@ log = logging.getLogger(__name__)
 STATE = "meetings.json"
 STOP_EVENT = "Local\\EcoscribeMeetingStop"
 ROOM_EVERY_S = 30
+LATER_IDLE_S = 120  # a save the user put off runs once nobody has touched the PC for this long (dictado-gzc3)
+
+
+def _idle_seconds() -> float:
+    from .winutil import idle_seconds  # platform/*/sysutil.py
+    return idle_seconds()
 ACTIVE = {"new", "queued", "recording", "finalizing", "running", "downloading"}
 
 
@@ -52,7 +58,8 @@ def _default_spawn(args):
 
 class Controller:
     def __init__(self, data_dir: Path, cfg, spawn=_default_spawn, clock=time.time, on_change=None,
-                 stop_event=None, attach=attach_pid, speakers_ok=None, speakers_room=_gpu_room):
+                 stop_event=None, attach=attach_pid, speakers_ok=None, speakers_room=_gpu_room,
+                 idle=_idle_seconds):
         self.data = Path(data_dir)
         self.data.mkdir(parents=True, exist_ok=True)
         self.root = sessions.root_dir(cfg.transcribe.root)
@@ -63,6 +70,9 @@ class Controller:
         self.speakers_ok = speakers_ok
         self.speakers_room = speakers_room  # () -> bool: GPU room for the pass next to a call
         self._room_at: tuple[float, bool] | None = None  # (when, answer): nvidia-smi at most every ROOM_EVERY_S
+        self.idle = idle  # () -> seconds since the last key or mouse input
+        self.later: list[Path] = []  # saves the user put off: they run when the PC is idle (dictado-gzc3)
+        self._idle_at: tuple[float, bool] | None = None  # (when, idle enough): asked at most every ROOM_EVERY_S
         self.calendar = None  # calendar_ics.CalendarFeed: names a meeting from the event happening now (t0u.35)
         self.name_now = None  # () -> str | None: the Meet tab's event name, when the calendar has none (dictado-4ar)
         self._stop_ev = stop_event if stop_event is not None else _StopEvent()
@@ -82,6 +92,8 @@ class Controller:
     # -- restore after a restart ------------------------------------------------------------
     def _restore(self, st: dict, attach) -> None:
         self.queue = [Path(d) for d in st.get("queue") or [] if Path(d).is_dir()]
+        self.later = [Path(d) for d in st.get("later") or []
+                      if Path(d).is_dir() and Path(d) not in self.queue and self._meta_status(Path(d)) in ACTIVE]
         m = st.get("meeting")
         if m and Path(m["dir"]).is_dir():
             proc = attach(m.get("pid"))
@@ -241,6 +253,18 @@ class Controller:
             log.info("meeting stop requested %s", d)
             self._publish()
 
+    def save_later(self) -> bool:
+        """The user stops a meeting's save (dictado-gzc3): its final pass ends now and runs again on its own
+        once the PC is idle; the live text stays readable meanwhile. False when no meeting is saving."""
+        with self._lock:
+            if self.meeting is None or not self.meeting["stopping"]:
+                return False
+            self.meeting["later"] = True
+            log.info("save of %s put off until the PC is idle", self.meeting["dir"])
+            self._defer()
+            self._publish()
+            return True
+
     def enqueue_file(self, path: Path, lang: str, title: str | None = None) -> Path:
         d = sessions.import_file(Path(path), lang, self.root, title=title)  # copy outside the lock
         with self._lock:
@@ -255,6 +279,7 @@ class Controller:
         """Call every second: reap finished or dead workers, start the next job."""
         with self._lock:
             self._hand_over()
+            self._defer()
             if self.meeting is not None:
                 rc = self.meeting["proc"].poll()
                 if rc is not None:
@@ -313,7 +338,8 @@ class Controller:
             if self.job is not None:
                 j = {"dir": str(self.job["dir"]), "pct": self._pct(self.job["dir"]),
                      "pid": getattr(self.job["proc"], "pid", None), "kind": self.job.get("kind", "transcribe")}
-            return {"meeting": m, "job": j, "queue": [str(d) for d in self.queue], "next_meeting": nxt}
+            return {"meeting": m, "job": j, "queue": [str(d) for d in self.queue], "next_meeting": nxt,
+                    "later": [str(d) for d in self.later]}
 
     # -- internals (lock held) --------------------------------------------------------------
     def _hand_over(self) -> None:
@@ -321,6 +347,8 @@ class Controller:
         (finalizing), kill its final pass, queue that pass at the front and record the new call."""
         if self.next_meeting is None or self.meeting is None or not self.meeting["stopping"]:
             return
+        if self.meeting.get("later"):
+            return  # put off by the user: _defer keeps it for an idle PC and starts the call
         old = self.meeting["dir"]
         if self._meta_status(old) != "finalizing" or self.meeting["proc"].poll() is not None:
             return  # still finishing its FLACs (or just exited: poll reaps it)
@@ -332,7 +360,41 @@ class Controller:
         nm, self.next_meeting = self.next_meeting, None
         self._spawn_meeting(nm["dir"], nm["lang"], nm["app"])
 
+    def _defer(self) -> None:
+        """Lock held. A save the user put off: once the worker's audio files are done (finalizing), kill its
+        final pass and keep the meeting for later. A waiting call starts now."""
+        if self.meeting is None or not self.meeting.get("later") or not self.meeting["stopping"]:
+            return
+        d = self.meeting["dir"]
+        if self._meta_status(d) != "finalizing" or self.meeting["proc"].poll() is not None:
+            return  # still finishing its FLACs (or just exited: poll reaps it)
+        log.info("final pass of %s stopped by the user: it runs when the PC is idle", d)
+        self._kill(self.meeting["proc"])
+        self.meeting = None
+        self._stop_ev.reset()
+        self._requeue_front(d)  # queued, its progress cleared
+        self.queue.remove(d)
+        self.later.append(d)
+        if self.next_meeting is not None:
+            nm, self.next_meeting = self.next_meeting, None
+            self._spawn_meeting(nm["dir"], nm["lang"], nm["app"])
+
+    def _pc_idle(self) -> bool:
+        now = self.clock()
+        if self._idle_at is None or now - self._idle_at[0] >= ROOM_EVERY_S:
+            try:
+                ok = float(self.idle()) >= LATER_IDLE_S
+            except Exception:
+                log.exception("idle check failed: the put-off save runs now")
+                ok = True
+            self._idle_at = (now, ok)
+        return self._idle_at[1]
+
     def _next(self) -> None:
+        if self.job is None and not self.queue and self.meeting is None and self.later and self._pc_idle():
+            d = self.later.pop(0)
+            log.info("the PC is idle: the put-off save of %s runs", d)
+            self.queue.append(d)
         while self.job is None and self.queue:
             if self.meeting is None:
                 d = self.queue.pop(0)

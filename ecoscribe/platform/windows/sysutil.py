@@ -143,3 +143,15 @@ def hard_exit(code: int = 0) -> None:
         k32.TerminateProcess.argtypes = (ctypes.c_void_p, ctypes.c_uint)
         k32.TerminateProcess(k32.GetCurrentProcess(), code)
         os._exit(code)  # not reached
+
+
+class _LastInput(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+
+def idle_seconds() -> float:
+    """Seconds since the last key or mouse input (a meeting saved later waits for an idle PC, dictado-gzc3)."""
+    li = _LastInput(ctypes.sizeof(_LastInput), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
+        return 0.0
+    return ((ctypes.windll.kernel32.GetTickCount() - li.dwTime) & 0xFFFFFFFF) / 1000

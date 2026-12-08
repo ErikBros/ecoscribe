@@ -213,3 +213,15 @@ def test_get_session_carries_the_checked_summary(env):  # dictado-nl5
     assert s["summary"]["checked"] == 1 and s["session"]["summary"] == "done"
     (d / "summary.json").write_text("{half", encoding="utf-8")  # being written: no card, no error
     assert api.get_session(d.name)["summary"] is None
+
+
+def test_a_put_off_save_shows_the_live_text_until_its_transcript(env):  # dictado-gzc3
+    api, root, *_ = env
+    d = make(root, "Retro", 2, status="queued")
+    (d / "live.jsonl").write_text(json.dumps({"t0": 0.0, "t1": 3.1, "text": "Hello there", "lag_s": 0.8}) + "\n"
+                                  + '{"t0": 3.1, "t1"', encoding="utf-8")  # the last line half written
+    s = api.get_session(d.name)
+    assert s["live_only"] and [x["text"] for x in s["segments"]] == ["Hello there"]
+    (d / "transcript.json").write_text(json.dumps({"segments": [{"t0": 0, "t1": 2, "text": "Final"}]}), encoding="utf-8")
+    s = api.get_session(d.name)
+    assert not s["live_only"] and s["segments"][0]["text"] == "Final"

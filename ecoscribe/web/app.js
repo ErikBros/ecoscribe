@@ -351,6 +351,7 @@ function demoApi() {
     use_meeting_source: async (kind, device) => { window.__srcSwitched = [kind, device]; return { ok: true }; },
     set_meeting_lang: async (lang) => { const s = find("2026-10-05_1400_retro"); if (s) s.lang = lang; window.__lang = lang; return { ok: true }; },
     stop_meeting: async () => { const s = find("2026-10-05_1400_retro"); if (s) s.status = "finalizing"; return { ok: true }; },
+    save_later: async () => { window.__savedLater = (window.__savedLater || 0) + 1; return { ok: true }; },
     import_files: async (paths) => { window.__imported = paths; return { ok: true, queued: paths.length }; },
     pick_files: async () => ({ paths: [] }),
     pick_style_file: async () => ({ path: "C:/Users/you/Documents/writing-style.md" }),  // dictado-jq7p
@@ -1553,7 +1554,8 @@ function paintNow(state) {
   $("#r-now-title").textContent = stopping ? "Saving the meeting" : "Recording";
   const lang = (R_LANGS.find(([c]) => c === m.lang) || [null, DICT_LANGS[m.lang] || m.lang])[1];
   $("#r-now-meta").textContent = [m.app ? appName(m.app + ".exe") : "", lang, m.started ? `since ${when(m.started)}` : ""].filter(Boolean).join(" · ");
-  $("#r-now-stop").hidden = stopping;
+  $("#r-now-stop").textContent = stopping ? "Finish later" : "Stop";  // dictado-gzc3: put the save off
+  $("#r-now-stop").title = stopping ? "Stop saving now; the transcript is made when the PC is idle" : "";
   $("#r-now-open").onclick = () => openSession(m.name);
 }
 function atBottom(el) { return el.scrollHeight - el.scrollTop - el.clientHeight < 40; }
@@ -1891,9 +1893,16 @@ async function rStart() {
   else renderReuniones();
 }
 async function rStop() {
+  if ($("#r-now-stop").textContent === "Finish later") return rSaveLater();
   const out = await api.stop_meeting();
   if (!out.ok) { toast(out.error || "Couldn't stop."); return; }
   toast("Stopping: saving the transcript.");
+  if (r.open) renderDetail(r.open); else renderReuniones();
+}
+async function rSaveLater() {  // dictado-gzc3
+  const out = await api.save_later();
+  if (!out.ok) { toast(out.error || "Couldn't stop the save."); return; }
+  toast("Saving stopped. The transcript is made when the PC is idle; the live text is there until then.");
   if (r.open) renderDetail(r.open); else renderReuniones();
 }
 async function rImport(paths) {

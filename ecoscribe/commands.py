@@ -121,6 +121,8 @@ def handler_for(ctl, watch=None, manual_key: str = "_manual", app=None):
         if cmd == "stop_meeting":
             ctl.stop_meeting()
             return {"ok": True}
+        if cmd == "save_later":  # dictado-gzc3: the Saving card's Finish later
+            return {"ok": True} if ctl.save_later() else {"ok": False, "error": "No meeting is saving"}
         if cmd == "import_files":  # copying a big video takes longer than the sender waits: answer first
             paths, lang = [Path(p) for p in args.get("paths", [])], args.get("lang") or "auto"
             missing = [str(p) for p in paths if not p.is_file()]

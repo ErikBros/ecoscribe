@@ -48,14 +48,16 @@ class Event:
         self.reset_n += 1
 
 
-def make(tmp_path, attach=None, speakers=False, room=False):
+def make(tmp_path, attach=None, speakers=False, room=False, idle=None, clock=None):
     cfg = Config()
     cfg.transcribe.root = str(tmp_path / "tr")
     sp, ev = Spawner(), Event()
     changes = []
+    extra = {"clock": clock} if clock else {}
     c = meetings.Controller(tmp_path / "data", cfg, spawn=sp, on_change=changes.append, stop_event=ev,
                             attach=attach or (lambda pid: None), speakers_ok=lambda: speakers,
-                            speakers_room=room if callable(room) else (lambda: room))
+                            speakers_room=room if callable(room) else (lambda: room),
+                            idle=idle or (lambda: 0.0), **extra)
     return c, sp, ev, changes
 
 
@@ -517,3 +519,64 @@ def test_a_meeting_started_by_hand_takes_the_call_app_once(tmp_path):
     assert not c.set_app("slack")  # it already belongs to a call
     c.stop_meeting()
     assert not c.set_app("zoom")
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_finish_later_stops_the_save_and_runs_it_when_the_pc_is_idle(tmp_path):
+    """dictado-gzc3: the Saving card's Finish later. The final pass stops once the audio is on disk, the
+    meeting waits (live text readable), and the pass reruns only after 2 minutes without input."""
+    idle, clock = {"s": 5.0}, Clock()
+    c, sp, _, _ = make(tmp_path, idle=lambda: idle["s"], clock=clock)
+    assert c.save_later() is False  # nothing saving
+    d = c.start_meeting("sv")
+    assert c.save_later() is False  # still recording: Stop, not Finish later
+    c.stop_meeting()
+    assert c.save_later() is True
+    c.poll()
+    assert not sp.procs[0].killed  # its FLACs aren't written yet: the audio is never cut
+    sessions.write_meta(d, status="finalizing")
+    c.poll()
+    assert sp.procs[0].killed and len(sp.procs) == 1  # the pass stopped, nothing restarted it
+    st = c.state()
+    assert st["meeting"] is None and st["job"] is None and st["queue"] == [] and st["later"] == [str(d)]
+    assert sessions.read_meta(d)["status"] == "queued"
+    clock.t += 60
+    c.poll()
+    assert len(sp.procs) == 1  # the user is at the PC: still waiting
+    idle["s"] = meetings.LATER_IDLE_S + 1
+    clock.t += meetings.ROOM_EVERY_S
+    c.poll()
+    assert sp.procs[-1].args == ["--transcribe", str(d)] and c.state()["later"] == []
+
+
+def test_finish_later_with_a_call_waiting_records_the_call_and_keeps_the_save_for_later(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    d1 = c.start_meeting("sv")
+    c.stop_meeting()
+    c.save_later()
+    d2 = c.start_meeting("en", app="slack")
+    sessions.write_meta(d1, status="finalizing")
+    c.poll()
+    st = c.state()
+    assert st["meeting"]["dir"] == str(d2) and st["later"] == [str(d1)] and st["queue"] == []
+    finish(sp.procs[-1], d2)
+    c.poll()  # call over, but the user is active (idle 0 s): the put-off save still waits
+    assert c.state()["later"] == [str(d1)] and c.state()["job"] is None
+
+
+def test_a_put_off_save_survives_a_restart(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    d = c.start_meeting("sv")
+    c.stop_meeting()
+    c.save_later()
+    sessions.write_meta(d, status="finalizing")
+    c.poll()
+    c2, sp2, _, _ = make(tmp_path)
+    assert c2.state()["later"] == [str(d)] and sp2.procs == []

@@ -28,6 +28,8 @@ computer's sound). Everything stays on your computer.
   now* / *Stop meeting*.
 - **While the last meeting is saving** ("Saving the meeting"), **Record meeting** still works: the new call records
   at once and the last meeting's transcript finishes after it.
+- **Finish later** on the "Saving the meeting" card stops the save now. The meeting shows the live text, and the full
+  transcript is made by itself once nobody has used the computer for 2 minutes.
 - **The call ends** when the app has been off the mic for 10 seconds (Settings > Meetings > Stop recording after the
   call ends: 5 seconds to 2 minutes; longer keeps one recording through a quick rejoin). If both sides go quiet for a
   long time without the call ending, a box asks **Did the meeting end?** (Stop / Keep going).
