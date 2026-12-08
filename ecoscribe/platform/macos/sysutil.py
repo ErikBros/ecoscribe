@@ -110,3 +110,9 @@ def idle_seconds() -> float:
         return 0.0
     m = re.search(r'"HIDIdleTime"\s*=\s*(\d+)', out)
     return int(m.group(1)) / 1e9 if m else 0.0
+
+
+def gpu_taken_by(skip_pids=()) -> str | None:
+    """Why another program holds the GPU (a game), or None. Windows has it (dictado-e3mn); the Mac signal is
+    dictado-qha4, so a Mac transcribes as before."""
+    return None

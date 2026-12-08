@@ -82,6 +82,7 @@ Built once for both. "Check on Mac" = works in tests, still to be tried for real
 | Which app gets the paste, read just before it (Style per app) | done (process name + window title) | done (bundle id + window title through Accessibility) |
 | Paste text where the cursor is | done (clipboard + Ctrl+V) | done (NSPasteboard + Cmd+V) |
 | Finish later: a put-off meeting save waits until nobody has used the computer for 2 minutes | done (GetLastInputInfo) | done (ioreg HIDIdleTime; unit-tested, not yet seen on a Mac) |
+| A meeting's transcription waits while a game or a full-screen app holds the graphics card | done (a full-screen app in front, or another process using the 3D engine at 30 % or more) | not yet: dictado-qha4 (transcribes as before) |
 | Copy a file to paste in another app (Meetings > Share in Slack) | done (CF_HDROP, as Explorer copies) | done (file URLs, as Finder copies; checked on a Mac with Slack, dictado-9jts) |
 | Names on your screen | done (UI Automation, one COM thread) | done (Accessibility API) |
 | Speech engine on the GPU | done (faster-whisper, CUDA) | done (mlx-whisper, Metal) |

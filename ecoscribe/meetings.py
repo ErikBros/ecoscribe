@@ -18,6 +18,11 @@ the speaker add-on is installed: a queued job like a file, run by meta `speakers
 pending`, never touching the session's status (the transcript is usable meanwhile). The pass
 is the one job that may run while a call records (dictado-ngp): back-to-back calls held it for
 hours, and it needs ~1 min and ~2.6 GB of GPU. Only when the GPU has room; else after the call.
+
+While a game or a full-screen app holds the graphics card (dictado-e3mn), no transcription runs on it: a
+meeting's final pass is stopped once its audio is on disk and queued, a running job goes back to the queue
+front, and nothing starts until GPU_CLEAR_S after the game was last seen. A call still records (it can't wait),
+and there is no CPU fallback: large-v3 on the CPU would take far longer and load the CPU the game needs too.
 """
 from __future__ import annotations
 
@@ -38,11 +43,19 @@ STOP_EVENT = "Local\\EcoscribeMeetingStop"
 ROOM_EVERY_S = 30
 QUIT_WAIT_S = 30  # Quit while a call records: how long it may wait for the audio files (dictado-7n9r)
 LATER_IDLE_S = 120  # a save the user put off runs once nobody has touched the PC for this long (dictado-gzc3)
+GPU_CLEAR_S = 120  # after a game was last seen on the GPU, wait this long: an alt-tab doesn't restart a job
 
 
 def _idle_seconds() -> float:
     from .winutil import idle_seconds  # platform/*/sysutil.py
     return idle_seconds()
+
+
+def _gpu_taken(pids=()) -> str | None:
+    from .winutil import gpu_taken_by  # platform/*/sysutil.py
+    return gpu_taken_by(pids)
+
+
 ACTIVE = {"new", "queued", "recording", "finalizing", "running", "downloading"}
 
 
@@ -61,7 +74,7 @@ def _default_spawn(args):
 class Controller:
     def __init__(self, data_dir: Path, cfg, spawn=_default_spawn, clock=time.time, on_change=None,
                  stop_event=None, attach=attach_pid, speakers_ok=None, speakers_room=_gpu_room,
-                 idle=_idle_seconds):
+                 idle=_idle_seconds, gpu_taken=_gpu_taken):
         self.data = Path(data_dir)
         self.data.mkdir(parents=True, exist_ok=True)
         self.root = sessions.root_dir(cfg.transcribe.root)
@@ -75,6 +88,12 @@ class Controller:
         self.idle = idle  # () -> seconds since the last key or mouse input
         self.later: list[Path] = []  # saves the user put off: they run when the PC is idle (dictado-gzc3)
         self._idle_at: tuple[float, bool] | None = None  # (when, idle enough): asked at most every ROOM_EVERY_S
+        self.gpu_taken = gpu_taken  # (skip pids) -> why a game holds the GPU, or None (dictado-e3mn)
+        self._gpu_at: float | None = None  # when it was last asked: at most every ROOM_EVERY_S
+        self._gpu_why: str | None = None  # the game's reason, kept until GPU_CLEAR_S after the last sighting
+        self._gpu_seen = 0.0
+        self._final_asked: Path | None = None  # the final pass already given its fresh check
+        self._waiting: set[Path] = set()  # sessions whose meta says waits: gpu
         self.calendar = None  # calendar_ics.CalendarFeed: names a meeting from the event happening now (t0u.35)
         self.name_now = None  # () -> str | None: the Meet tab's event name, when the calendar has none (dictado-4ar)
         self._stop_ev = stop_event if stop_event is not None else _StopEvent()
@@ -97,6 +116,8 @@ class Controller:
         self.queue = [Path(d) for d in st.get("queue") or [] if Path(d).is_dir()]
         self.later = [Path(d) for d in st.get("later") or []
                       if Path(d).is_dir() and Path(d) not in self.queue and self._meta_status(Path(d)) in ACTIVE]
+        self._waiting = set(self.queue) | set(self.later)  # an old waits: gpu is asked again, not trusted
+        self._set_waits(None)
         m = st.get("meeting")
         if m and Path(m["dir"]).is_dir():
             proc = attach(m.get("pid"))
@@ -335,6 +356,7 @@ class Controller:
                 return
             self._hand_over()
             self._defer()
+            self._gpu_wait()
             if self.meeting is not None:
                 rc = self.meeting["proc"].poll()
                 if rc is not None:
@@ -394,7 +416,7 @@ class Controller:
                 j = {"dir": str(self.job["dir"]), "pct": self._pct(self.job["dir"]),
                      "pid": getattr(self.job["proc"], "pid", None), "kind": self.job.get("kind", "transcribe")}
             return {"meeting": m, "job": j, "queue": [str(d) for d in self.queue], "next_meeting": nxt,
-                    "later": [str(d) for d in self.later]}
+                    "later": [str(d) for d in self.later], "gpu_taken": self._gpu_why}
 
     # -- internals (lock held) --------------------------------------------------------------
     def _hand_over(self) -> None:
@@ -445,19 +467,100 @@ class Controller:
             self._idle_at = (now, ok)
         return self._idle_at[1]
 
+    def _own_pids(self) -> set:
+        """Our workers' pids: they never count as the program holding the GPU."""
+        return {p for p in (getattr(w["proc"], "pid", None) for w in (self.meeting, self.job) if w) if p}
+
+    def _gpu_held(self, fresh: bool = False) -> str | None:
+        """Lock held. Why a game holds the GPU, or None. Asked at most every ROOM_EVERY_S (or now, when fresh),
+        and still held until GPU_CLEAR_S after the game was last seen."""
+        now = self.clock()
+        if fresh or self._gpu_at is None or now - self._gpu_at >= ROOM_EVERY_S:
+            self._gpu_at = now
+            try:
+                why = self.gpu_taken(self._own_pids())
+            except Exception:
+                log.exception("GPU check failed: transcriptions run as usual")
+                why = None
+            if why:
+                if self._gpu_why is None:
+                    log.info("the GPU is taken (%s): transcriptions wait until it is free", why)
+                self._gpu_why, self._gpu_seen = why, now
+            elif self._gpu_why is not None and now - self._gpu_seen >= GPU_CLEAR_S:
+                log.info("the GPU is free again (%s is gone): waiting transcriptions start", self._gpu_why)
+                self._gpu_why = None
+                self._set_waits(None)
+        return self._gpu_why
+
+    def _set_waits(self, value: str | None) -> None:
+        """Lock held. waits: gpu on every queued transcription (the window says why it waits), or clear it."""
+        dirs = [d for d in self.queue + self.later if d not in self._waiting and self._kind(d) == "transcribe"] \
+            if value else list(self._waiting)
+        for d in dirs:
+            try:
+                if value or sessions.read_meta(d).get("waits") is not None:
+                    sessions.write_meta(d, waits=value)
+            except Exception:
+                log.exception("could not mark %s waits=%s", d, value)
+        self._waiting = self._waiting | set(dirs) if value else set()
+
+    def _gpu_wait(self) -> None:
+        """Lock held, each poll (dictado-e3mn). A game holds the GPU: a meeting's final pass (its audio on disk)
+        and a running job are stopped and queued at the front; they rerun from the saved audio once it's free.
+        A recording call is never touched."""
+        m = self.meeting
+        final = (m is not None and m["stopping"] and not m.get("later") and m["proc"].poll() is None
+                 and self._meta_status(m["dir"]) == "finalizing")
+        job = self.job is not None and self.job["proc"].poll() is None
+        if not final and not job:
+            return
+        fresh = final and self._final_asked != m["dir"]  # the moment the pass starts: ask now, not in 30 s
+        if final:
+            self._final_asked = m["dir"]
+        why = self._gpu_held(fresh)
+        if not why:
+            return
+        if final:
+            d = m["dir"]
+            log.info("final pass of %s put off: %s; it runs once the GPU is free", d, why)
+            self._kill(m["proc"])
+            self.meeting = None
+            self._stop_ev.reset()
+            self._requeue_front(d)
+            if self.next_meeting is not None:
+                nm, self.next_meeting = self.next_meeting, None
+                self._spawn_meeting(nm["dir"], nm["lang"], nm["app"])
+        if job:
+            jd, kind = self.job["dir"], self.job.get("kind", "transcribe")
+            log.info("%s job %s put off: %s; it reruns once the GPU is free", kind, jd, why)
+            self._kill(self.job["proc"])
+            self.job = None
+            self._requeue_front(jd)
+        self._set_waits("gpu")
+
     def _next(self) -> None:
-        if not self._closed and self.job is None and not self.queue and self.meeting is None and self.later and self._pc_idle():
+        if (not self._closed and self.job is None and not self.queue and self.meeting is None and self.later
+                and self._pc_idle() and not self._gpu_held()):
             d = self.later.pop(0)
             log.info("the PC is idle: the put-off save of %s runs", d)
             self.queue.append(d)
         while not self._closed and self.job is None and self.queue:
             if self.meeting is None:
-                d = self.queue.pop(0)
+                d = self.queue[0]
             else:  # a call records: only a speakers pass, and only with room on the GPU (dictado-ngp)
                 d = next((q for q in self.queue if self._kind(q) == "speakers"), None)
                 if d is None or not self._room():
                     return
-                self.queue.remove(d)
+            if self._gpu_held():  # a game holds the GPU (dictado-e3mn): everything waits for it
+                self._set_waits("gpu")
+                return
+            self.queue.remove(d)
+            if d in self._waiting:
+                self._waiting.discard(d)
+                try:
+                    sessions.write_meta(d, waits=None)
+                except Exception:
+                    log.exception("could not clear waits of %s", d)
             kind = self._kind(d)
             try:
                 proc = self.spawn([f"--{kind}", str(d)])
