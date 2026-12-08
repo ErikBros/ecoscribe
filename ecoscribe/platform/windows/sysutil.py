@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import site
 import sys
 from pathlib import Path
@@ -155,3 +156,106 @@ def idle_seconds() -> float:
     if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
         return 0.0
     return ((ctypes.windll.kernel32.GetTickCount() - li.dwTime) & 0xFFFFFFFF) / 1000
+
+
+# -- who holds the graphics card (dictado-e3mn) --------------------------------------------------------------
+# A game made a meeting's transcription and the game fight over the GPU (both slow, the game lagging). Two
+# signals, both cheap: a full-screen app in front, or another process drawing hard on the 3D engine (averaged
+# since the last ask). Per-process video memory is not used: its counter read 36 GB for dwm.exe on an 8 GB card.
+GAME_3D_PCT = 30.0  # a game renders at full rate; the desktop, browsers and chat apps stay under 1 % (2026-12-08)
+FULL_SCREEN = {2, 3}  # QUNS_BUSY (a full-screen app), QUNS_RUNNING_D3D_FULL_SCREEN
+_PID = re.compile(r"^pid_(\d+)_.*engtype_3D", re.IGNORECASE)
+
+
+def busy_3d(rows, name, skip_pids=(), own_exe: str = "") -> str | None:
+    """rows: (PDH instance name, 3D use %) per engine. The first other process at GAME_3D_PCT or more, as a
+    reason for the log and the window; Ecoscribe's own processes (skip_pids, or the same exe name) never count."""
+    per_pid: dict[int, float] = {}
+    for inst, pct in rows:
+        m = _PID.match(str(inst))
+        if m:
+            per_pid[int(m.group(1))] = per_pid.get(int(m.group(1)), 0.0) + float(pct or 0)
+    own = own_exe.lower()
+    for pid, pct in sorted(per_pid.items(), key=lambda kv: -kv[1]):
+        if pct < GAME_3D_PCT:
+            break
+        exe = name(pid)
+        if pid in set(skip_pids) or (own and exe and exe.lower() == own):
+            continue
+        return f"{exe or f'pid {pid}'} uses the graphics card"
+    return None
+
+
+def _quns() -> int | None:
+    state = ctypes.c_int(0)
+    if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
+        return None
+    return state.value
+
+
+class _PdhValue(ctypes.Structure):
+    _fields_ = [("CStatus", ctypes.c_ulong), ("doubleValue", ctypes.c_double)]
+
+
+class _PdhItem(ctypes.Structure):
+    _fields_ = [("szName", ctypes.c_wchar_p), ("FmtValue", _PdhValue)]
+
+
+_pdh: list = []  # [query, counter]: kept open, so each ask reads the average since the last one
+
+
+def _engines() -> list[tuple[str, float]]:
+    """(instance, 3D use %) of every GPU engine of type 3D, from the Windows performance counters (PDH)."""
+    import time
+    pdh = ctypes.windll.pdh
+    if not _pdh:
+        q, c = ctypes.c_void_p(), ctypes.c_void_p()
+        if pdh.PdhOpenQueryW(None, None, ctypes.byref(q)) != 0:
+            raise OSError("PdhOpenQueryW failed")
+        if pdh.PdhAddEnglishCounterW(q, "\\GPU Engine(*engtype_3D)\\Utilization Percentage", None, ctypes.byref(c)) != 0:
+            pdh.PdhCloseQuery(q)
+            raise OSError("no GPU Engine counter")
+        pdh.PdhCollectQueryData(q)
+        time.sleep(0.25)  # a rate needs two samples: the first ask measures a quarter second
+        _pdh.extend([q, c])
+    q, c = _pdh
+    if pdh.PdhCollectQueryData(q) != 0:
+        raise OSError("PdhCollectQueryData failed")
+    size, n = ctypes.c_ulong(0), ctypes.c_ulong(0)
+    pdh.PdhGetFormattedCounterArrayW(c, 0x200, ctypes.byref(size), ctypes.byref(n), None)  # PDH_FMT_DOUBLE
+    if not size.value:
+        return []
+    buf = (ctypes.c_byte * size.value)()
+    if pdh.PdhGetFormattedCounterArrayW(c, 0x200, ctypes.byref(size), ctypes.byref(n), buf) != 0:
+        raise OSError("PdhGetFormattedCounterArrayW failed")
+    items = ctypes.cast(buf, ctypes.POINTER(_PdhItem))
+    return [(items[i].szName, items[i].FmtValue.doubleValue) for i in range(n.value) if items[i].FmtValue.CStatus in (0, 1)]
+
+
+def _exe_name(pid: int) -> str | None:
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        buf, size = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+        if not k32.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, buf, ctypes.byref(size)):
+            return None
+        return os.path.basename(buf.value)
+    finally:
+        k32.CloseHandle(ctypes.c_void_p(h))
+
+
+def gpu_taken_by(skip_pids=(), quns=_quns, engines=_engines, name=_exe_name) -> str | None:
+    """Why another program holds the graphics card now (a game, a full-screen app), or None. A failing check
+    says None: the transcription runs as before."""
+    try:
+        if quns() in FULL_SCREEN:
+            return "a full-screen app is in front"
+    except Exception:
+        pass
+    try:
+        return busy_3d(engines(), name, skip_pids, os.path.basename(sys.executable))
+    except Exception:
+        return None
