@@ -1785,7 +1785,8 @@ async function renderDetail(name) {
   $("#r-d-progress").hidden = !working;
   if (working) {
     $("#r-d-progress-fill").style.width = `${s.pct || 0}%`;
-    $("#r-d-progress-text").textContent = s.status === "queued" || s.status === "new" ? "Queued: starts when the previous one finishes."
+    $("#r-d-progress-text").textContent = s.status === "queued" && s.waits === "gpu" ? "Queued: starts when the game or full-screen app is closed."  // dictado-e3mn
+      : s.status === "queued" || s.status === "new" ? "Queued: starts when the previous one finishes."
       : s.status === "downloading" ? "Downloading this language's model (first time only)." : `${s.pct || 0} %${s.slow ? " · on CPU, slow" : ""}`;
   }
   const people = s.people || [];

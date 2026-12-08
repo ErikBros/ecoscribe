@@ -225,3 +225,12 @@ def test_a_put_off_save_shows_the_live_text_until_its_transcript(env):  # dictad
     (d / "transcript.json").write_text(json.dumps({"segments": [{"t0": 0, "t1": 2, "text": "Final"}]}), encoding="utf-8")
     s = api.get_session(d.name)
     assert not s["live_only"] and s["segments"][0]["text"] == "Final"
+
+
+def test_a_session_waiting_for_a_game_says_so(env):  # dictado-e3mn
+    api, root, *_ = env
+    d = make(root, "Retro", 3, status="queued")
+    assert api.get_session(d.name)["session"]["waits"] is None
+    sessions.write_meta(d, waits="gpu")
+    assert api.get_session(d.name)["session"]["waits"] == "gpu"
+    assert [r["waits"] for r in api.list_sessions()["items"]] == ["gpu"]
