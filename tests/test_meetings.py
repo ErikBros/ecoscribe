@@ -210,7 +210,8 @@ def test_spawn_failure_marks_failed_and_moves_on(tmp_path):
         if len(calls) == 1:
             raise OSError("no exe")
         return FakeProc(args)
-    c = meetings.Controller(tmp_path / "data", cfg, spawn=spawn, stop_event=Event(), attach=lambda pid: None)
+    c = meetings.Controller(tmp_path / "data", cfg, spawn=spawn, stop_event=Event(), attach=lambda pid: None,
+                            gpu_taken=lambda pids=(): None)
     a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")
     b = c.enqueue_file(audio(tmp_path, "b.m4a"), "sv")
     assert sessions.read_meta(a)["status"] == "failed"

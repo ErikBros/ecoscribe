@@ -1,4 +1,4 @@
-"""winutil on macOS: single instance by file lock, no CUDA, no DPI call, a hard exit without teardown."""
+"""winutil on macOS: single instance by file lock, no CUDA, no DPI call, a hard exit without teardown, who holds the GPU."""
 from __future__ import annotations
 
 import fcntl
@@ -112,7 +112,92 @@ def idle_seconds() -> float:
     return int(m.group(1)) / 1e9 if m else 0.0
 
 
-def gpu_taken_by(skip_pids=()) -> str | None:
-    """Why another program holds the GPU (a game), or None. Windows has it (dictado-e3mn); the Mac signal is
-    dictado-qha4, so a Mac transcribes as before."""
+GAME_GPU_PCT = 30.0  # same bar as Windows' GAME_3D_PCT: a game renders at full rate, the desktop stays far under
+COMPOSITOR = {"WindowServer"}  # draws every window (Windows' dwm.exe); it is never the game itself
+_GPU_ROW = re.compile(r'"IOUserClientCreator"\s*=\s*"pid (\d+), ([^"]*)"')
+_GPU_TIME = re.compile(r'"accumulatedGPUTime"=(\d+)')
+
+
+def gpu_times(ioreg_out: str) -> dict[int, tuple[str, int]]:
+    """pid -> (process name, GPU time in ns so far), from `ioreg -r -c AGXDeviceUserClient -d 1`: one entry per
+    Metal connection, the numbers behind Activity Monitor's GPU column. A process with several connections adds up."""
+    out: dict[int, tuple[str, int]] = {}
+    for block in ioreg_out.split("+-o ")[1:]:
+        m = _GPU_ROW.search(block)
+        if not m:
+            continue
+        pid, name = int(m.group(1)), m.group(2)
+        ns = sum(int(t) for t in _GPU_TIME.findall(block))
+        out[pid] = (name, out.get(pid, ("", 0))[1] + ns)
+    return out
+
+
+def busy_gpu(before: dict, after: dict, seconds: float, skip_pids=(), own_exe: str = "") -> str | None:
+    """The first other process that used the GPU GAME_GPU_PCT % of the time between two gpu_times() samples, as a
+    reason for the log and the window. Ecoscribe's own processes (skip_pids, or the same name) never count."""
+    if seconds <= 0:
+        return None
+    own, skip = own_exe.lower(), set(skip_pids)
+    use = []
+    for pid, (name, ns) in after.items():
+        was = before.get(pid, (name, ns))[1]  # new since the first sample: no rate yet
+        use.append((max(0, ns - was) / (seconds * 1e9) * 100, pid, name))
+    for pct, pid, name in sorted(use, reverse=True):
+        if pct < GAME_GPU_PCT:
+            break
+        if pid in skip or name in COMPOSITOR or (own and name.lower() == own):
+            continue
+        return f"{name or f'pid {pid}'} uses the graphics card"
     return None
+
+
+def full_screen(windows, screens) -> bool:
+    """windows: Quartz's on-screen window list, front to back; screens: (x, y, w, h) of each display. True when the
+    front app's window covers a whole display: a game or video in full screen (Windows: QUNS_BUSY / D3D full
+    screen). Menu bar, Dock and other overlay layers are skipped; a zoomed window leaves the menu bar, so it is not."""
+    for w in windows:
+        if w.get("kCGWindowLayer", 0) != 0 or not w.get("kCGWindowAlpha", 1):
+            continue
+        b = w.get("kCGWindowBounds") or {}
+        box = (b.get("X"), b.get("Y"), b.get("Width"), b.get("Height"))
+        return any(tuple(float(v) for v in s) == box for s in screens)
+    return False
+
+
+def _windows_and_screens():
+    import Quartz
+    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    windows = Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []
+    err, ids, n = Quartz.CGGetActiveDisplayList(16, None, None)
+    screens = []
+    for d in (ids or [])[:n]:
+        r = Quartz.CGDisplayBounds(d)
+        screens.append((r.origin.x, r.origin.y, r.size.width, r.size.height))
+    return windows, screens
+
+
+def _ioreg_gpu() -> dict[int, tuple[str, int]]:
+    import subprocess
+    out = subprocess.run(["ioreg", "-r", "-c", "AGXDeviceUserClient", "-d", "1"],
+                         capture_output=True, text=True, timeout=5).stdout
+    return gpu_times(out)
+
+
+def gpu_taken_by(skip_pids=(), screen=_windows_and_screens, sample=_ioreg_gpu, wait: float = 0.25) -> str | None:
+    """Why another program holds the GPU now (a game, a full-screen app), or None (dictado-qha4, the Mac half of
+    dictado-e3mn). A failing check says None: the transcription runs as before."""
+    import time
+    try:
+        windows, screens = screen()
+        mine = set(skip_pids) | {os.getpid()}
+        if full_screen([w for w in windows if w.get("kCGWindowOwnerPID") not in mine], screens):
+            return "a full-screen app is in front"
+    except Exception:
+        pass
+    try:
+        before, t0 = sample(), time.monotonic()
+        time.sleep(wait)  # a rate needs two samples
+        after = sample()
+        return busy_gpu(before, after, time.monotonic() - t0, skip_pids, os.path.basename(sys.executable))
+    except Exception:
+        return None

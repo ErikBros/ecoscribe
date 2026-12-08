@@ -298,7 +298,7 @@ def test_controller_levels_from_worker_file(tmp_path):
             pass
     t = [5000.0]
     c = meetings.Controller(tmp_path / "data", cfg, spawn=lambda a: P(), stop_event=Ev(), attach=lambda p: None,
-                            clock=lambda: t[0])
+                            clock=lambda: t[0], gpu_taken=lambda pids=(): None)
     assert c.levels() is None
     d = c.start_meeting("sv")
     assert c.levels() is None  # no file yet: unknown, not silent

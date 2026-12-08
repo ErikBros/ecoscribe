@@ -54,7 +54,97 @@ def test_a_failing_check_says_not_taken():
     assert win.gpu_taken_by(quns=boom, engines=boom) is None
 
 
-def test_mac_never_says_taken_yet():
-    pytest.importorskip("fcntl")  # the Mac module loads on macOS (and Linux) only
+# The Mac half (dictado-qha4): Quartz's window list and ioreg's GPU time are passed in, so this runs on every OS
+# where the module loads (it needs fcntl).
+
+def _mac():
+    pytest.importorskip("fcntl")
     from ecoscribe.platform.macos import sysutil as mac
-    assert mac.gpu_taken_by() is None
+    return mac
+
+
+IOREG = """+-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x1, !registered, !matched, active, busy 0, retain 6>
+    {
+      "AppUsage" = ({"API"="Metal","lastSubmittedTime"=10,"accumulatedGPUTime"=%d},{"API"="Metal","accumulatedGPUTime"=%d})
+      "IOUserClientCreator" = "pid 411, WindowServer"
+    }
++-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x2, !registered, !matched, active, busy 0, retain 6>
+    {
+      "AppUsage" = ({"API"="Metal","lastSubmittedTime"=10,"accumulatedGPUTime"=%d})
+      "IOUserClientCreator" = "pid 4242, SomeGame"
+    }
++-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x3, !registered, !matched, active, busy 0, retain 6>
+    {
+      "AppUsage" = ()
+      "IOUserClientCreator" = "pid 700, Notes"
+    }
+"""
+
+
+def test_mac_reads_gpu_time_per_process():
+    t = _mac().gpu_times(IOREG % (5, 7, 100))
+    assert t == {411: ("WindowServer", 12), 4242: ("SomeGame", 100), 700: ("Notes", 0)}
+
+
+def test_mac_a_game_drawing_hard_holds_the_gpu():
+    mac = _mac()
+    before = mac.gpu_times(IOREG % (0, 0, 0))
+    after = mac.gpu_times(IOREG % (900_000_000, 0, 800_000_000))  # in one second: compositor 90 %, game 80 %
+    assert mac.busy_gpu(before, after, 1.0) == "SomeGame uses the graphics card"
+
+
+def test_mac_a_quiet_desktop_does_not():
+    mac = _mac()
+    before = mac.gpu_times(IOREG % (0, 0, 0))
+    after = mac.gpu_times(IOREG % (50_000_000, 0, 10_000_000))
+    assert mac.busy_gpu(before, after, 1.0) is None
+
+
+def test_mac_ecoscribe_itself_never_counts():
+    mac = _mac()
+    before = {100: ("Ecoscribe", 0), 200: ("ecoscribe", 0)}
+    after = {100: ("Ecoscribe", 950_000_000), 200: ("ecoscribe", 900_000_000)}
+    assert mac.busy_gpu(before, after, 1.0, skip_pids={100}, own_exe="Ecoscribe") is None
+
+
+def test_mac_a_process_new_since_the_first_sample_has_no_rate():
+    mac = _mac()
+    assert mac.busy_gpu({}, {4242: ("SomeGame", 10**12)}, 1.0) is None
+
+
+WIN = {"kCGWindowLayer": 0, "kCGWindowAlpha": 1.0, "kCGWindowOwnerPID": 4242}
+
+
+def test_mac_a_window_covering_a_display_is_full_screen():
+    mac = _mac()
+    screens = [(0.0, 0.0, 1512.0, 982.0), (1512.0, 0.0, 1920.0, 1080.0)]
+    menu = {"kCGWindowLayer": 25, "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 1512, "Height": 982}}
+    game = dict(WIN, kCGWindowBounds={"X": 1512, "Y": 0, "Width": 1920, "Height": 1080})
+    assert mac.full_screen([menu, game], screens)
+
+
+def test_mac_a_zoomed_window_is_not():
+    mac = _mac()
+    zoomed = dict(WIN, kCGWindowBounds={"X": 0, "Y": 33, "Width": 1512, "Height": 949})  # leaves the menu bar
+    full_behind = dict(WIN, kCGWindowBounds={"X": 0, "Y": 0, "Width": 1512, "Height": 982})  # not in front
+    assert not mac.full_screen([zoomed, full_behind], [(0.0, 0.0, 1512.0, 982.0)])
+    assert not mac.full_screen([], [(0.0, 0.0, 1512.0, 982.0)])
+
+
+def test_mac_gpu_taken_by_uses_both_signals():
+    mac = _mac()
+    screens = [(0.0, 0.0, 1512.0, 982.0)]
+    full = dict(WIN, kCGWindowBounds={"X": 0, "Y": 0, "Width": 1512, "Height": 982})
+    quiet = lambda: {}
+    assert mac.gpu_taken_by(screen=lambda: ([full], screens), sample=quiet, wait=0) == "a full-screen app is in front"
+    assert mac.gpu_taken_by(skip_pids={4242}, screen=lambda: ([full], screens), sample=quiet, wait=0) is None
+    samples = iter([{4242: ("SomeGame", 0)}, {4242: ("SomeGame", 10**12)}])
+    assert mac.gpu_taken_by(screen=lambda: ([], screens), sample=lambda: next(samples), wait=0) \
+        == "SomeGame uses the graphics card"
+
+
+def test_mac_a_failing_check_says_not_taken():
+    mac = _mac()
+    def boom():
+        raise OSError("no Quartz")
+    assert mac.gpu_taken_by(screen=boom, sample=boom, wait=0) is None
