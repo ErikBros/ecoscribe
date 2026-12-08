@@ -8,6 +8,8 @@ import site
 import sys
 from pathlib import Path
 
+from ..browsers import is_browser
+
 
 _mutex = None
 
@@ -159,16 +161,16 @@ def idle_seconds() -> float:
 
 
 # -- who holds the graphics card (dictado-e3mn) --------------------------------------------------------------
-# A game made a meeting's transcription and the game fight over the GPU (both slow, the game lagging). Two
-# signals, both cheap: a full-screen app in front, or another process drawing hard on the 3D engine (averaged
+# A heavy program and a meeting's transcription fought over the GPU (both slow). Two signals, both cheap: a
+# full-screen app in front, or another process, not a browser (platform/browsers.py), drawing hard on the 3D engine (averaged
 # since the last ask). Per-process video memory is not used: its counter read 36 GB for dwm.exe on an 8 GB card.
-GAME_3D_PCT = 30.0  # a game renders at full rate; the desktop, browsers and chat apps stay under 1 % (2026-12-08)
+HEAVY_3D_PCT = 30.0  # a heavy renderer runs at full rate; the desktop and chat apps stay under 1 % (2026-12-08)
 FULL_SCREEN = {2, 3}  # QUNS_BUSY (a full-screen app), QUNS_RUNNING_D3D_FULL_SCREEN
 _PID = re.compile(r"^pid_(\d+)_.*engtype_3D", re.IGNORECASE)
 
 
 def busy_3d(rows, name, skip_pids=(), own_exe: str = "") -> str | None:
-    """rows: (PDH instance name, 3D use %) per engine. The first other process at GAME_3D_PCT or more, as a
+    """rows: (PDH instance name, 3D use %) per engine. The first other process at HEAVY_3D_PCT or more, as a
     reason for the log and the window; Ecoscribe's own processes (skip_pids, or the same exe name) never count."""
     per_pid: dict[int, float] = {}
     for inst, pct in rows:
@@ -177,10 +179,10 @@ def busy_3d(rows, name, skip_pids=(), own_exe: str = "") -> str | None:
             per_pid[int(m.group(1))] = per_pid.get(int(m.group(1)), 0.0) + float(pct or 0)
     own = own_exe.lower()
     for pid, pct in sorted(per_pid.items(), key=lambda kv: -kv[1]):
-        if pct < GAME_3D_PCT:
+        if pct < HEAVY_3D_PCT:
             break
         exe = name(pid)
-        if pid in set(skip_pids) or (own and exe and exe.lower() == own):
+        if pid in set(skip_pids) or (own and exe and exe.lower() == own) or is_browser(exe):
             continue
         return f"{exe or f'pid {pid}'} uses the graphics card"
     return None
@@ -248,7 +250,7 @@ def _exe_name(pid: int) -> str | None:
 
 
 def gpu_taken_by(skip_pids=(), quns=_quns, engines=_engines, name=_exe_name) -> str | None:
-    """Why another program holds the graphics card now (a game, a full-screen app), or None. A failing check
+    """Why another program holds the graphics card now (a heavy program, a full-screen app), or None. A failing check
     says None: the transcription runs as before."""
     try:
         if quns() in FULL_SCREEN:

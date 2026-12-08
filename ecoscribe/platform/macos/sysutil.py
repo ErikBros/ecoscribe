@@ -8,6 +8,8 @@ import re
 import sys
 from pathlib import Path
 
+from ..browsers import is_browser
+
 _locks: dict[str, int] = {}  # name -> fd holding the lock
 _last: str | None = None
 
@@ -112,8 +114,8 @@ def idle_seconds() -> float:
     return int(m.group(1)) / 1e9 if m else 0.0
 
 
-GAME_GPU_PCT = 30.0  # same bar as Windows' GAME_3D_PCT: a game renders at full rate, the desktop stays far under
-COMPOSITOR = {"WindowServer"}  # draws every window (Windows' dwm.exe); it is never the game itself
+HEAVY_GPU_PCT = 30.0  # same bar as Windows' HEAVY_3D_PCT: a heavy renderer runs at full rate, the desktop far under
+COMPOSITOR = {"WindowServer"}  # draws every window (Windows' dwm.exe); it never counts
 _GPU_ROW = re.compile(r'"IOUserClientCreator"\s*=\s*"pid (\d+), ([^"]*)"')
 _GPU_TIME = re.compile(r'"accumulatedGPUTime"=(\d+)')
 
@@ -133,8 +135,8 @@ def gpu_times(ioreg_out: str) -> dict[int, tuple[str, int]]:
 
 
 def busy_gpu(before: dict, after: dict, seconds: float, skip_pids=(), own_exe: str = "") -> str | None:
-    """The first other process that used the GPU GAME_GPU_PCT % of the time between two gpu_times() samples, as a
-    reason for the log and the window. Ecoscribe's own processes (skip_pids, or the same name) never count."""
+    """The first other process that used the GPU HEAVY_GPU_PCT % of the time between two gpu_times() samples, as a
+    reason for the log and the window. Browsers (platform/browsers.py) and Ecoscribe's own processes (skip_pids, or the same name) never count."""
     if seconds <= 0:
         return None
     own, skip = own_exe.lower(), set(skip_pids)
@@ -143,9 +145,9 @@ def busy_gpu(before: dict, after: dict, seconds: float, skip_pids=(), own_exe: s
         was = before.get(pid, (name, ns))[1]  # new since the first sample: no rate yet
         use.append((max(0, ns - was) / (seconds * 1e9) * 100, pid, name))
     for pct, pid, name in sorted(use, reverse=True):
-        if pct < GAME_GPU_PCT:
+        if pct < HEAVY_GPU_PCT:
             break
-        if pid in skip or name in COMPOSITOR or (own and name.lower() == own):
+        if pid in skip or name in COMPOSITOR or (own and name.lower() == own) or is_browser(name):
             continue
         return f"{name or f'pid {pid}'} uses the graphics card"
     return None
@@ -153,7 +155,7 @@ def busy_gpu(before: dict, after: dict, seconds: float, skip_pids=(), own_exe: s
 
 def full_screen(windows, screens) -> bool:
     """windows: Quartz's on-screen window list, front to back; screens: (x, y, w, h) of each display. True when the
-    front app's window covers a whole display: a game or video in full screen (Windows: QUNS_BUSY / D3D full
+    front app's window covers a whole display: a program or video in full screen (Windows: QUNS_BUSY / D3D full
     screen). Menu bar, Dock and other overlay layers are skipped; a zoomed window leaves the menu bar, so it is not."""
     for w in windows:
         if w.get("kCGWindowLayer", 0) != 0 or not w.get("kCGWindowAlpha", 1):
@@ -184,7 +186,7 @@ def _ioreg_gpu() -> dict[int, tuple[str, int]]:
 
 
 def gpu_taken_by(skip_pids=(), screen=_windows_and_screens, sample=_ioreg_gpu, wait: float = 0.25) -> str | None:
-    """Why another program holds the GPU now (a game, a full-screen app), or None (dictado-qha4, the Mac half of
+    """Why another program holds the GPU now (a heavy program, a full-screen app), or None (dictado-qha4, the Mac half of
     dictado-e3mn). A failing check says None: the transcription runs as before."""
     import time
     try:

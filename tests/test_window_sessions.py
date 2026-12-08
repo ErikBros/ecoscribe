@@ -227,7 +227,7 @@ def test_a_put_off_save_shows_the_live_text_until_its_transcript(env):  # dictad
     assert not s["live_only"] and s["segments"][0]["text"] == "Final"
 
 
-def test_a_session_waiting_for_a_game_says_so(env):  # dictado-e3mn
+def test_a_session_waiting_for_the_gpu_says_so(env):  # dictado-e3mn
     api, root, *_ = env
     d = make(root, "Retro", 3, status="queued")
     assert api.get_session(d.name)["session"]["waits"] is None

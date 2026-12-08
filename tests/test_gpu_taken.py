@@ -1,4 +1,4 @@
-"""Who holds the graphics card (dictado-e3mn): a game or a full-screen app makes a meeting's transcription wait.
+"""Who holds the graphics card (dictado-e3mn): another heavy program or a full-screen app makes a meeting's transcription wait.
 The decision is plain code; the Windows calls (shell32, PDH) are passed in, so this runs on every OS."""
 import pytest
 
@@ -9,10 +9,10 @@ def _row(pid: int, pct: float, eng: int = 0) -> tuple[str, float]:
     return f"pid_{pid}_luid_0x00000000_0x0000DD5D_phys_0_eng_{eng}_engtype_3D", pct
 
 
-def test_a_game_drawing_hard_holds_the_gpu():
+def test_a_heavy_program_drawing_hard_holds_the_gpu():
     rows = [_row(2040, 1.2), _row(4242, 87.5), _row(9796, 0.0)]
-    names = {2040: "dwm.exe", 4242: "PassTheFear.exe", 9796: "Signal.exe"}.get
-    assert win.busy_3d(rows, names) == "PassTheFear.exe uses the graphics card"
+    names = {2040: "dwm.exe", 4242: "Render.exe", 9796: "Signal.exe"}.get
+    assert win.busy_3d(rows, names) == "Render.exe uses the graphics card"
 
 
 def test_a_quiet_desktop_does_not():
@@ -21,7 +21,7 @@ def test_a_quiet_desktop_does_not():
 
 
 def test_engines_of_one_process_add_up():
-    assert win.busy_3d([_row(7, 20.0, 0), _row(7, 15.0, 1)], lambda pid: "game.exe") == "game.exe uses the graphics card"
+    assert win.busy_3d([_row(7, 20.0, 0), _row(7, 15.0, 1)], lambda pid: "render.exe") == "render.exe uses the graphics card"
 
 
 def test_ecoscribe_itself_never_counts():
@@ -44,8 +44,8 @@ def test_full_screen_states_hold_the_gpu():
 
 def test_gpu_taken_by_reads_the_engines():
     rows = [_row(4242, 60.0)]
-    assert win.gpu_taken_by(quns=lambda: 5, engines=lambda: rows, name=lambda pid: "game.exe") \
-        == "game.exe uses the graphics card"
+    assert win.gpu_taken_by(quns=lambda: 5, engines=lambda: rows, name=lambda pid: "render.exe") \
+        == "render.exe uses the graphics card"
 
 
 def test_a_failing_check_says_not_taken():
@@ -71,7 +71,7 @@ IOREG = """+-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x1, !registe
 +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x2, !registered, !matched, active, busy 0, retain 6>
     {
       "AppUsage" = ({"API"="Metal","lastSubmittedTime"=10,"accumulatedGPUTime"=%d})
-      "IOUserClientCreator" = "pid 4242, SomeGame"
+      "IOUserClientCreator" = "pid 4242, SomeRenderer"
     }
 +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x3, !registered, !matched, active, busy 0, retain 6>
     {
@@ -83,14 +83,14 @@ IOREG = """+-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x1, !registe
 
 def test_mac_reads_gpu_time_per_process():
     t = _mac().gpu_times(IOREG % (5, 7, 100))
-    assert t == {411: ("WindowServer", 12), 4242: ("SomeGame", 100), 700: ("Notes", 0)}
+    assert t == {411: ("WindowServer", 12), 4242: ("SomeRenderer", 100), 700: ("Notes", 0)}
 
 
-def test_mac_a_game_drawing_hard_holds_the_gpu():
+def test_mac_a_heavy_program_drawing_hard_holds_the_gpu():
     mac = _mac()
     before = mac.gpu_times(IOREG % (0, 0, 0))
-    after = mac.gpu_times(IOREG % (900_000_000, 0, 800_000_000))  # in one second: compositor 90 %, game 80 %
-    assert mac.busy_gpu(before, after, 1.0) == "SomeGame uses the graphics card"
+    after = mac.gpu_times(IOREG % (900_000_000, 0, 800_000_000))  # in one second: compositor 90 %, renderer 80 %
+    assert mac.busy_gpu(before, after, 1.0) == "SomeRenderer uses the graphics card"
 
 
 def test_mac_a_quiet_desktop_does_not():
@@ -109,7 +109,7 @@ def test_mac_ecoscribe_itself_never_counts():
 
 def test_mac_a_process_new_since_the_first_sample_has_no_rate():
     mac = _mac()
-    assert mac.busy_gpu({}, {4242: ("SomeGame", 10**12)}, 1.0) is None
+    assert mac.busy_gpu({}, {4242: ("SomeRenderer", 10**12)}, 1.0) is None
 
 
 WIN = {"kCGWindowLayer": 0, "kCGWindowAlpha": 1.0, "kCGWindowOwnerPID": 4242}
@@ -119,8 +119,8 @@ def test_mac_a_window_covering_a_display_is_full_screen():
     mac = _mac()
     screens = [(0.0, 0.0, 1512.0, 982.0), (1512.0, 0.0, 1920.0, 1080.0)]
     menu = {"kCGWindowLayer": 25, "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 1512, "Height": 982}}
-    game = dict(WIN, kCGWindowBounds={"X": 1512, "Y": 0, "Width": 1920, "Height": 1080})
-    assert mac.full_screen([menu, game], screens)
+    app = dict(WIN, kCGWindowBounds={"X": 1512, "Y": 0, "Width": 1920, "Height": 1080})
+    assert mac.full_screen([menu, app], screens)
 
 
 def test_mac_a_zoomed_window_is_not():
@@ -138,9 +138,9 @@ def test_mac_gpu_taken_by_uses_both_signals():
     quiet = lambda: {}
     assert mac.gpu_taken_by(screen=lambda: ([full], screens), sample=quiet, wait=0) == "a full-screen app is in front"
     assert mac.gpu_taken_by(skip_pids={4242}, screen=lambda: ([full], screens), sample=quiet, wait=0) is None
-    samples = iter([{4242: ("SomeGame", 0)}, {4242: ("SomeGame", 10**12)}])
+    samples = iter([{4242: ("SomeRenderer", 0)}, {4242: ("SomeRenderer", 10**12)}])
     assert mac.gpu_taken_by(screen=lambda: ([], screens), sample=lambda: next(samples), wait=0) \
-        == "SomeGame uses the graphics card"
+        == "SomeRenderer uses the graphics card"
 
 
 def test_mac_a_failing_check_says_not_taken():
@@ -148,3 +148,34 @@ def test_mac_a_failing_check_says_not_taken():
     def boom():
         raise OSError("no Quartz")
     assert mac.gpu_taken_by(screen=boom, sample=boom, wait=0) is None
+
+
+# The owner's choice (2026-12-08, dictado-qha4): a browser never makes transcription wait, on either platform.
+
+@pytest.mark.parametrize("name", ["chrome.exe", "msedge.exe", "msedgewebview2.exe", "firefox.exe", "brave.exe",
+                                  "opera.exe", "arc.exe", "Google Chrome He", "Microsoft Edge H", "com.apple.WebKit",
+                                  "Safari", "Brave Browser He", "Browser Helper (GPU)", "firefox"])
+def test_browsers_are_on_the_shared_list(name):
+    from ecoscribe.platform.browsers import is_browser
+    assert is_browser(name)
+
+
+@pytest.mark.parametrize("name", ["Render.exe", "SomeRenderer", "dwm.exe", "Signal.exe", "archiver", "Chromatic", None])
+def test_other_programs_are_not(name):
+    from ecoscribe.platform.browsers import is_browser
+    assert not is_browser(name)
+
+
+def test_a_browser_at_55_percent_does_not_hold_the_gpu_on_windows():
+    names = {1: "chrome.exe", 2: "msedgewebview2.exe", 3: "Render.exe"}.get
+    assert win.busy_3d([_row(1, 55.0), _row(2, 40.0)], names) is None
+    assert win.busy_3d([_row(1, 55.0), _row(3, 35.0)], names) == "Render.exe uses the graphics card"
+
+
+def test_a_browser_at_55_percent_does_not_hold_the_gpu_on_the_mac():
+    mac = _mac()
+    before = {1: ("Google Chrome He", 0), 2: ("com.apple.WebKit", 0), 3: ("SomeRenderer", 0)}
+    after = {1: ("Google Chrome He", 550_000_000), 2: ("com.apple.WebKit", 400_000_000), 3: ("SomeRenderer", 0)}
+    assert mac.busy_gpu(before, after, 1.0) is None
+    after[3] = ("SomeRenderer", 350_000_000)
+    assert mac.busy_gpu(before, after, 1.0) == "SomeRenderer uses the graphics card"

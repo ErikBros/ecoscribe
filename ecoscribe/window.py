@@ -668,7 +668,7 @@ class Api:
                 "duration_s": m.get("duration_s") or m.get("recorded_s"), "status": m.get("status"),
                 "source": m.get("source"), "created": m.get("created"), "error": m.get("error"),
                 "pct": prog.get("pct"), "slow": m.get("slow", False),
-                "waits": m.get("waits"),  # dictado-e3mn: "gpu" while a game holds the graphics card
+                "waits": m.get("waits"),  # dictado-e3mn: "gpu" while a heavy program holds the graphics card
                 "speakers": m.get("speakers"), "speaker_names": {**({"Me": me} if me else {}), **(m.get("speaker_names") or {})},
                 "recognised": [(m.get("speaker_names") or {}).get(x, x) for x in m.get("speakers_recognised") or []],
                 "people": list((m.get("calendar") or {}).get("attendees") or []), "app": m.get("app"),  # dictado-6oe.4

@@ -30,9 +30,9 @@ computer's sound). Everything stays on your computer.
   at once and the last meeting's transcript finishes after it.
 - **Finish later** on the "Saving the meeting" card stops the save now. The meeting shows the live text, and the full
   transcript is made by itself once nobody has used the computer for 2 minutes.
-- **While a game or a full-screen app uses the graphics card** (Windows), a finished call's transcript waits so the
-  game keeps its speed: the meeting shows *Queued: starts when the game or full-screen app is closed.* and the
-  transcript is made about 2 minutes after it closes. A call still records as usual.
+- **While another heavy program or a full-screen app uses the graphics card** (Windows and Mac; a browser never
+  counts), a finished call's transcript waits so that program keeps its speed: the meeting shows *Queued: starts
+  when the graphics card is free.* and the transcript is made about 2 minutes after it's free. A call still records as usual.
 - **The call ends** when the app has been off the mic for 10 seconds (Settings > Meetings > Stop recording after the
   call ends: 5 seconds to 2 minutes; longer keeps one recording through a quick rejoin). If both sides go quiet for a
   long time without the call ending, a box asks **Did the meeting end?** (Stop / Keep going).
@@ -55,7 +55,7 @@ computer's sound). Everything stays on your computer.
 
 ## After the call
 
-Quit Ecoscribe while a transcript is still being written (to free the graphics card for a game, say) and it stops
+Quit Ecoscribe while a transcript is still being written (to free the graphics card for another program, say) and it stops
 at once: nothing keeps running in the background. The meeting stays in the queue and its transcript is written the
 next time Ecoscribe starts. Quit during a call saves the recording first (a few seconds), then stops the same way.
 
