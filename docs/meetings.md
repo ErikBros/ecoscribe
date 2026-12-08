@@ -55,6 +55,10 @@ computer's sound). Everything stays on your computer.
 
 ## After the call
 
+Quit Ecoscribe while a transcript is still being written (to free the graphics card for a game, say) and it stops
+at once: nothing keeps running in the background. The meeting stays in the queue and its transcript is written the
+next time Ecoscribe starts. Quit during a call saves the recording first (a few seconds), then stops the same way.
+
 A box says **Transcript ready** (Open). Open the meeting from the Meetings tab:
 
 - **Copy ▾:** the transcript, **Copy for Claude** (with date, app and language, ready to paste into Claude), or **Copy a
