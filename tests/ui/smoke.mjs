@@ -621,8 +621,14 @@ async function load(query) {
     await sleep(1300);
     check(doc.querySelector("#r-now-title").textContent === "Saving the meeting" && !doc.querySelector("#r-start").disabled,
       "saving banner, Record meeting stays on");
+    const later = doc.querySelector("#r-now-stop");
+    check(!later.hidden && later.textContent === "Finish later", "saving banner offers Finish later");
+    later.click(); await sleep(100);
+    check(window.__savedLater === 1 && doc.querySelector("#toast").textContent.includes("when the PC is idle"),
+      "Finish later puts the save off and says when it runs");
     api.list_sessions = ls; await sleep(1300);
-    check(doc.querySelector("#r-start").disabled, "recording again: start disabled");
+    check(doc.querySelector("#r-start").disabled && doc.querySelector("#r-now-stop").textContent === "Stop",
+      "recording again: start disabled, the button stops");
   }
   check(doc.querySelector("#r-lang").options.length === 2 && doc.querySelector("#r-lang").value === "en", "meeting languages: only the user's English, and Detect (dictado-607)");
   const s = doc.querySelector("#r-search");

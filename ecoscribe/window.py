@@ -822,11 +822,12 @@ class Api:
         d = self._session(name)
         m = sessions.read_meta(d)
         m["dir"] = str(d)
-        segs = []
+        segs, live_only = [], False
         try:
             segs = json.loads((d / "transcript.json").read_text(encoding="utf-8"))["segments"]
         except (OSError, ValueError, KeyError):
-            pass
+            segs = self._live_lines(d)  # a save put off (dictado-gzc3): the live text until the transcript
+            live_only = bool(segs)
         summ = None
         try:  # dictado-nl5: the checked summary, shown above the transcript
             from .summary import JSON
@@ -835,7 +836,23 @@ class Api:
             pass
         return {"session": self._row(m, self._me()), "segments": export.turns(segs),  # read in turns, like the .md
                 "notes": export.read_notes(d), "summary": summ, "autotag": self._autotag_suggestion(m),
-                "exports": [p.name for p in d.glob("transcript.*") if p.suffix in (".txt", ".md", ".srt")]}
+                "exports": [p.name for p in d.glob("transcript.*") if p.suffix in (".txt", ".md", ".srt")],
+                "live_only": live_only}
+
+    @staticmethod
+    def _live_lines(d: Path) -> list[dict]:
+        out = []
+        try:
+            with open(d / "live.jsonl", encoding="utf-8") as f:
+                for raw in f:
+                    try:
+                        line = json.loads(raw)
+                        out.append({"t0": float(line["t0"]), "t1": float(line["t1"]), "text": str(line.get("text", ""))})
+                    except (ValueError, KeyError, TypeError):
+                        break  # a line still being written
+        except OSError:
+            pass
+        return out
 
     def week_todos(self, back: int = 0) -> dict:
         """Home > the week's own to-dos from call summaries, by person (dictado-xuu). back=1: last week."""
@@ -1015,6 +1032,10 @@ class Api:
 
     def stop_meeting(self) -> dict:
         return self._send("stop_meeting")
+
+    def save_later(self) -> dict:
+        """The Saving card's Finish later (dictado-gzc3): the save runs again once the PC is idle."""
+        return self._send("save_later")
 
     def import_files(self, paths: list, lang: str = "auto") -> dict:
         paths = [str(p) for p in (paths or []) if str(p).strip()]

@@ -99,3 +99,14 @@ def hard_exit(code: int = 0) -> None:
         logging.shutdown()
     finally:
         os._exit(code)
+
+
+def idle_seconds() -> float:
+    """Seconds since the last key or mouse input: IOHIDSystem's HIDIdleTime, in nanoseconds (dictado-gzc3)."""
+    import subprocess
+    try:
+        out = subprocess.run(["ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return 0.0
+    m = re.search(r'"HIDIdleTime"\s*=\s*(\d+)', out)
+    return int(m.group(1)) / 1e9 if m else 0.0

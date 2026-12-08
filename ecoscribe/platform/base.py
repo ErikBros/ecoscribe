@@ -81,6 +81,10 @@ CAPABILITIES: dict[str, dict] = {
         "windows": "ecoscribe.platform.windows.deliver:deliver,set_clipboard_text",
         "macos": "ecoscribe.platform.macos.deliver:deliver,set_clipboard_text",
     },
+    "Finish later: a put-off meeting save waits until nobody has used the computer for 2 minutes": {  # dictado-gzc3
+        "windows": "ecoscribe.platform.windows.sysutil:idle_seconds",  # GetLastInputInfo
+        "macos": "ecoscribe.platform.macos.sysutil:idle_seconds",  # ioreg IOHIDSystem HIDIdleTime
+    },
     "Copy a file to paste in another app (Meetings > Share in Slack)": {  # dictado-pnuy
         "windows": "ecoscribe.platform.windows.deliver:set_clipboard_files",  # CF_HDROP, as Explorer copies
         "macos": "ecoscribe.platform.macos.deliver:set_clipboard_files",  # file URLs, as Finder copies
