@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 import threading
 import time
 from datetime import datetime
@@ -40,10 +39,7 @@ LATER_IDLE_S = 120  # a save the user put off runs once nobody has touched the P
 
 
 def _idle_seconds() -> float:
-    if sys.platform == "darwin":
-        from .platform.macos.sysutil import idle_seconds
-    else:
-        from .platform.windows.sysutil import idle_seconds
+    from .winutil import idle_seconds  # platform/*/sysutil.py
     return idle_seconds()
 ACTIVE = {"new", "queued", "recording", "finalizing", "running", "downloading"}
 
