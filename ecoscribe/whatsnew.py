@@ -24,6 +24,20 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.32.0": [
+        {"title": "Record while the last meeting saves", "text": "Record meeting stays on while a meeting "
+         "says Saving: the new call records at once and the last transcript finishes after it."},
+        {"title": "Finish later", "text": "on the Saving card, it stops the save now. The meeting shows its live text, "
+         "and the full transcript is made once nobody has used the computer for 2 minutes."},
+        {"title": "Games get the graphics card", "text": "while a game or another heavy program uses the graphics card, "
+         "a finished call's transcript waits for it and the meeting says so."},
+        {"title": "Quit keeps your meeting", "text": "quitting Ecoscribe stops the recording cleanly; an unfinished "
+         "meeting is transcribed at the next start."},
+        {"title": "Ecoscribe says when it gives up", "text": "after 3 crashes in 10 minutes it stops restarting, tells "
+         "you so and opens the folder with a report for Claude."},
+        {"title": "Debug info without your names", "text": "Copy debug info leaves out your user name, folder paths "
+         "and word lists."},
+    ],
     "1.31.0": [
         {"title": "Your fixes test new speech models", "text": "editing a recent dictation in History keeps its "
          "recording and your fixed text on this computer, to test new speech models on your voice. Deleting the "
