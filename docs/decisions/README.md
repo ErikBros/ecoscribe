@@ -21,3 +21,5 @@ The code map and the rules about what never depends on what: [ARCHITECTURE.md](.
 - [0003 Claude reaches the meetings only through a local, read-only MCP server](0003-mcp-server-read-only.md) (accepted, two-way)
 - [0004 Accuracy before speed in the speech engine](0004-accuracy-before-speed.md) (accepted, two-way)
 - [0005 The code repo is public; tickets and personal data stay private](0005-public-code-private-data.md) (accepted, one-way)
+- [0006 Meeting text may travel between the user's own computers; audio and voices never do](0006-meeting-text-syncs-between-own-computers.md) (proposed, one-way)
+- [0007 Linux is the third platform, shipped as a native per-user install, never a Flatpak](0007-linux-native-per-user-install.md) (accepted, two-way)
