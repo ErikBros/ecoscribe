@@ -63,3 +63,11 @@ def test_features_md_lists_only_known_platform_rows():
     labels = [c.strip().strip("|").split("|")[0].strip() for c in section.splitlines()
               if c.startswith("|") and not c.startswith("|--") and not c.startswith("| Capability")]
     assert set(labels) == set(CAPABILITIES), set(labels) ^ set(CAPABILITIES)
+
+
+def test_linux_is_the_third_platform():
+    """dictado-hx6s: Linux joins the contract; every row has a Linux entry and FEATURES.md a Linux column."""
+    assert PLATFORMS == ("windows", "macos", "linux")
+    header = next(line for line in FEATURES.split("## Platform-specific", 1)[1].splitlines()
+                  if line.startswith("| Capability"))
+    assert [c.strip() for c in header.strip().strip("|").split("|")] == ["Capability", "Windows", "macOS", "Linux"]
