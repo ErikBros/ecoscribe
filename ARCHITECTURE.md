@@ -45,7 +45,8 @@ Paths are under `ecoscribe/` unless they say otherwise.
 - `platform/base.py`: the platform contract, every OS capability and where each platform provides it.
 - `platform/windows/`, `platform/macos/`: the OS code (key hook, paste, tray and pill drawing, audio routes,
   process tools, start at login). Shared modules such as `deliver.py`, `startup.py`, `context.py`, `ipc.py` and
-  `winutil.py` pick the right one.
+  `winutil.py` pick the right one. `platform/linux/`: the third platform, empty until its dictado-dbae tickets land;
+  until then the shared modules pick the Windows half on every OS but macOS.
 
 Outside the package:
 
@@ -59,11 +60,11 @@ Outside the package:
 
 Each one is written as something that never happens. The test or note that holds it is in brackets.
 
-- Feature code never imports `platform/windows/` or `platform/macos/` directly; it goes through the dispatcher
+- Feature code never imports `platform/windows/`, `platform/macos/` or `platform/linux/` directly; it goes through the dispatcher
   modules. The imports that exist today are a fixed list: the dispatcher modules, plus `__main__.py`, `ui.py` and
   `window.py`, each with its reason written beside it. [`tests/test_structure.py`, note 0001]
-- `platform/windows/` and `platform/macos/` never import each other. [`tests/test_structure.py`]
-- An OS capability never exists on one platform without an entry for the other (done, a ticket, or not needed).
+- `platform/windows/`, `platform/macos/` and `platform/linux/` never import each other. [`tests/test_structure.py`]
+- An OS capability never exists on one platform without an entry for each other one (done, a ticket, or not needed).
   [`tests/test_platform_contract.py`]
 - No module but `window.py` imports pywebview: the window stays its own process. [`tests/test_structure.py`]
 - `paths.py` imports nothing else from the app, so anything can ask where files live. [`tests/test_structure.py`]

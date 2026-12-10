@@ -37,7 +37,7 @@ What each platform has, feature by feature: **[FEATURES.md](FEATURES.md)**.
 
 ## How the code is organised
 
-One codebase for both systems. Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
+One codebase for Windows and macOS, with Linux on the way. Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
 
 | Path | What |
 |---|---|
@@ -45,6 +45,7 @@ One codebase for both systems. Most of Ecoscribe (speech engine, meetings, the w
 | `ecoscribe/web/` | **Shared** window (HTML/CSS/JS, shown with pywebview) |
 | `ecoscribe/platform/windows/` | **Windows only**: keyboard hook, paste, tray and pill, UI Automation, Run key, named mutex |
 | `ecoscribe/platform/macos/` | **Mac only**: event tap, paste, menu bar and pill, Accessibility, LaunchAgent, mlx engine, system-audio tap |
+| `ecoscribe/platform/linux/` | **Linux only**: empty for now; Linux is being built as the third platform (tickets under dictado-dbae) |
 | `ecoscribe/platform/base.py` | The list of every OS-specific capability and where each platform has it |
 | `packaging/windows/`, `packaging/macos/` | Installer builds per OS (Inno Setup `.exe`, PyInstaller `.app` + `.dmg`); `packaging/speakers/` the speaker add-on |
 | `docs/` | User guides: getting started per OS, how-to pages, troubleshooting. A PR that changes the window or the pill updates them or says why not (`tools/docs_check.py`, in pr-shape) |
