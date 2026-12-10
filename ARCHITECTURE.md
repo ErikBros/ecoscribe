@@ -46,7 +46,8 @@ Paths are under `ecoscribe/` unless they say otherwise.
 - `platform/windows/`, `platform/macos/`: the OS code (key hook, paste, tray and pill drawing, audio routes,
   process tools, start at login). Shared modules such as `deliver.py`, `startup.py`, `context.py`, `ipc.py` and
   `winutil.py` pick the right one. `platform/linux/`: the third platform, empty until its dictado-dbae tickets land;
-  until then the shared modules pick the Windows half on every OS but macOS.
+  until then the shared modules pick the Windows half on every OS but macOS, so on Linux a test that reaches a
+  Windows- or macOS-only module skips, named (`tests/other_os.py`).
 
 Outside the package:
 
