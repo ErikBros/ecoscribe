@@ -98,11 +98,23 @@ def _keep_voice_test(folder: Path, name: str, rec: dict, text: str) -> None:
         out = {"text": text, "heard": (old or {}).get("heard", rec.get("text", "")),
                "lang": rec.get("lang"), "ts": rec.get("ts")}
         meta.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
-        for f in sorted(vt.glob("*.wav"), key=lambda f: f.stat().st_mtime)[:-VOICE_TESTS_MAX]:
-            f.unlink(missing_ok=True)
-            f.with_suffix(".json").unlink(missing_ok=True)
+        clips = list(vt.glob("*.wav"))
+        if len(clips) > VOICE_TESTS_MAX:
+            for f in sorted(clips, key=_clip_age)[:-VOICE_TESTS_MAX]:
+                f.unlink(missing_ok=True)
+                f.with_suffix(".json").unlink(missing_ok=True)
     except OSError:
         pass  # the edit itself went through; a test clip is a nice-to-have
+
+
+def _clip_age(wav: Path) -> tuple[float, str]:
+    """Oldest first: the clip's file time, then its record's time. Linux file times move in steps of a few ms, so
+    clips kept in one step tie on the first (dictado-hx6s)."""
+    try:
+        ts = str(json.loads(wav.with_suffix(".json").read_text(encoding="utf-8")).get("ts") or "")
+    except (OSError, ValueError, AttributeError):
+        ts = ""
+    return wav.stat().st_mtime, ts
 
 
 def merge(path: Path, rid: str, fields: dict) -> bool:
