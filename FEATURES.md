@@ -8,7 +8,7 @@ is being built (plan: `docs/plans/linux-port/plan.md`, tickets under dictado-dba
 - Something OS-specific goes in `ecoscribe/platform/base.py` **and** the platform table below, with
   each other platform done, a ticket (`dictado-xxx`), or "not needed" with the reason.
 - `tests/test_platform_contract.py` checks the platform table against the code on every test run
-  (and in CI on Windows and macOS), so it can't drift.
+  (and in CI on Windows, macOS and Linux), so it can't drift.
 
 ## Shared features
 

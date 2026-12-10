@@ -52,7 +52,7 @@ One codebase for Windows and macOS, with Linux on the way. Most of Ecoscribe (sp
 | `tests/` | pytest suite (`e2e/` real-desktop scenarios, `ui/` the window in jsdom) |
 | `tools/` | Builds, screenshots, benchmarks (`tools/mac_*` and `build_mac.py` are the Mac ones) |
 
-A capability added on one OS needs the other one done, a ticket, or a "not needed" reason; `tests/test_platform_contract.py` checks that against `platform/base.py` and FEATURES.md. GitHub Actions runs the unit tests on Windows and macOS for every pull request.
+A capability added on one OS needs the other one done, a ticket, or a "not needed" reason; `tests/test_platform_contract.py` checks that against `platform/base.py` and FEATURES.md. GitHub Actions runs the unit tests on Windows, macOS and Linux for every pull request; on Linux the tests that still need Windows or macOS skip.
 
 ## Build from source
 
@@ -78,7 +78,14 @@ tools/mac_check.sh            # the test suite
 python tools/build_mac.py     # Ecoscribe.app + Ecoscribe-<version>.dmg
 ```
 
-**Both:** `npm install && npm run smoke` tests the window's JavaScript. The speaker add-on builds separately (`packaging/speakers/`) and needs the gated `pyannote/speaker-diarization-community-1` weights from Hugging Face.
+**Linux** (being built, dictado-dbae): no app yet; the unit tests run with
+
+```bash
+pip install -r requirements-linux.txt pytest
+python -m pytest -q -m "not gpu and not win"   # tests that need Windows or macOS skip, named
+```
+
+**All:** `npm install && npm run smoke` tests the window's JavaScript. The speaker add-on builds separately (`packaging/speakers/`) and needs the gated `pyannote/speaker-diarization-community-1` weights from Hugging Face.
 
 ## Privacy
 
