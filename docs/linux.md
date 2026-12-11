@@ -19,6 +19,9 @@ dictation key is **Right Ctrl** here too. What isn't on Linux yet is listed at t
   nothing, add your user to the `input` group (`sudo usermod -aG input $USER`) and log in again.
 - **An NVIDIA card is optional.** With one (driver for CUDA 12 or newer), the speech models run on it; Ecoscribe
   downloads NVIDIA's cuBLAS libraries once (about 460 MB) on its first start. Without one, they run on the processor.
+- **Screen scaling above 100%:** in System Settings > Display & Monitor, set **Legacy applications (X11)** to
+  **Apply scaling themselves**. The pill is an X11 window; with "Scaled by the system" KDE stretches it and its
+  text looks soft. Log out and in once after changing it.
 - **Disk:** about 1 GB for the app, plus the speech models it downloads the first time each is needed.
 
 ## 2. Install

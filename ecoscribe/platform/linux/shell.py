@@ -45,7 +45,24 @@ def qimage(pil_img):
     _, QtGui, _ = qt()
     img = pil_img.convert("RGBA")
     data = img.tobytes("raw", "RGBA")
-    return QtGui.QImage(data, img.width, img.height, img.width * 4, QtGui.QImage.Format.Format_RGBA8888).copy()
+    q = QtGui.QImage(data, img.width, img.height, img.width * 4, QtGui.QImage.Format.Format_RGBA8888).copy()
+    q.setDevicePixelRatio(float(pil_img.info.get("scale", 1.0)))  # drawn for the screen's scale: shown 1:1
+    return q
+
+
+def logical(pil_img) -> tuple[int, int]:
+    """A pillart picture's size in logical px (the window's size): its pixels over the scale it was drawn for."""
+    k = float(pil_img.info.get("scale", 1.0))
+    return round(pil_img.width / k), round(pil_img.height / k)
+
+
+def match_screen_scale(app) -> float:
+    """Draw the pill for the screen's scale (dictado-dbae.20). Under KDE's "apply scaling themselves" XWayland reports
+    125% and Qt scales by 1.25: a picture drawn at 1x would be stretched and soft."""
+    screen = app.primaryScreen()
+    used = art.set_scale(screen.devicePixelRatio() if screen else 1.0)
+    log.info("pill drawn for screen scale %.2f", used)
+    return used
 
 
 class Root:
@@ -59,6 +76,7 @@ class Root:
         self.app.setQuitOnLastWindowClosed(False)
         self.app.setApplicationName("Ecoscribe")
         self.app.setDesktopFileName("ecoscribe")
+        match_screen_scale(self.app)
 
         class Invoker(QtCore.QObject):
             call = QtCore.Signal(object)
@@ -112,7 +130,7 @@ class PictureWindow:
                 p.fillRect(self.rect(), QtCore.Qt.GlobalColor.transparent)
                 if owner.image is not None:
                     p.setCompositionMode(QtGui.QPainter.CompositionMode.CompositionMode_SourceOver)
-                    p.drawImage(QtCore.QRect(0, 0, owner.image.width(), owner.image.height()), owner.image)
+                    p.drawImage(QtCore.QPointF(0, 0), owner.image)  # honours the image's device pixel ratio
                 p.end()
 
             def mousePressEvent(self, e):
@@ -162,7 +180,7 @@ class PictureWindow:
 
     def show_image(self, pil_img, x: int, y: int) -> None:
         self.image = qimage(pil_img)
-        self.w.setGeometry(int(x), int(y), self.image.width(), self.image.height())
+        self.w.setGeometry(int(x), int(y), *logical(pil_img))
         if not self.w.isVisible():
             self.w.show()
         self.w.update()
@@ -211,7 +229,8 @@ class Overlay:
     # --- drawing ---
     def _present(self, img) -> None:
         self._img = img
-        self.w, self.h = img.width - 2 * art.M, img.height - 2 * art.M
+        w, h = logical(img)
+        self.w, self.h = w - 2 * art.M, h - 2 * art.M
         if self._anchor and self.win.visible():
             x, y = self._origin()
             self.win.show_image(img, x, y)

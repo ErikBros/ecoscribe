@@ -133,3 +133,17 @@ def test_sounds_play_through_pipewire(tmp_path, monkeypatch):
     s.enabled = False
     s.play("stop")
     assert len(calls) == 1
+
+
+def test_pill_window_is_logical_size_at_125_percent(root):
+    """dictado-dbae.20: a picture drawn for 125% fills a window of the logical size, shown 1:1."""
+    from ecoscribe.platform.linux import shell
+    img = shell.art.busy(now=0)
+    try:
+        shell.art.set_scale(1.25)
+        big = shell.art.busy(now=0)
+    finally:
+        shell.art.set_scale(1)
+    assert all(abs(a - b) <= 3 for a, b in zip(shell.logical(big), img.size))  # text measures a hair wider when drawn larger
+    q = shell.qimage(big)
+    assert q.devicePixelRatio() == 1.25 and q.width() == big.width

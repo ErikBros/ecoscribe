@@ -66,3 +66,18 @@ def test_a_picked_language_shows_as_a_badge_while_recording():
     assert _has(picked, rgb, (w // 2, 0, w, h)) and not _has(plain, rgb, (plain.size[0] // 2, 0, plain.size[0], h))
     live = A.dictating(12, [0.3], None, live="some words", now=0.0, lang="EL")
     assert live.size == (A.LW + 2 * A.M, A.LH + 2 * A.M) and _has(live, rgb, (live.size[0] // 2, 0, live.size[0], A.RH))
+
+
+def test_drawn_for_a_125_percent_screen():
+    """dictado-dbae.20: on a 125% screen the picture is 1.25x the logical size and says so; back at 1 nothing changes."""
+    base = A.busy(now=0)
+    try:
+        assert A.set_scale(1.25) == 1.25
+        big = A.busy(now=0)
+        assert big.info["scale"] == 1.25
+        assert abs(big.width - base.width * 1.25) <= 6 and abs(big.height - base.height * 1.25) <= 2  # text a hair wider
+        assert A.glyph_image("doc", 38, 22, "#000000").width == round(38 * 1.25)
+    finally:
+        A.set_scale(1)
+    again = A.busy(now=0)
+    assert again.size == base.size and again.tobytes() == base.tobytes()
