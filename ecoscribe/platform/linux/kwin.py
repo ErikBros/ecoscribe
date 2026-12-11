@@ -20,7 +20,13 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 IFACE = "org.ecoscribe.Bridge"
-PLUGIN = "ecoscribe-bridge"
+PLUGIN = "ecoscribe-bridge"  # + the bridge's own D-Bus name: each process loads and unloads only its own script
+
+
+def plugin_name(service: str) -> str:
+    """The KWin script's name for one bridge (dictado-dbae.21): a second Ecoscribe process (a tool, a test) loading
+    the same name used to unload the running app's script and cut off its window reports."""
+    return f"{PLUGIN}-{service.rsplit('.', 1)[-1]}"
 
 SCRIPT = r"""
 const SVC = "%SERVICE%";
@@ -76,6 +82,7 @@ class Bridge(threading.Thread):
     def __init__(self, service: str | None = None, script_dir: Path | None = None):
         super().__init__(name="ecoscribe-kwin", daemon=True)
         self.service = service or f"org.ecoscribe.Bridge.p{os.getpid()}"
+        self.plugin = plugin_name(self.service)
         self.script_dir = script_dir
         self.active: dict | None = None
         self.windows: list[dict] = []
@@ -110,12 +117,12 @@ class Bridge(threading.Thread):
     def _load(self) -> None:
         from ..linux.sysutil import run_dir
         d = self.script_dir or run_dir()
-        path = Path(d) / f"{PLUGIN}.js"
+        path = Path(d) / f"{self.plugin}.js"
         path.write_text(SCRIPT.replace("%SERVICE%", self.service), encoding="utf-8")
         scripting = "org.kde.kwin.Scripting"
-        if self._kwin("/Scripting", scripting, "isScriptLoaded", "s", (PLUGIN,)).body[0]:
-            self._kwin("/Scripting", scripting, "unloadScript", "s", (PLUGIN,))  # an earlier run's, pointing elsewhere
-        sid = self._kwin("/Scripting", scripting, "loadScript", "ss", (str(path), PLUGIN)).body[0]
+        if self._kwin("/Scripting", scripting, "isScriptLoaded", "s", (self.plugin,)).body[0]:
+            self._kwin("/Scripting", scripting, "unloadScript", "s", (self.plugin,))  # this name's earlier load
+        sid = self._kwin("/Scripting", scripting, "loadScript", "ss", (str(path), self.plugin)).body[0]
         if sid < 0:
             raise RuntimeError("KWin refused the script")
         for obj in (f"/Scripting/Script{sid}", f"/{sid}"):  # Plasma 6, Plasma 5
@@ -166,7 +173,7 @@ class Bridge(threading.Thread):
         self._stop = True
         try:
             if self._ctl is not None:
-                self._kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", "s", (PLUGIN,))
+                self._kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", "s", (self.plugin,))
         except Exception:
             pass
 
