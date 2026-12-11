@@ -66,6 +66,8 @@ def names_from_text(texts, limit: int = MAX_NAMES) -> list[str]:
 
 if __import__("sys").platform == "darwin":  # Accessibility (ecoscribe/platform/macos/context.py)
     from .platform.macos.context import foreground_app as _app, foreground_title as _title, window_texts
+elif __import__("sys").platform.startswith("linux"):  # KWin (ecoscribe/platform/linux/context.py)
+    from .platform.linux.context import foreground_app as _app, foreground_title as _title, window_texts
 else:  # UI Automation (ecoscribe/platform/windows/context.py)
     from .platform.windows.context import foreground_title as _title, window_texts
     _app = None  # process names (slack.exe) aren't translated: the target name is enough

@@ -32,8 +32,10 @@ KNOWN = {
                                  "ecoscribe.platform.linux.claude_link"},
     "ecoscribe/commands.py": {"ecoscribe.platform.macos.commands", "ecoscribe.platform.windows.commands",
                               "ecoscribe.platform.linux.commands"},
-    "ecoscribe/context.py": {"ecoscribe.platform.macos.context", "ecoscribe.platform.windows.context"},
-    "ecoscribe/deliver.py": {"ecoscribe.platform.macos.deliver", "ecoscribe.platform.windows.deliver"},
+    "ecoscribe/context.py": {"ecoscribe.platform.macos.context", "ecoscribe.platform.windows.context",
+                             "ecoscribe.platform.linux.context"},
+    "ecoscribe/deliver.py": {"ecoscribe.platform.macos.deliver", "ecoscribe.platform.windows.deliver",
+                             "ecoscribe.platform.linux.deliver"},
     "ecoscribe/detect.py": {"ecoscribe.platform.macos.detect", "ecoscribe.platform.macos.procs",
                             "ecoscribe.platform.windows.detect"},
     "ecoscribe/diarize.py": {"ecoscribe.platform.macos.speakers", "ecoscribe.platform.windows.speakers",
@@ -64,6 +66,7 @@ KNOWN = {
     # key hook and its separate --hook process, and the Mac permission watcher. Picking them is its job; a
     # dispatcher would only forward the same names, and nothing else in the app needs them.
     "ecoscribe/__main__.py": {"ecoscribe.platform.linux.keyhook", "ecoscribe.platform.linux.shell",
+                              "ecoscribe.platform.linux.keys", "ecoscribe.platform.linux.kwin",
                               "ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
                               "ecoscribe.platform.macos.shell", "ecoscribe.platform.windows.hook",
                               "ecoscribe.platform.windows.shell"},

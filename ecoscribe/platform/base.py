@@ -33,22 +33,22 @@ CAPABILITIES: dict[str, dict] = {
     "Take back the last paste (\"scratch that\") and paste it again (dictation key + R)": {
         "windows": "ecoscribe.platform.windows.deliver:undo_paste,foreground_window",  # + hook.VK_REPASTE
         "macos": "ecoscribe.platform.macos.deliver:undo_paste,foreground_window",  # + keyhook.KC_REPASTE
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.deliver:undo_paste,foreground_window",
     },
     "Voice command Tab: press Tab after the text (\"next field\")": {  # dictado-dy55
         "windows": "ecoscribe.platform.windows.sendkeys:press_tab,VK_TAB",
         "macos": "ecoscribe.platform.macos.keys:press_tab,KC_TAB",
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.keys:press_tab,KC_TAB",
     },
     "Voice command Undo: \"undo that\" alone takes back the last dictation": {  # dictado-dy55, App.undo_last
         "windows": "ecoscribe.platform.windows.deliver:undo_paste,foreground_window",
         "macos": "ecoscribe.platform.macos.deliver:undo_paste,foreground_window",
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.deliver:undo_paste,foreground_window",
     },
     "Command mode (dictation key + E: say how to change the selection)": {
         "windows": "ecoscribe.platform.windows.deliver:copy_selection",  # + hook.VK_EDIT
         "macos": "ecoscribe.platform.macos.deliver:copy_selection",  # Cmd+C; keyhook.HookThread.action_keys
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.deliver:copy_selection",
     },
     "Command mode keys picked in Settings (the dictation key + a letter, or a combo)": {  # dictado-a1d
         "windows": "ecoscribe.platform.windows.hook:HookThread",  # HookThread.action_keys / edit_combo, --hook-edit
@@ -68,7 +68,7 @@ CAPABILITIES: dict[str, dict] = {
     "No text box at the stop: keep it on the clipboard, say so": {
         "windows": "ecoscribe.platform.windows.context:focus_kind,classify_focus",
         "macos": "ecoscribe.platform.macos.context:focus_kind,classify_focus",  # Accessibility: the focused element's role
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": ("ticket", "dictado-dbae.16"),
     },
     "Dark mode follows the system (Settings > Appearance: Match / Light / Dark)": {  # dictado-u9h
         "windows": "ecoscribe.platform.windows.desktop:system_dark",  # AppsUseLightTheme; the page: prefers-color-scheme
@@ -83,7 +83,7 @@ CAPABILITIES: dict[str, dict] = {
     "Which app gets the paste, read just before it (Style per app)": {  # dictado-h0m
         "windows": "ecoscribe.platform.windows.deliver:foreground_exe",  # + context.foreground_title for a browser tab
         "macos": "ecoscribe.platform.macos.context:foreground_app,app_key,foreground_title",  # bundle id, not the translated name
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.deliver:foreground_exe",
     },
     "Move the pill: drag it (dictating or the meeting chip), it stays there; double-click puts it back": {  # dictado-06i, dictado-dr5s
         "windows": "ecoscribe.platform.windows.shell:Overlay",  # Overlay.remember_at, _chip_mouse; meetui.Drag
@@ -98,7 +98,7 @@ CAPABILITIES: dict[str, dict] = {
     "Paste text where the cursor is": {
         "windows": "ecoscribe.platform.windows.deliver:deliver,set_clipboard_text",
         "macos": "ecoscribe.platform.macos.deliver:deliver,set_clipboard_text",
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.deliver:deliver,set_clipboard_text",
     },
     "Finish later: a put-off meeting save waits until nobody has used the computer for 2 minutes": {  # dictado-gzc3
         "windows": "ecoscribe.platform.windows.sysutil:idle_seconds",  # GetLastInputInfo
@@ -113,12 +113,12 @@ CAPABILITIES: dict[str, dict] = {
     "Copy a file to paste in another app (Meetings > Share in Slack)": {  # dictado-pnuy
         "windows": "ecoscribe.platform.windows.deliver:set_clipboard_files",  # CF_HDROP, as Explorer copies
         "macos": "ecoscribe.platform.macos.deliver:set_clipboard_files",  # file URLs, as Finder copies
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.deliver:set_clipboard_files",
     },
     "Names on your screen": {
         "windows": "ecoscribe.platform.windows.context:window_texts",
         "macos": "ecoscribe.platform.macos.context:window_texts",
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.context:window_texts",
     },
     "Speech engine on the GPU": {
         "windows": "ecoscribe.engine:Engine",  # faster-whisper / CTranslate2 on CUDA
@@ -238,12 +238,12 @@ CAPABILITIES: dict[str, dict] = {
     "Window title at the paste (who a dictation was for: people / AI app)": {
         "windows": "ecoscribe.platform.windows.context:foreground_title",  # GetWindowText of the foreground window
         "macos": "ecoscribe.platform.macos.context:foreground_title",  # AXFocusedWindow's AXTitle (desktop check: dictado-9jc.7)
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.context:foreground_title",
     },
     "App at the paste by a locale-independent id (people / AI app)": {
         "windows": ("not_needed", "process names (slack.exe) are the same in every language"),
         "macos": "ecoscribe.platform.macos.context:foreground_app",  # bundle id -> the English name coach knows (dictado-uee)
-        "linux": ("ticket", "dictado-dbae.5"),
+        "linux": "ecoscribe.platform.linux.context:foreground_app",
     },
     "Setup: permissions step (first run)": {
         "windows": ("not_needed", "Windows asks for no permission to listen, type or watch the keyboard"),
