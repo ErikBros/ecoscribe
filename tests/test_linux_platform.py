@@ -1,6 +1,7 @@
 """The Linux half of the basic contract (dictado-dbae.7): lock, idle clock, processes, sockets, desktop helpers,
 autostart, the Claude app's config, the XDG folders. Fakes only: no real input device, D-Bus or file manager."""
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -252,3 +253,30 @@ def test_window_app_identity():
     QtGui = pytest.importorskip("PySide6.QtGui")
     assert QtGui.QGuiApplication.desktopFileName() == "ecoscribe"
     assert QtGui.QGuiApplication.applicationName() == "Ecoscribe"
+
+
+@pytest.mark.skipif(not shutil.which("kwriteconfig6"), reason="KDE's kwriteconfig6")
+def test_title_bar_rule_only_when_the_pick_differs_from_the_desktop(tmp_path, monkeypatch):
+    """dictado-dbae.17: a KWin rule forces Breeze Dark/Light on Ecoscribe's window; picking the desktop's look removes it."""
+    import subprocess
+    from ecoscribe.platform.linux import desktop
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    sent = []
+
+    def run(cmd, **kw):
+        if cmd[0] == "dbus-send":  # never reconfigure the real KWin from a test
+            sent.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return subprocess.run(cmd, **kw)
+
+    rc = tmp_path / "kwinrulesrc"
+    rc.write_text("[General]\ncount=1\nrules=someone-else\n\n[someone-else]\nwmclass=other\n")
+    assert desktop.dark_title_bar("Ecoscribe", True, run=run, system=False, installed=lambda n: True)
+    text = rc.read_text()
+    assert "rules=someone-else,ecoscribe-title-bar" in text and "count=2" in text
+    assert "decocolor=BreezeDark" in text and "wmclass=ecoscribe" in text and "decocolorrule=2" in text
+    assert desktop.dark_title_bar("Ecoscribe", False, run=run, system=False, installed=lambda n: True)  # the desktop's look
+    text = rc.read_text()
+    assert "ecoscribe-title-bar" not in text and "rules=someone-else" in text and "count=1" in text
+    assert "wmclass=other" in text and len(sent) == 2
+    assert not desktop.dark_title_bar("Ecoscribe", True, run=run, system=False, installed=lambda n: False)
