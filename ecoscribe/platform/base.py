@@ -248,7 +248,7 @@ CAPABILITIES: dict[str, dict] = {
     "Setup: permissions step (first run)": {
         "windows": ("not_needed", "Windows asks for no permission to listen, type or watch the keyboard"),
         "macos": "ecoscribe.platform.macos.permissions:status,open_pane,DICTATION",  # Api.setup_info / open_permission
-        "linux": ("ticket", "dictado-dbae.15"),
+        "linux": "ecoscribe.platform.linux.access:status,rows,fix",
     },
     "Setup: speech model download with progress": {
         "windows": "ecoscribe.models:ensure_local,prepare,is_ready",  # progress from the HF blobs (dictado-zpz)

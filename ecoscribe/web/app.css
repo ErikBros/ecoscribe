@@ -686,6 +686,11 @@ select:hover { border-color: var(--line-strong); }
 .s-row-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .s-row-text strong { font-weight: 600; }
 .s-ok { color: var(--aegean); font-weight: 700; white-space: nowrap; }
+.s-diy { margin-top: 12px; }  /* Linux keyboard access: the terminal line, folded (dictado-dbae.15) */
+.s-diy summary { cursor: pointer; color: var(--ink-soft); font-size: var(--fs-xs); }
+.s-cmd { display: flex; gap: 10px; align-items: center; margin: 10px 0 6px; }
+.s-cmd code { flex: 1; padding: 10px 12px; border-radius: var(--radius-menu); background: var(--well); color: var(--ink); font-size: var(--fs-ui); user-select: all; }
+.s-note { color: var(--ink-soft); font-size: var(--fs-xs); max-width: 22ch; text-align: right; }
 .s-tag { margin-left: 6px; padding: 2px 7px; border-radius: var(--radius-pill); background: var(--paper); border: 1px solid var(--line); font-size: var(--fs-tiny); font-weight: 600; color: var(--ink-soft); vertical-align: 1px; }
 .s-tag.req { background: var(--aegean-soft); border-color: transparent; color: var(--aegean); }
 .s-model input { width: 17px; height: 17px; accent-color: var(--aegean); flex: none; }
