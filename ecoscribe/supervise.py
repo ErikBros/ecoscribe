@@ -43,8 +43,8 @@ GAVE_UP_TITLE = "Ecoscribe"
 
 
 def gave_up_text(plat: str = sys.platform) -> str:
-    """The give-up message: Start menu on Windows, Applications on macOS."""
-    where = "Applications" if plat == "darwin" else "the Start menu"
+    """The give-up message: Start menu on Windows, Applications on macOS, the app menu on Linux."""
+    where = "Applications" if plat == "darwin" else "the app menu" if plat.startswith("linux") else "the Start menu"
     return f"Ecoscribe stopped after {MAX_CRASHES} crashes. Start it from {where}; a report for Claude is in this folder"
 
 
@@ -300,6 +300,10 @@ class MacProc:
             pass
 
 
+class LinuxProc(MacProc):
+    """Linux: the pid as the handle, SIGKILL and the SIGUSR1 stack snapshot, as on macOS."""
+
+
 def running() -> bool:
     """Is a watchdog already up? (its named mutex exists)"""
     from . import winutil
@@ -324,8 +328,8 @@ def main() -> int:
     winutil.setup_logging(data / "supervisor.log", logging.INFO)
     if not winutil.single_instance(MUTEX):
         return 0
-    mac = sys.platform == "darwin"
-    sup = Supervisor(data, spawn=ipc.spawn, proc=MacProc() if mac else WinProc(), log_path=data / "ecoscribe.log",
+    proc = MacProc() if sys.platform == "darwin" else LinuxProc() if sys.platform.startswith("linux") else WinProc()
+    sup = Supervisor(data, spawn=ipc.spawn, proc=proc, log_path=data / "ecoscribe.log",
                      config_path=paths.config_path(), version=__version__, hang_s=HANG_S, tell=tell_user)
     log.info("watchdog %s up pid=%d", __version__, os.getpid())
     r = sup.run()

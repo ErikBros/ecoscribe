@@ -52,10 +52,15 @@ def ask_page(page: str) -> None:
 if sys.platform == "darwin":  # macOS: same names over Unix sockets (ecoscribe/platform/macos/ipc.py)
     from .platform.macos.ipc import (RELOAD_EVENT, UI_FOCUS, UI_MUTEX, UI_TITLE, ReloadWatcher, _package_parent,  # noqa: F811,F401
                           focus_listener, focus_ui, open_ui, self_command, signal_reload, spawn)
+elif sys.platform.startswith("linux"):  # Unix sockets as on macOS, /proc (ecoscribe/platform/linux/ipc.py)
+    from .platform.linux.ipc import (RELOAD_EVENT, UI_FOCUS, UI_MUTEX, UI_TITLE, ReloadWatcher, _package_parent,  # noqa: F811,F401
+                          end_stale_ui, focus_listener, focus_ui, open_ui, self_command, signal_reload, spawn)
 else:  # named events, FindWindow (ecoscribe/platform/windows/ipc.py)
     from .platform.windows.ipc import ReloadWatcher, end_stale_ui, focus_ui, signal_reload, spawn  # noqa: F401
 
 if sys.platform == "darwin":  # pids and signals; the stop event is a no-op (the worker stops on DIR/stop)
     from .platform.macos.procs import PidProc, StopEvent, attach_pid  # noqa: F401
+elif sys.platform.startswith("linux"):  # /proc; the stop event is a no-op as on macOS
+    from .platform.linux.procs import PidProc, StopEvent, attach_pid  # noqa: F401
 else:  # kernel32 handles, the named stop event
     from .platform.windows.procs import PidProc, StopEvent, attach_pid  # noqa: F401

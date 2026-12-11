@@ -82,8 +82,8 @@ def test_startup_command_only_when_frozen(monkeypatch):
     assert startup.app_command() is None
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", r"C:\Apps\Ecoscribe\Ecoscribe.exe")
-    want = r"C:\Apps\Ecoscribe\Ecoscribe.exe" if sys.platform == "darwin" else '"C:\\Apps\\Ecoscribe\\Ecoscribe.exe"'
-    assert startup.app_command() == want  # a LaunchAgent takes the bare path, the Run key a quoted one
+    want = r"C:\Apps\Ecoscribe\Ecoscribe.exe" if sys.platform != "win32" else '"C:\\Apps\\Ecoscribe\\Ecoscribe.exe"'
+    assert startup.app_command() == want  # a LaunchAgent and an autostart file take the bare path, the Run key a quoted one
 
 
 from ecoscribe.__main__ import decide_launch

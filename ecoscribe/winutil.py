@@ -20,6 +20,9 @@ def setup_logging(path: Path, level: int = logging.INFO) -> None:
 if sys.platform == "darwin":  # macOS: file lock, no CUDA/DPI, os._exit (ecoscribe/platform/macos/sysutil.py)
     from .platform.macos.procs import alive as pid_alive  # noqa: F401
     from .platform.macos.sysutil import add_cuda_dll_dirs, full_speed, gpu_taken_by, hard_exit, held, idle_seconds, release_instance, set_dpi_aware, single_instance  # noqa: F401
+elif sys.platform.startswith("linux"):  # file lock as on macOS, idle time from the input devices (ecoscribe/platform/linux/sysutil.py)
+    from .platform.linux.procs import alive as pid_alive  # noqa: F401
+    from .platform.linux.sysutil import add_cuda_dll_dirs, full_speed, gpu_taken_by, hard_exit, held, idle_seconds, release_instance, set_dpi_aware, single_instance  # noqa: F401
 else:  # named mutex, CUDA DLL dirs, TerminateProcess (ecoscribe/platform/windows/sysutil.py)
     from .platform.windows.procs import alive as pid_alive  # noqa: F401
     from .platform.windows.sysutil import add_cuda_dll_dirs, full_speed, gpu_taken_by, hard_exit, held, idle_seconds, release_instance, set_dpi_aware, single_instance  # noqa: F401
@@ -30,6 +33,8 @@ def gave_up_notice(text: str, path: str, title: str = "Ecoscribe", plat: str = s
     `plat` picks the side, so a test can show the other platform's notice; errors are logged there, never raised."""
     if plat == "darwin":
         from .platform.macos.desktop import gave_up_notice as notice
+    elif plat.startswith("linux"):
+        from .platform.linux.desktop import gave_up_notice as notice
     else:
         from .platform.windows.desktop import gave_up_notice as notice
     notice(text, path, title)

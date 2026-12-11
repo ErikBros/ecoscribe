@@ -60,5 +60,7 @@ def connect(files: list[Path], entry: dict) -> list[Path]:
 
 if sys.platform == "darwin":  # ~/Library/Application Support/Claude (ecoscribe/platform/macos/claude_link.py)
     from .platform.macos.claude_link import config_files  # noqa: F401
+elif sys.platform.startswith("linux"):  # ~/.config/Claude (ecoscribe/platform/linux/claude_link.py)
+    from .platform.linux.claude_link import config_files  # noqa: F401
 else:  # %APPDATA%\\Claude and the Store build's LocalCache (ecoscribe/platform/windows/claude_link.py)
     from .platform.windows.claude_link import config_files  # noqa: F401

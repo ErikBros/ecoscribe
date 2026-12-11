@@ -57,7 +57,7 @@ def test_get_settings_defaults_and_options(api):
         assert s["values"]["hotkey"] == "rctrl"
         assert s["values"]["mic"] == ""  # a fresh install uses the Windows default mic
         assert {"value": "rctrl", "label": "Right Ctrl (recommended)"} in s["options"]["hotkeys"]
-        assert s["options"]["mics"][0] == {"value": "", "label": "Windows default"}
+        assert s["options"]["mics"][0] == {"value": "", "label": "System default" if sys.platform.startswith("linux") else "Windows default"}
         assert {"value": "Microphone (Anker PowerConf C20", "label": "Anker PowerConf C20"} in s["options"]["mics"]
 
 

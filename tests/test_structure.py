@@ -28,8 +28,10 @@ OS_FOLDERS = SIDES + ("linux",)  # Linux, the third platform since dictado-hx6s:
 # - stragglers: shared modules that keep a direct import, each with its reason in the comment above its entry.
 KNOWN = {
     # --- dispatcher modules ---
-    "ecoscribe/claude_link.py": {"ecoscribe.platform.macos.claude_link", "ecoscribe.platform.windows.claude_link"},
-    "ecoscribe/commands.py": {"ecoscribe.platform.macos.commands", "ecoscribe.platform.windows.commands"},
+    "ecoscribe/claude_link.py": {"ecoscribe.platform.macos.claude_link", "ecoscribe.platform.windows.claude_link",
+                                 "ecoscribe.platform.linux.claude_link"},
+    "ecoscribe/commands.py": {"ecoscribe.platform.macos.commands", "ecoscribe.platform.windows.commands",
+                              "ecoscribe.platform.linux.commands"},
     "ecoscribe/context.py": {"ecoscribe.platform.macos.context", "ecoscribe.platform.windows.context"},
     "ecoscribe/deliver.py": {"ecoscribe.platform.macos.deliver", "ecoscribe.platform.windows.deliver"},
     "ecoscribe/detect.py": {"ecoscribe.platform.macos.detect", "ecoscribe.platform.macos.procs",
@@ -38,14 +40,18 @@ KNOWN = {
     # the one door to the Mac-only mlx engine; models.py and transcribe.py go through engine.mlx_engine()
     "ecoscribe/engine.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/hotkeys.py": {"ecoscribe.platform.macos.keymap"},
-    "ecoscribe/ipc.py": {"ecoscribe.platform.macos.ipc", "ecoscribe.platform.windows.ipc",
+    "ecoscribe/ipc.py": {"ecoscribe.platform.macos.ipc", "ecoscribe.platform.windows.ipc", "ecoscribe.platform.linux.ipc",
+                         "ecoscribe.platform.linux.procs",
                          # the meeting worker's handles: adopt by pid, the stop event (dictado-xxea, from meetings.py)
                          "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs"},
     "ecoscribe/meeting.py": {"ecoscribe.platform.macos.audio_route", "ecoscribe.platform.macos.systap",
                              "ecoscribe.platform.windows.audio_route"},
     "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
-    "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup"},
+    "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup",
+                             "ecoscribe.platform.linux.startup"},
     "ecoscribe/winutil.py": {"ecoscribe.platform.macos.sysutil", "ecoscribe.platform.windows.sysutil",
+                             "ecoscribe.platform.linux.sysutil", "ecoscribe.platform.linux.procs",
+                             "ecoscribe.platform.linux.desktop",
                              # pid_alive and the watchdog's give-up notice (dictado-xxea, from supervise.py)
                              "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs",
                              "ecoscribe.platform.macos.desktop", "ecoscribe.platform.windows.desktop"},
@@ -63,7 +69,7 @@ KNOWN = {
     # winutil.py), so window.py picks them in its one platform block, as a dispatcher would. The Mac permission rows
     # in Settings (status and asking, macOS only) have no Windows half to dispatch to.
     "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
-                            "ecoscribe.platform.windows.desktop"},
+                            "ecoscribe.platform.windows.desktop", "ecoscribe.platform.linux.desktop"},
 }
 
 
