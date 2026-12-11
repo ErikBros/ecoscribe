@@ -166,7 +166,7 @@ CAPABILITIES: dict[str, dict] = {
         "linux": "ecoscribe.platform.linux.shell:Tray,Overlay,PromptWindow",
     },
     "Smooth pill: see-through corners, a soft shadow, the app's font": {
-        "windows": "ecoscribe.platform.windows.pillart:dictating,busy,notice,meeting_chip,meeting_open",  # dictado-acm
+        "windows": "ecoscribe.pillart:dictating,busy,notice,meeting_chip,meeting_open",  # dictado-acm
         "macos": "ecoscribe.platform.macos.shell:font,Overlay,PromptWindow",  # AppKit + the window shadow; Hanken Grotesk (dictado-vx1)
         "linux": "ecoscribe.platform.linux.shell:PictureWindow,Overlay",
     },
