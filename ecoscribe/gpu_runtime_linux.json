@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "asset": "ecoscribe-gpu-runtime-linux-1.zip",
+  "url": "https://github.com/ErikBros/ecoscribe/releases/download/gpu-runtime-linux-1/ecoscribe-gpu-runtime-linux-1.zip",
+  "size": 456421577,
+  "sha256": "c958245d82ffabe54ac1c0202cbf556ba1d84eb82ac1b95caa915923458bc1b0",
+  "min_driver": 12000,
+  "files": {
+    "nvidia/cublas/lib/libcublas.so.12": {
+      "size": 105140976,
+      "sha256": "9b6997d8ac06badb59b90fd08cb89b1f807576306f6b0d762f3e72000b69d260"
+    },
+    "nvidia/cublas/lib/libcublasLt.so.12": {
+      "size": 749169616,
+      "sha256": "fbbf5c66fcc42c4eb6e56a7cb40be3936edbf0d08e757761e95c84afb9606cb6"
+    }
+  },
+  "made_by": "tools/runtime_pack.py --os linux --new; upload the zip once as release gpu-runtime-linux-1"
+}

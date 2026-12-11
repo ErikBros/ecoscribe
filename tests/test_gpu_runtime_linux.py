@@ -262,3 +262,15 @@ def test_tiny_runs_on_cuda_with_only_cublas_preloaded(fresh):
     libs = rt.loaded_libs()
     assert any(n.startswith("libcublas.so") for n in libs) and any(n.startswith("libcublasLt") for n in libs)
     assert not any(n.startswith("libcudnn") for n in libs)
+
+
+def test_the_published_linux_pack_is_described(monkeypatch):
+    """dictado-dbae.14: the manifest names release gpu-runtime-linux-<N>, cuBLAS only, and the start-up hook opens
+    it (Windows adds its DLL folders at the same call)."""
+    m = rt.manifest(platform="linux")
+    assert m and m["url"].endswith(f"/gpu-runtime-linux-{m['version']}/ecoscribe-gpu-runtime-linux-{m['version']}.zip")
+    assert sorted(m["files"]) == ["nvidia/cublas/lib/libcublas.so.12", "nvidia/cublas/lib/libcublasLt.so.12"]
+    if sys.platform.startswith("linux"):
+        from ecoscribe.platform.linux import sysutil
+        monkeypatch.setattr(rt, "preload", lambda: ["/x/libcublasLt.so.12"])
+        assert sysutil.add_cuda_dll_dirs() == ["/x/libcublasLt.so.12"]
