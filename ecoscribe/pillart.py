@@ -1,8 +1,9 @@
 """The pill drawn as a picture (dictado-acm): smooth edges, real transparency, a soft shadow and
 the app's own font (Hanken Grotesk, the window's font).
 
-Each state is a function that returns an RGBA image; shell.Overlay hands it to a layered window
-(UpdateLayeredWindow), so the corners are truly see-through and nothing is a colour key. Drawn at
+Each state is a function that returns an RGBA image; Windows' shell.Overlay hands it to a layered window
+(UpdateLayeredWindow), so the corners are truly see-through and nothing is a colour key; Linux's shell.Overlay paints
+it in a see-through Qt window (dictado-dbae.6). Shared code since then: no OS calls here. Drawn at
 SS times the size and scaled down, which gives the round ends, dots and bars their anti-aliasing.
 The image is the pill plus M pixels on every side for the shadow; the window is that size.
 Same layout as the canvas pill A (dictado-v5g) it replaces: only how it is drawn changed.
@@ -15,17 +16,18 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from ... import glyphs
-from ... import palette as P
-from ...notice import Notice
+from . import glyphs
+from . import palette as P
+from .notice import Notice
 
 SS = 3  # drawn 3x, scaled down: anti-aliased shapes
 M = 14  # room around the pill for its shadow
 BODY_ALPHA = 238  # the ink body lets a hint of what's behind through; text and dots are solid
 SHADOW = (0, 0, 0, 92)  # the shadow's darkest, under the middle of the pill
 SHADOW_BLUR, SHADOW_DY = 7, 3
-FONT = Path(__file__).resolve().parents[2] / "web" / "fonts" / "hanken-grotesk-latin-wght-normal.woff2"
+FONT = Path(__file__).resolve().parent / "web" / "fonts" / "hanken-grotesk-latin-wght-normal.woff2"
 FALLBACK = ("segoeui.ttf", "segoeuib.ttf")  # if the app's font can't be read: Windows' own
+FALLBACK_LINUX = ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")  # ... or the common Linux sans
 
 RH = 40  # every capsule is 40 tall (pill A); the live line makes the dictating one taller
 WAVE_N, WAVE_W = 24, 130
@@ -46,7 +48,12 @@ def font(size: float, weight: int = 400) -> ImageFont.FreeTypeFont:
         f.set_variation_by_axes([weight])
         return f
     except (OSError, ValueError):
-        return ImageFont.truetype(FALLBACK[weight >= 600], round(size * SS))
+        for name in (FALLBACK[weight >= 600], FALLBACK_LINUX[weight >= 600]):
+            try:
+                return ImageFont.truetype(name, round(size * SS))
+            except OSError:
+                pass
+        return ImageFont.load_default(round(size * SS))
 
 
 def measure(text: str, size: float, weight: int = 400) -> float:

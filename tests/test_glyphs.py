@@ -44,7 +44,7 @@ def test_every_prompt_and_notice_icon_has_a_glyph():
 @pytest.mark.parametrize("name", list(glyphs.GLYPHS))
 def test_the_windows_picture_draws_it_smooth_on_a_clear_sheet(name):
     pytest.importorskip("PIL")
-    from ecoscribe.platform.windows import pillart as A
+    from ecoscribe import pillart as A
     im = A.glyph_image(name, 38, 22, "#9fb4c7", 1.8)
     assert im.mode == "RGBA" and im.size == (38, 38)
     alpha = im.getchannel("A")

@@ -23,12 +23,12 @@ CAPABILITIES: dict[str, dict] = {
     "Hotkey (tap / hold / combo, Esc cancel)": {
         "windows": "ecoscribe.platform.windows.hook:HookThread",
         "macos": "ecoscribe.platform.macos.keyhook:HookThread",
-        "linux": ("ticket", "dictado-dbae.3"),
+        "linux": "ecoscribe.platform.linux.keyhook:HookThread",
     },
     "Language key (dictation key + L picks the next language)": {
         "windows": "ecoscribe.platform.windows.hook:VK_LANG",
         "macos": "ecoscribe.platform.macos.keyhook:KC_LANG,HookThread",  # Right Command + L
-        "linux": ("ticket", "dictado-dbae.3"),
+        "linux": "ecoscribe.platform.linux.keyhook:HookThread",
     },
     "Take back the last paste (\"scratch that\") and paste it again (dictation key + R)": {
         "windows": "ecoscribe.platform.windows.deliver:undo_paste,foreground_window",  # + hook.VK_REPASTE
@@ -53,7 +53,7 @@ CAPABILITIES: dict[str, dict] = {
     "Command mode keys picked in Settings (the dictation key + a letter, or a combo)": {  # dictado-a1d
         "windows": "ecoscribe.platform.windows.hook:HookThread",  # HookThread.action_keys / edit_combo, --hook-edit
         "macos": "ecoscribe.platform.macos.keyhook:HookThread",  # HookThread.action_keys / edit_combo
-        "linux": ("ticket", "dictado-dbae.3"),
+        "linux": "ecoscribe.platform.linux.keyhook:HookThread",
     },
     "Command mode in the user's writing style (a .md or .txt style file)": {  # dictado-jq7p, shared code
         "windows": "ecoscribe.command_mode:style_text",
@@ -63,7 +63,7 @@ CAPABILITIES: dict[str, dict] = {
     "Numpad Enter as a second dictation key": {
         "windows": "ecoscribe.platform.windows.hook:HookThread",  # HookThread.numpad_alias
         "macos": "ecoscribe.platform.macos.keyhook:HookThread",  # HookThread.numpad_alias (keycode 76)
-        "linux": ("ticket", "dictado-dbae.3"),
+        "linux": "ecoscribe.platform.linux.keyhook:HookThread",
     },
     "No text box at the stop: keep it on the clipboard, say so": {
         "windows": "ecoscribe.platform.windows.context:focus_kind,classify_focus",
@@ -88,7 +88,7 @@ CAPABILITIES: dict[str, dict] = {
     "Move the pill: drag it (dictating or the meeting chip), it stays there; double-click puts it back": {  # dictado-06i, dictado-dr5s
         "windows": "ecoscribe.platform.windows.shell:Overlay",  # Overlay.remember_at, _chip_mouse; meetui.Drag
         "macos": "ecoscribe.platform.macos.shell:Overlay",  # Overlay.remember_at, _pill_mouse; meetui.Drag (dictado-8dy)
-        "linux": ("ticket", "dictado-dbae.6"),
+        "linux": "ecoscribe.platform.linux.shell:Overlay",
     },
     "Which mic and output a call app uses (the meeting follows the call, the page shows it)": {  # dictado-s1a, 297, c7v
         "windows": "ecoscribe.platform.windows.audio_route:call_devices,sessions",  # each app's audio session per device
@@ -163,17 +163,17 @@ CAPABILITIES: dict[str, dict] = {
     "Tray / menu bar, pill and prompt box": {
         "windows": "ecoscribe.platform.windows.shell:Tray,Overlay,PromptWindow",
         "macos": "ecoscribe.platform.macos.shell:Tray,Overlay,PromptWindow",
-        "linux": ("ticket", "dictado-dbae.6"),
+        "linux": "ecoscribe.platform.linux.shell:Tray,Overlay,PromptWindow",
     },
     "Smooth pill: see-through corners, a soft shadow, the app's font": {
-        "windows": "ecoscribe.platform.windows.pillart:dictating,busy,notice,meeting_chip,meeting_open",  # dictado-acm
+        "windows": "ecoscribe.pillart:dictating,busy,notice,meeting_chip,meeting_open",  # dictado-acm
         "macos": "ecoscribe.platform.macos.shell:font,Overlay,PromptWindow",  # AppKit + the window shadow; Hanken Grotesk (dictado-vx1)
-        "linux": ("ticket", "dictado-dbae.6"),
+        "linux": "ecoscribe.platform.linux.shell:PictureWindow,Overlay",
     },
     "Live text on the pill while dictating": {
         "windows": "ecoscribe.platform.windows.shell:Overlay",  # Overlay.live: two lines under the timer
         "macos": "ecoscribe.platform.macos.shell:Overlay",  # Overlay.live: a 460x84 box, the newest two lines under the timer
-        "linux": ("ticket", "dictado-dbae.6"),
+        "linux": "ecoscribe.platform.linux.shell:Overlay",
     },
     "Speakers pass during a call (when the GPU has room)": {
         "windows": "ecoscribe.platform.windows.speakers:gpu_room",  # nvidia-smi free memory >= 3 GB
@@ -208,7 +208,7 @@ CAPABILITIES: dict[str, dict] = {
     "A frozen app can't lag the computer's input": {
         "windows": "ecoscribe.platform.windows.hook:HookClient",  # hooks in their own process
         "macos": ("not_needed", "macOS times out a stuck event tap by itself and Ecoscribe re-enables it"),
-        "linux": ("ticket", "dictado-dbae.3"),
+        "linux": "ecoscribe.platform.linux.keyhook:HookClient",
     },
     "Speakers + Remember voices (add-on)": {
         "windows": "ecoscribe.platform.windows.speakers:addon_exe",  # the old Dictado Speakers still found
@@ -248,7 +248,7 @@ CAPABILITIES: dict[str, dict] = {
     "Setup: permissions step (first run)": {
         "windows": ("not_needed", "Windows asks for no permission to listen, type or watch the keyboard"),
         "macos": "ecoscribe.platform.macos.permissions:status,open_pane,DICTATION",  # Api.setup_info / open_permission
-        "linux": ("ticket", "dictado-dbae.3"),
+        "linux": ("ticket", "dictado-dbae.15"),
     },
     "Setup: speech model download with progress": {
         "windows": "ecoscribe.models:ensure_local,prepare,is_ready",  # progress from the HF blobs (dictado-zpz)

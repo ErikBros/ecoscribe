@@ -8,7 +8,7 @@ import pytest
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="platform/windows is never imported on macOS")
 pytest.importorskip("PIL")
 from ecoscribe.notice import notice  # noqa: E402
-from ecoscribe.platform.windows import pillart as A  # noqa: E402
+from ecoscribe import pillart as A  # noqa: E402
 
 VIEW = {"label": "Taking notes 0:05", "short": "0:05", "line": "the newest words", "busy": False}
 
