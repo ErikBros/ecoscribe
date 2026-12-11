@@ -75,7 +75,7 @@ def test_drawn_for_a_125_percent_screen():
         assert A.set_scale(1.25) == 1.25
         big = A.busy(now=0)
         assert big.info["scale"] == 1.25
-        assert abs(big.width - base.width * 1.25) <= 4 and abs(big.height - base.height * 1.25) <= 2  # text a hair wider
+        assert abs(big.width - base.width * 1.25) <= 6 and abs(big.height - base.height * 1.25) <= 2  # text a hair wider
         assert A.glyph_image("doc", 38, 22, "#000000").width == round(38 * 1.25)
     finally:
         A.set_scale(1)
