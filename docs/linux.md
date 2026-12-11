@@ -46,12 +46,13 @@ settings, history and transcripts stay. Running a newer `install.sh` by hand doe
 
 **Start at login** is a switch in Settings > General.
 
-**Who said what in a meeting** needs the speaker add-on, a separate download because it is large (about 1.7 GB;
-5 GB unpacked). Download **`Ecoscribe-Speakers-<version>-linux-x86_64.tar.xz`** from
-[Releases](https://github.com/ErikBros/ecoscribe/releases), unpack it and run its installer, no `sudo`:
+**Who said what in a meeting** needs the speaker add-on, a separate download because it is large (about 2.3 GB in
+two parts; 4.4 GB unpacked). From [its release](https://github.com/ErikBros/ecoscribe/releases/tag/speakers-1.2.0)
+download both **`Ecoscribe-Speakers-<version>-linux-x86_64.tar.xz.part1`** and **`.part2`** into one folder, then
+join and unpack them and run the installer, no `sudo`:
 
 ```sh
-tar -xJf Ecoscribe-Speakers-*-linux-x86_64.tar.xz
+cat Ecoscribe-Speakers-*-linux-x86_64.tar.xz.part* | tar -xJf -
 ./Ecoscribe-Speakers-*-linux-x86_64/install.sh
 ```
 
