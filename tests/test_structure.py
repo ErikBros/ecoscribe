@@ -80,7 +80,8 @@ KNOWN = {
     # winutil.py), so window.py picks them in its one platform block, as a dispatcher would. The Mac permission rows
     # in Settings (status and asking, macOS only) have no Windows half to dispatch to.
     "ecoscribe/window.py": {"ecoscribe.platform.macos.desktop", "ecoscribe.platform.macos.permissions",
-                            "ecoscribe.platform.windows.desktop", "ecoscribe.platform.linux.desktop"},
+                            "ecoscribe.platform.windows.desktop", "ecoscribe.platform.linux.desktop",
+                            "ecoscribe.platform.linux.access"},  # setup's keyboard-access step (dbae.15), as the Mac's
 }
 
 

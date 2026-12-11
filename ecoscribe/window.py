@@ -1561,19 +1561,26 @@ class Api:
         rows = models.setup_models(c.whisper, langs, cpu=cpu) + models.cpu_choices(langs, cpu)
         for m in rows:
             m["ready"] = models.is_ready(m["name"])
-        perms = []
+        perms, fix_command = [], ""
         if sys.platform == "darwin":
             from .platform.macos import permissions
             st = permissions.status()
             perms = [{"key": k, "label": permissions.PANES[k][0], "granted": bool(st.get(k)),
                       "ask": not st.get(k) and permissions.can_ask(k)} for k in permissions.DICTATION]
-        return {"models": rows, "permissions": perms}
+        elif sys.platform.startswith("linux"):  # the dictation key and typing (dictado-dbae.15): only when one is missing
+            from .platform.linux import access
+            perms, fix_command = access.rows(), access.COMMAND
+        return {"models": rows, "permissions": perms, "fix_command": fix_command}
 
     def open_permission(self, key: str) -> dict:
         if sys.platform == "darwin":
             from .platform.macos import permissions
             if key in permissions.PANES:
                 return {"ok": True, "did": permissions.ask_or_open(key)}
+        if sys.platform.startswith("linux"):  # one fix for both rows, behind the system's password prompt
+            from .platform.linux import access
+            if key in access.KEYS:
+                return access.fix()
         return {"ok": False}
 
     def setup_models_start(self, names: list) -> dict:
