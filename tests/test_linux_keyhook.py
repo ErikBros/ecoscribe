@@ -146,3 +146,109 @@ def test_hook_args_carry_the_settings():
     a = c._hook_args()
     assert a[:2] == ["--hook", "0"] and "--hook-numenter" in a
     assert a[a.index("--hook-combo") + 1] == "ctrl+shift+d" and a[a.index("--hook-edit") + 1] == "ctrl+shift+e"
+
+
+class Ev:
+    def __init__(self, code, value, ts, typ=1):
+        self.type, self.code, self.value, self._ts = typ, code, value, ts
+
+    def timestamp(self):
+        return self._ts
+
+
+class Dev:
+    """A grabbed keyboard: what it reads, what is written to it, grab state."""
+    name = "Test keyboard"
+
+    def __init__(self, events):
+        self.events, self.written, self.grabbed = list(events), [], True
+
+    def read(self):
+        evs, self.events = self.events, []
+        return evs
+
+    def write(self, typ, code, value):
+        self.written.append((typ, code, value))
+
+    def ungrab(self):
+        self.grabbed = False
+
+
+class Twin:
+    def __init__(self):
+        self.written, self.closed = [], False
+
+    def write(self, typ, code, value):
+        self.written.append((typ, code, value))
+
+    def close(self):
+        self.closed = True
+
+
+def grabbed(events, at=100.0):
+    h, got = hook(grab=True)
+    dev, ui = Dev(events), Twin()
+    entry = {"dev": dev, "kind": "keyboard", "ui": ui, "down": set(), "grabbed_at": at}
+    return h, got, entry, dev, ui
+
+
+def test_keys_after_the_grab_pass_through_the_twin():
+    h, got, entry, dev, ui = grabbed([Ev(KEY_A, 1, 101.0), Ev(KEY_A, 0, 101.1)])
+    h._pump(entry)
+    assert [w for w in ui.written if w[0] == 1] == [(1, KEY_A, 1), (1, KEY_A, 0)]
+    assert dev.grabbed and dev.written == [] and entry["down"] == set()
+
+
+def test_events_from_before_the_grab_are_not_passed_on_again():
+    """dictado-dbae.18: the desktop got them from the real keyboard already; the twin repeating them would count the
+    key down twice."""
+    h, got, entry, dev, ui = grabbed([Ev(KEY_A, 1, 99.9), Ev(0, 0, 99.9, typ=0)])
+    h._pump(entry)
+    assert ui.written == [] and ("down", ord("A"), got[0][2]) == got[0]  # our rules still saw it
+
+
+def test_a_key_released_that_the_grab_never_saw_go_down_is_released_for_the_desktop():
+    """dictado-dbae.18: a key down before the grab and up after it (held through it, or pressed in the gap) stays down
+    for the desktop, which then drops that key from the twin for good: let go and put it down and up on the real
+    keyboard, so the desktop sees it come up; grab again at the next scan."""
+    h, got, entry, dev, ui = grabbed([Ev(KEY_A, 1, 99.9), Ev(KEY_A, 2, 100.2), Ev(KEY_A, 0, 100.3),
+                                      Ev(0, 0, 100.3, typ=0)])
+    h._pump(entry)
+    assert not dev.grabbed and ui.closed and entry["ui"] is None
+    assert [w for w in ui.written if w[0] == 1] == []  # neither the repeat nor the up went through the twin
+    assert dev.written == [(1, KEY_A, 1), (0, 0, 0), (1, KEY_A, 0), (0, 0, 0)]
+    assert [g[:2] for g in got] == [("down", ord("A")), ("up", ord("A"))]  # our rules saw it go down and up
+    dev.events = [Ev(KEY_A, 1, 100.4), Ev(KEY_A, 0, 100.4)]  # our own repair, read back: not the user's keys
+    h._pump(entry)
+    assert len(got) == 2
+    dev.events = [Ev(KEY_A, 1, 101.0)]  # the user's next press, while not grabbed: read only
+    h._pump(entry)
+    assert got[-1][:2] == ("down", ord("A"))
+
+
+def test_a_grab_waits_while_a_key_is_down_before_and_after_the_twin_is_made(monkeypatch):
+    import evdev
+    h, got = hook(grab=True)
+    made = []
+
+    class D:
+        name, keys = "Test keyboard", [[], [KEY_A]]  # free at the first check, A down once the twin exists
+
+        def active_keys(self):
+            return self.keys.pop(0)
+
+        def grab(self):
+            raise AssertionError("grabbed while a key was down")
+
+    class U:
+        def __init__(self):
+            made.append(self)
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(evdev, "UInput", type("UI", (), {"from_device": staticmethod(lambda dev, name: U())}))
+    entry = {"dev": D(), "kind": "keyboard", "ui": None}
+    h._try_grab(entry)
+    assert entry["ui"] is None and made[0].closed and not entry.get("no_grab")  # tried again at the next scan
