@@ -108,7 +108,8 @@ def _leaks(texts: list[str], repo: str, allowed: set[str]) -> list[str]:
     """Pieces of the user's own text that are in the repo. Whisper's stock inventions on silence (the list in
     ecoscribe/text.py) are public phrases, nobody's speech: the same exception the privacy guard makes (dictado-2vu2)."""
     mine = set().union(*(_pieces(t) for t in texts)) - allowed
-    return sorted(p for p in mine if p in repo and not guard.is_invention_run(p))
+    # the repo's own pieces as a set: one substring search per piece took about an hour on a full history
+    return sorted(p for p in mine & _pieces(repo) if not guard.is_invention_run(p))
 
 
 def test_stock_inventions_on_silence_are_not_a_leak_but_real_speech_still_is():
