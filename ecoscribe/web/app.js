@@ -456,7 +456,10 @@ function demoApi() {
         { name: "large-v3-turbo", label: "Fast", use: "For your English; finds the language in meetings and files", size: 1.62e9, required: !big, ready: params.get("models") === "ready" },
         { name: "Systran/faster-whisper-large-v3", label: "Most accurate", use: "Languages the fast one isn't good at; meetings and files in them", size: 3.09e9, required: big, ready: false }],
       permissions: MAC ? [{ key: "microphone", label: "Microphone", granted: true }, { key: "accessibility", label: "Accessibility", granted: false },
-        { key: "input", label: "Input Monitoring", granted: false, ask: true }] : [] };
+        { key: "input", label: "Input Monitoring", granted: false, ask: true }]
+        : LINUX && params.get("access") === "0" ? [{ key: "keyboard", label: "Dictation key", granted: false, ask: true },
+          { key: "typing", label: "Typing into apps", granted: true, ask: true }] : [],
+      fix_command: LINUX ? "sudo usermod -aG input $USER" : "" };
     },
     setup_models_start: async (names) => {
       dl.models = Object.fromEntries(names.map((n) => [n, { done: 0, total: n === "small" || n.endsWith("kb-whisper-small") ? 4.84e8 : n.includes("turbo") ? 1.62e9 : 3.09e9, ready: false }]));
@@ -2979,6 +2982,7 @@ async function paintSetup() {
 
 async function paintPerms() {
   const info = await api.setup_info(sx.langs.join(","));
+  if (LINUX) return paintLinuxAccess(info);
   const why = { microphone: "So Ecoscribe can hear you", accessibility: "So it can type into any app",
     input: "So the dictation key works everywhere" };
   $("#s-perms").innerHTML = info.permissions.map((p) => `<div class="s-row">
@@ -2986,6 +2990,36 @@ async function paintPerms() {
       ${p.granted ? '<span class="s-ok">✓ On</span>' : `<button type="button" class="btn btn-ghost btn-sm" data-perm="${p.key}">${p.ask ? "Allow" : "Open settings"}</button>`}
     </div>`).join("");
   $$("#s-perms [data-perm]").forEach((b) => (b.onclick = async () => { await api.open_permission(b.dataset.perm); paintPerms(); }));
+}
+
+// Linux: the dictation key and typing need the keyboard devices (dictado-dbae.15). One Fix it for both, behind the
+// system's password prompt; the terminal line folded underneath. After the fix: log out and in.
+function paintLinuxAccess(info) {
+  const step = $('.sstep[data-step="permissions"]');
+  $("#s-title").textContent = "Let Ecoscribe hear the key and type";
+  step.querySelector(".s-sub").textContent = "One fix on this computer. Ecoscribe asks for your password once, then you log out and in.";
+  step.querySelector(".s-hint").lastChild.textContent = " Already fixed and logged back in? It ticks here by itself.";
+  const why = { keyboard: "So the dictation key works in every app", typing: "So it can paste into any app" };
+  const first = info.permissions.find((p) => !p.granted);  // one Fix it does both: only on the first missing row
+  const action = (p) => p.granted ? '<span class="s-ok">✓ On</span>'
+    : p !== first ? '<span class="muted small">Not yet</span>'
+    : sx.relogin ? '<span class="s-note">Fixed. Log out and back in to finish.</span>'
+    : p.ask ? `<button type="button" class="btn btn-primary btn-sm" data-fix="${p.key}">Fix it</button>`
+    : '<span class="muted small">Not yet</span>';
+  $("#s-perms").innerHTML = info.permissions.map((p) => `<div class="s-row">
+      <div class="s-row-text"><strong>${p.label}</strong><span class="muted small">${why[p.key] || ""}</span></div>
+      ${action(p)}</div>`).join("");
+  $("#s-diy").hidden = !info.fix_command;
+  $("#s-cmd").textContent = info.fix_command || "";
+  if (!info.permissions.some((p) => p.ask)) $("#s-diy").open = true;  // no password prompt here: the terminal it is
+  $("#s-cmd-copy").onclick = async () => { await api.copy_text(info.fix_command); toast("Copied. Paste it in a terminal."); };
+  $$("#s-perms [data-fix]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    const r = await api.open_permission(b.dataset.fix);
+    if (r && r.ok) sx.relogin = true;
+    else if (r && !r.cancelled) { $("#s-diy").open = true; toast("That didn't work. The line below does the same."); }
+    paintPerms();
+  }));
 }
 
 function paintLangs() {  // the chosen languages as chips (✕ removes one), and Add a language

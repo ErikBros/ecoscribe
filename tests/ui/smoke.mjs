@@ -1084,6 +1084,19 @@ async function load(query) {
   check(doc.querySelector("#s-done-sub").textContent.includes("menu bar"), "Mac wording on the last step");
   check(doc.querySelector("#s-skip").hidden, "no skipping on the Mac's first run either");
 }
+{ // setup on Linux without keyboard access (dictado-dbae.15): one Fix it, the terminal line folded
+  const { window, doc } = await load("page=bienvenida&welcome=1&linux=1&access=0");
+  check(doc.querySelector(".sstep.on")?.dataset.step === "permissions", "Linux without access starts with keyboard access");
+  check(doc.querySelectorAll("#s-perms .s-row").length === 2 && doc.querySelectorAll("#s-perms [data-fix]").length === 1, "two rows, one Fix it");
+  check(doc.querySelector("#s-title").textContent.includes("hear the key"), "Linux wording");
+  check(!doc.querySelector("#s-diy").hidden && !doc.querySelector("#s-diy").open && doc.querySelector("#s-cmd").textContent.includes("usermod"), "terminal line folded");
+  doc.querySelector("#s-perms [data-fix]").click(); await sleep(50);
+  check(window.__perm === "keyboard" && doc.querySelector("#s-perms").textContent.includes("Log out"), "Fix it runs the fix, then says to log out and in");
+}
+{ // setup on Linux with keyboard access skips the step
+  const { doc } = await load("page=bienvenida&welcome=1&linux=1");
+  check(doc.querySelector(".sstep.on")?.dataset.step === "languages", "Linux with access starts with languages");
+}
 { // Home tips (dictado-3vj): one that applies, x hides it for good
   const { window, doc } = await load("page=inicio");
   await sleep(200);
