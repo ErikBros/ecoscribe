@@ -67,6 +67,7 @@ otherwise it runs on the processor, slower.
 | History, transcripts, crash reports | `~/.local/share/ecoscribe` |
 | Settings | `~/.config/ecoscribe` |
 | Start at login | `~/.config/autostart/ecoscribe.desktop` |
+| KDE only: a window rule that gives the title bar the Light or Dark picked in Settings, when it differs from the desktop's | `~/.config/kwinrulesrc`, the rule "Ecoscribe: the title bar follows its Light or Dark setting" |
 | The speaker add-on | `~/.local/share/ecoscribe-speakers` |
 
 To remove Ecoscribe: quit it, then delete `~/.local/share/ecoscribe/app`,
@@ -78,5 +79,4 @@ folders above to remove your history and settings too).
 Each has a ticket; [FEATURES.md](../FEATURES.md) has the full table.
 
 - Telling when no text box has the cursor, and names from inside windows: the text is always pasted.
-- The window's title bar follows the desktop's colours, not a Light or Dark picked in Settings.
 - A setup step for keyboard access when it's missing (step 1 has the manual way).

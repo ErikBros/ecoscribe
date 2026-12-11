@@ -113,7 +113,61 @@ def system_dark(run=subprocess.run) -> bool:
     return "dark" in os.environ.get("GTK_THEME", "").lower()
 
 
-def dark_title_bar(title: str, dark: bool) -> bool:
-    """dictado-zkh: the window's title bar follows a forced Light or Dark. KDE draws the title bar from the window's
-    palette, which the Qt window sets with the page's look (dictado-dbae.6); nothing to do here."""
-    return False
+RULE = "ecoscribe-title-bar"  # our one KWin window rule (kwinrulesrc group)
+SCHEMES = {True: "BreezeDark", False: "BreezeLight"}
+
+
+def _scheme_installed(name: str) -> bool:
+    dirs = [os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share"),
+            *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+    return any((Path(d) / "color-schemes" / f"{name}.colors").is_file() for d in dirs if d)
+
+
+def dark_title_bar(title: str, dark: bool, run=subprocess.run, system=None, installed=_scheme_installed) -> bool:
+    """dictado-dbae.17: KWin draws the window's title bar in the desktop's colours. When Settings > Appearance picks
+    the other look, a KWin window rule for Ecoscribe's window (class "ecoscribe", ordinary windows only) forces Breeze
+    Dark or Breeze Light on it; when the pick matches the desktop the rule goes, so the title bar follows the desktop
+    again. True when the title bar now follows `dark`. Off KDE (no kwriteconfig6) nothing happens."""
+    if not shutil.which("kwriteconfig6"):
+        return False
+    follows = (system_dark() if system is None else system) == dark
+    scheme = SCHEMES[bool(dark)]
+    if not follows and not installed(scheme):
+        return False
+    rules = _rule_list(run)
+    try:
+        if follows:
+            if RULE not in rules:
+                return True
+            for key in ("Description", "wmclass", "wmclassmatch", "types", "decocolor", "decocolorrule"):
+                _kwrite(run, RULE, key, None)
+            rules.remove(RULE)
+        else:
+            for key, value in (("Description", "Ecoscribe: the title bar follows its Light or Dark setting"),
+                               ("wmclass", "ecoscribe"), ("wmclassmatch", "1"), ("types", "1"),
+                               ("decocolor", scheme), ("decocolorrule", "2")):  # 1: exact class; 2: force
+                _kwrite(run, RULE, key, value)
+            if RULE not in rules:
+                rules.append(RULE)
+        _kwrite(run, "General", "rules", ",".join(rules) if rules else None)
+        _kwrite(run, "General", "count", str(len(rules)))
+        run(["dbus-send", "--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+            capture_output=True, timeout=3)
+        return True
+    except Exception:
+        log.debug("title bar rule not written", exc_info=True)
+        return False
+
+
+def _rule_list(run) -> list[str]:
+    try:
+        out = run(["kreadconfig6", "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
+                  capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return []
+    return [r for r in (out or "").strip().split(",") if r]
+
+
+def _kwrite(run, group: str, key: str, value: str | None) -> None:
+    cmd = ["kwriteconfig6", "--file", "kwinrulesrc", "--group", group, "--key", key]
+    run(cmd + (["--delete"] if value is None else [value]), capture_output=True, timeout=3, check=True)
