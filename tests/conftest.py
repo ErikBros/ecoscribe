@@ -23,7 +23,7 @@ def _config_without_after_hook() -> None:
     in APPDATA for this run and every process it starts. (macOS keeps config and models in one
     folder; ticket dictado-t6c.) The dictation timing tests pin their worker's [whisper] and [text]
     on top of this copy (tests/engine_cfg.py, dictado-i8bw): the user's languages pick the model."""
-    if MAC or os.environ.get("ECOSCRIBE_TEST_APPDATA"):
+    if MAC or LINUX or os.environ.get("ECOSCRIBE_TEST_APPDATA"):
         return
     import re
     import tempfile
@@ -38,6 +38,31 @@ def _config_without_after_hook() -> None:
 
 
 _config_without_after_hook()
+
+
+def _linux_folders_elsewhere() -> None:
+    """Linux: the data and settings folders (XDG_DATA_HOME, XDG_CONFIG_HOME; paths.py) are temporary for this run and
+    every process it starts, so no test writes into ~/.local/share/ecoscribe or ~/.config/ecoscribe. The user's
+    config is copied without its after_transcribe line, as on Windows."""
+    if not LINUX or os.environ.get("ECOSCRIBE_TEST_XDG"):
+        return
+    import re
+    import tempfile
+    home = Path.home()
+    real = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "ecoscribe" / "config.toml"
+    root = Path(tempfile.mkdtemp(prefix="ecoscribe-test-xdg-"))
+    (root / "config" / "ecoscribe").mkdir(parents=True)
+    (root / "data").mkdir()
+    if real.exists():
+        text = real.read_text(encoding="utf-8")
+        (root / "config" / "ecoscribe" / "config.toml").write_text(
+            re.sub(r"(?ms)^\s*after_transcribe\s*=\s*(\[.*?\]|[^\n]*)$", "", text), encoding="utf-8")
+    os.environ["XDG_CONFIG_HOME"] = str(root / "config")
+    os.environ["XDG_DATA_HOME"] = str(root / "data")
+    os.environ["ECOSCRIBE_TEST_XDG"] = str(root)
+
+
+_linux_folders_elsewhere()
 
 
 def _downloads_elsewhere() -> None:

@@ -66,7 +66,7 @@ def test_queued_jobs_follow_the_folder(tmp_path):
     assert state["note"] == str(tmp_path / "dictado-other")  # only paths inside the old folder
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="Windows folders (macOS: the Mac session's darwin test)")
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows folders (macOS: the Mac session's darwin test; Linux has none)")
 def test_windows_pairs_are_data_and_config(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "L"))
     monkeypatch.setenv("APPDATA", str(tmp_path / "R"))

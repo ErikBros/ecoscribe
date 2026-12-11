@@ -12,7 +12,8 @@ import pytest
 
 from ecoscribe import mcp_server, sessions
 
-_windows_layout = pytest.mark.skipif(sys.platform == "darwin", reason="Claude's Windows folders; macOS: test_mac_claude_config")
+_windows_layout = pytest.mark.skipif(sys.platform != "win32",
+                                     reason="Claude's Windows folders; macOS: test_mac_claude_config, Linux: test_linux_platform")
 
 SEGS = [{"t0": 1.0, "t1": 3.0, "text": "Vi flyttar releasen till fredag.", "speaker": "Speaker 1"},
         {"t0": 4.0, "t1": 6.0, "text": "Okej, jag fixar budgeten.", "speaker": "Me"}]

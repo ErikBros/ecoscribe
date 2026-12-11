@@ -95,6 +95,13 @@ if sys.platform == "darwin":  # ecoscribe/platform/macos/desktop.py
     from .platform.macos.desktop import dark_title_bar as _dark_title_bar
     from .platform.macos.desktop import startfile as _startfile
     from .platform.macos.desktop import system_dark as _system_dark
+elif sys.platform.startswith("linux"):  # ecoscribe/platform/linux/desktop.py
+    from .platform.linux.desktop import DEFAULT_MIC_LABEL, WEBVIEW_GUI
+    from .platform.linux.desktop import input_names as _mme_input_names
+    from .platform.linux.desktop import reveal as _reveal
+    from .platform.linux.desktop import dark_title_bar as _dark_title_bar
+    from .platform.linux.desktop import startfile as _startfile
+    from .platform.linux.desktop import system_dark as _system_dark
 else:  # ecoscribe/platform/windows/desktop.py
     from .platform.windows.desktop import DEFAULT_MIC_LABEL, WEBVIEW_GUI
     from .platform.windows.desktop import input_names as _mme_input_names
@@ -103,7 +110,8 @@ else:  # ecoscribe/platform/windows/desktop.py
     from .platform.windows.desktop import startfile as _startfile
     from .platform.windows.desktop import system_dark as _system_dark
 
-THEMES = [("system", "Match Windows" if sys.platform != "darwin" else "Match macOS"), ("light", "Light"), ("dark", "Dark")]
+SYSTEM_NAME = "macOS" if sys.platform == "darwin" else "Linux" if sys.platform.startswith("linux") else "Windows"
+THEMES = [("system", f"Match {SYSTEM_NAME}"), ("light", "Light"), ("dark", "Dark")]
 
 
 def theme_is_dark(theme: str) -> bool:
@@ -119,7 +127,7 @@ def theme_is_dark(theme: str) -> bool:
 def _gpu() -> str:
     """The NVIDIA card and driver, and the newest CUDA the driver runs (Ecoscribe needs 12): debug info."""
     from . import gpu
-    if sys.platform != "win32":
+    if sys.platform not in ("win32", "linux"):
         return "n/a"
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
@@ -135,6 +143,13 @@ def _platform() -> str:
     import platform
     if sys.platform == "darwin":
         return f"macOS {platform.mac_ver()[0]} ({platform.machine()})"
+    if sys.platform.startswith("linux"):
+        try:
+            name = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
+        except OSError:
+            name = "Linux"
+        desk = os.environ.get("XDG_CURRENT_DESKTOP", "")
+        return f"{name}, {desk or 'desktop unknown'} on {os.environ.get('XDG_SESSION_TYPE', '?')} ({platform.release()})"
     return f"Windows {platform.release()} ({platform.version()})"
 
 
@@ -166,6 +181,8 @@ def _open_url(url: str) -> None:
     if sys.platform == "darwin":
         import subprocess
         subprocess.Popen(["open", url])
+    elif sys.platform.startswith("linux"):
+        _startfile(url)  # xdg-open
     else:
         os.startfile(url)  # noqa: S606  (the shell's handler for mailto:)
 
@@ -1415,7 +1432,7 @@ class Api:
                  debug_privacy.settings_text(self._config_path), "```", ""]
         logs = (("ecoscribe.log", 200), ("engine-worker.log", 40), ("engine-worker-fault.log", 60),
                 ("gpu-failed.json", 5), ("supervisor.log", 30), ("detect.log", 20))
-        if sys.platform == "darwin":  # native libraries (MLX, PyObjC) print their errors to stderr.log
+        if sys.platform != "win32":  # native libraries (MLX, PyObjC, CUDA) print their errors to stderr.log
             logs += (("stderr.log", 40),)
         for name, n in logs:
             parts += [f"## {name} (last {n} lines)", "```", tail(name, n), "```", ""]
@@ -1640,9 +1657,10 @@ def _listen_for_focus(win) -> None:
             try:
                 win.restore()
                 win.show()
-                from AppKit import NSApplication
-                from PyObjCTools import AppHelper
-                AppHelper.callAfter(NSApplication.sharedApplication().activateIgnoringOtherApps_, True)  # main thread
+                if sys.platform == "darwin":
+                    from AppKit import NSApplication
+                    from PyObjCTools import AppHelper
+                    AppHelper.callAfter(NSApplication.sharedApplication().activateIgnoringOtherApps_, True)  # main thread
                 if msg.startswith(b"page:"):
                     win.evaluate_js(f"window.__ecoscribe.show({json.dumps(msg[5:].decode())})")
             except Exception:
@@ -1765,7 +1783,7 @@ def main(page: str | None = None) -> int:
         from webview.dom import DOMEventHandler
         win.dom.document.events.drop += DOMEventHandler(on_drop, prevent_default=True, stop_propagation=True)
     win.events.loaded += on_loaded
-    if sys.platform == "darwin":  # no FindWindow: a second launch asks us over a socket to come forward
+    if sys.platform != "win32":  # no FindWindow: a second launch asks us over a socket to come forward
         _listen_for_focus(win)
     webview.start(gui=WEBVIEW_GUI, private_mode=False,
                   storage_path=str(paths.data_dir() / "webview"), debug=bool(os.environ.get("ECOSCRIBE_DEVTOOLS")))

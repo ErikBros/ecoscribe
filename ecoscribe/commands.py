@@ -30,6 +30,8 @@ def _dir(data_dir: Path) -> Path:
 
 if sys.platform == "darwin":  # a Unix socket instead of the named event (ecoscribe/platform/macos/commands.py)
     from .platform.macos.commands import Watcher, _signal  # noqa: F401
+elif sys.platform.startswith("linux"):  # a Unix socket as on macOS (ecoscribe/platform/linux/commands.py)
+    from .platform.linux.commands import Watcher, _signal  # noqa: F401
 else:  # the named event Local\\EcoscribeCommand (ecoscribe/platform/windows/commands.py)
     from .platform.windows.commands import Watcher, _signal  # noqa: F401
 

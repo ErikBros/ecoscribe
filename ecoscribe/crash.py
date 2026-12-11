@@ -74,7 +74,7 @@ def enable(data: Path, pid: int) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     _fault_file = open(p, "w", encoding="utf-8")  # noqa: SIM115 (must stay open)
     faulthandler.enable(_fault_file, all_threads=True)
-    if sys.platform == "darwin":
+    if sys.platform != "win32":
         import os
         import signal
         # `kill -USR1 <pid>` adds every thread's stack to the fault file (the supervisor does, on a hang)

@@ -58,7 +58,7 @@ CAPABILITIES: dict[str, dict] = {
     "Command mode in the user's writing style (a .md or .txt style file)": {  # dictado-jq7p, shared code
         "windows": "ecoscribe.command_mode:style_text",
         "macos": "ecoscribe.command_mode:style_text",
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.command_mode:style_text",
     },
     "Numpad Enter as a second dictation key": {
         "windows": "ecoscribe.platform.windows.hook:HookThread",  # HookThread.numpad_alias
@@ -73,7 +73,7 @@ CAPABILITIES: dict[str, dict] = {
     "Dark mode follows the system (Settings > Appearance: Match / Light / Dark)": {  # dictado-u9h
         "windows": "ecoscribe.platform.windows.desktop:system_dark",  # AppsUseLightTheme; the page: prefers-color-scheme
         "macos": "ecoscribe.platform.macos.desktop:system_dark",  # AppleInterfaceStyle
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.desktop:system_dark",
     },
     "Title bar matches the window's light or dark look": {  # dictado-u9h
         "windows": "ecoscribe.platform.windows.desktop:dark_title_bar",  # DWMWA_USE_IMMERSIVE_DARK_MODE
@@ -103,7 +103,7 @@ CAPABILITIES: dict[str, dict] = {
     "Finish later: a put-off meeting save waits until nobody has used the computer for 2 minutes": {  # dictado-gzc3
         "windows": "ecoscribe.platform.windows.sysutil:idle_seconds",  # GetLastInputInfo
         "macos": "ecoscribe.platform.macos.sysutil:idle_seconds",  # ioreg IOHIDSystem HIDIdleTime
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.sysutil:idle_seconds,InputActivity",
     },
     "A meeting's transcription waits while another heavy program or a full-screen app uses the graphics card": {  # dictado-e3mn
         "windows": "ecoscribe.platform.windows.sysutil:gpu_taken_by,busy_3d",  # SHQueryUserNotificationState + PDH 3D use
@@ -128,17 +128,17 @@ CAPABILITIES: dict[str, dict] = {
     "Show a download in its folder": {
         "windows": "ecoscribe.platform.windows.desktop:reveal",
         "macos": "ecoscribe.platform.macos.desktop:reveal",
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.desktop:reveal",
     },
     "Says so when the watchdog stops restarting after 3 crashes": {  # dictado-4w7f.8, supervise.tell_user
         "windows": "ecoscribe.platform.windows.desktop:gave_up_notice,message_box",  # Explorer, then MessageBoxW
         "macos": "ecoscribe.platform.macos.desktop:gave_up_notice",  # open -R, then osascript display alert
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.desktop:gave_up_notice",
     },
     "Speech processes run at full speed in the background": {  # dictado-n2gd
         "windows": "ecoscribe.platform.windows.sysutil:full_speed",  # power throttling off: not on the efficiency cores
         "macos": ("ticket", "dictado-ygi6"),  # does background QoS put the mlx work on the efficiency cores?
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": ("not_needed", "Linux doesn't throttle a background process onto efficiency cores"),
     },
     "Mic list in Settings": {
         "windows": "ecoscribe.platform.windows.desktop:input_names",
@@ -183,27 +183,27 @@ CAPABILITIES: dict[str, dict] = {
     "Start at login": {
         "windows": "ecoscribe.platform.windows.startup:enable,disable,is_enabled",
         "macos": "ecoscribe.platform.macos.startup:enable,disable,is_enabled",
-        "linux": ("ticket", "dictado-dbae.8"),
+        "linux": "ecoscribe.platform.linux.startup:enable,disable,is_enabled",
     },
     "Single instance": {
         "windows": "ecoscribe.platform.windows.sysutil:single_instance",
         "macos": "ecoscribe.platform.macos.sysutil:single_instance",
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.sysutil:single_instance",
     },
     "Settings saved -> restart signal": {
         "windows": "ecoscribe.platform.windows.ipc:ReloadWatcher",
         "macos": "ecoscribe.platform.macos.ipc:ReloadWatcher",
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.ipc:ReloadWatcher",
     },
     "Window buttons -> background app (commands)": {
         "windows": "ecoscribe.platform.windows.commands:Watcher",
         "macos": "ecoscribe.platform.macos.commands:Watcher",
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.commands:Watcher",
     },
     "Watchdog: watch, restart, kill a frozen app": {
         "windows": "ecoscribe.supervise:WinProc",
         "macos": "ecoscribe.supervise:MacProc",
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.supervise:LinuxProc",
     },
     "A frozen app can't lag the computer's input": {
         "windows": "ecoscribe.platform.windows.hook:HookClient",  # hooks in their own process
@@ -218,17 +218,17 @@ CAPABILITIES: dict[str, dict] = {
     "Claude Code from the app (summaries, self-corrections)": {
         "windows": "ecoscribe.claude_cli:default_command",  # wsl.exe + bash login shell
         "macos": ("ticket", "dictado-1xg"),  # zsh login shell, not yet tried on the Mac
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.claude_cli:default_command",
     },
     "Open ends a window process left without its window (it held the one-window lock)": {  # dictado-jaty
         "windows": "ecoscribe.platform.windows.ipc:end_stale_ui",
         "macos": ("ticket", "dictado-jaty.1"),  # the shared end-after-close already stops new leftovers
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.ipc:end_stale_ui",
     },
     "Claude app connection (MCP)": {
         "windows": "ecoscribe.platform.windows.claude_link:config_files",
         "macos": "ecoscribe.platform.macos.claude_link:config_files",  # connect() is shared
-        "linux": ("ticket", "dictado-dbae.7"),
+        "linux": "ecoscribe.platform.linux.claude_link:config_files",
     },
     "Word confidence for Insights (clarity, words it wasn't sure of)": {
         "windows": "ecoscribe.engine:Engine",  # Engine.word_confidence: faster-whisper word timestamps, after the paste

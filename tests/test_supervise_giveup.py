@@ -21,7 +21,8 @@ from ecoscribe.supervise import Supervisor, gave_up_text
 
 WIN = "Ecoscribe stopped after 3 crashes. Start it from the Start menu; a report for Claude is in this folder"
 MAC = "Ecoscribe stopped after 3 crashes. Start it from Applications; a report for Claude is in this folder"
-HERE = MAC if sys.platform == "darwin" else WIN
+LINUX = "Ecoscribe stopped after 3 crashes. Start it from the app menu; a report for Claude is in this folder"
+HERE = MAC if sys.platform == "darwin" else LINUX if sys.platform.startswith("linux") else WIN
 # Invented people, put together at run time: the privacy guard refuses a home folder with a name in the source.
 JANE, JANEDOE = "Jane Doe", "janedoe"
 WIN_HOME, MAC_HOME, LINUX_HOME = "C:\\Users\\" + JANE, "/Users/" + JANEDOE, "/home/" + JANEDOE
