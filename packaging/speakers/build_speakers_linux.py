@@ -6,7 +6,8 @@
 The speakers venv: torch (PyPI's Linux wheels, CUDA 13: NVIDIA driver 580 or newer, else the pass runs on the CPU) +
 pyannote.audio 4 + soundfile + pyinstaller. The weights folder is the community-1 snapshot (gated on Hugging Face:
 accept its terms once, then copy the snapshot); it is bundled, never committed. xz, not gzip: CUDA and cuDNN make the
-add-on ~5 GB, which gzip leaves above GitHub's 2 GB per release file and xz brings to ~1.7 GB. The tarball holds
+add-on ~4.4 GB; xz packs it to ~2.3 GB, still above GitHub's 2 GB per release file, so it goes up in two parts
+(.part1, .part2) that `cat` joins while unpacking. The tarball holds
 EcoscribeSpeakers/ and install.sh, which copies it to the folder the app looks in (platform/linux/speakers.py:
 ~/.local/share/ecoscribe-speakers).
 """
@@ -41,6 +42,24 @@ def tarball_name(version: str = VERSION) -> str:
     return f"Ecoscribe-Speakers-{version}-linux-x86_64.tar.xz"
 
 
+PART = 1_900_000_000  # GitHub takes at most 2 GiB per release file: a bigger tarball goes up in parts of this size
+
+
+def split(path: Path, part: int = PART) -> list[Path]:
+    """<name>.part1, .part2, ... of at most `part` bytes each, joined again with `cat <name>.part* | tar -xJf -`;
+    the whole file goes. A file that fits stays as it is."""
+    if path.stat().st_size <= part:
+        return [path]
+    parts = []
+    with path.open("rb") as f:
+        while chunk := f.read(part):
+            out = path.with_name(f"{path.name}.part{len(parts) + 1}")
+            out.write_bytes(chunk)
+            parts.append(out)
+    path.unlink()
+    return parts
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--python", required=True, help="the speakers venv's python")
@@ -72,6 +91,8 @@ def main(argv=None) -> int:
             if tar.wait():
                 raise SystemExit("tar failed")
         print(f"tarball {tgz}  ({tgz.stat().st_size / 1e9:.2f} GB)")
+        for part in split(tgz):
+            print(f"release file {part}  ({part.stat().st_size / 1e9:.2f} GB)")
     if a.install:
         subprocess.run(["sh", str(stage / "install.sh")], check=True)
     return 0

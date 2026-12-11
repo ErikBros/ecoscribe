@@ -20,9 +20,21 @@ for pkg in ("torch", "pyannote.audio", "lightning", "pytorch_lightning", "lightn
     except Exception:
         pass
 datas.append((os.environ["DICTADO_SPEAKERS_MODEL"], "model"))
+excludes = ["tkinter", "matplotlib.tests", "IPython"]
+if sys.platform.startswith("linux"):  # dictado-dbae.12
+    # NVRTC loads its builtins library by name at run time, so PyInstaller never sees it; without it the first CUDA
+    # kernel compiled on the fly (torchaudio's fbank) fails and the pass dies on the GPU.
+    import glob
+    import nvidia
+    for nv in nvidia.__path__:
+        for lib in glob.glob(os.path.join(nv, "*", "lib", "libnvrtc-builtins.so*")):
+            binaries.append((lib, os.path.relpath(os.path.dirname(lib), os.path.dirname(nv))))
+    # Triton compiles models (torch.compile); the pass only runs them. ~1 GB unpacked, and without it the tarball
+    # fits GitHub's 2 GB per release file.
+    excludes.append("triton")
 
 a = Analysis(["speakers_main.py"], pathex=[], binaries=binaries, datas=datas, hiddenimports=hiddenimports,
-             excludes=["tkinter", "matplotlib.tests", "IPython"], noarchive=False)
+             excludes=excludes, noarchive=False)
 pyz = PYZ(a.pure)
 NAME = "EcoscribeSpeakers"  # DictadoSpeakers before the rename (dictado-c9u Mac, dictado-jtv Windows)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=NAME, console=True, upx=False)
