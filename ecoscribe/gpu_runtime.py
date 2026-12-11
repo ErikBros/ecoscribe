@@ -11,10 +11,18 @@ this app needs, where it lives, and the size and sha256 of the zip and of every 
 another version, a half-written folder or a file with the wrong size is not used. An update installer
 leaves the runtime alone; an app that needs a newer one fetches it and removes the old one.
 
-Nothing here runs on the Mac (mlx on Metal, no CUDA) or from source (the pip nvidia-* DLLs load there).
+Linux (dictado-dbae.2) has its own pack, gpu-runtime-linux-<N> (ecoscribe/gpu_runtime_linux.json): only cuBLAS,
+libcublasLt.so.12 and libcublas.so.12, the two libraries CTranslate2's Linux wheel loads besides the driver's
+libcuda.so.1 (no cuDNN, no cudart: CTranslate2 links the CUDA runtime in). The loader reads LD_LIBRARY_PATH only
+when a process starts, so preload() opens them by full path with RTLD_GLOBAL before the engine loads; CTranslate2's
+own dlopen("libcublas.so.12") then finds the copy already loaded. A source run preloads the pip nvidia-cublas-cu12
+copy from site-packages instead.
+
+Nothing here runs on the Mac (mlx on Metal, no CUDA) or from source on Windows (the pip nvidia-* DLLs load there).
 """
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import logging
@@ -30,7 +38,12 @@ from pathlib import Path, PurePosixPath
 
 log = logging.getLogger(__name__)
 
-MANIFEST = Path(__file__).with_name("gpu_runtime.json")
+MANIFEST = Path(__file__).with_name("gpu_runtime.json")  # the Windows pack
+MANIFESTS = {"windows": MANIFEST, "linux": Path(__file__).with_name("gpu_runtime_linux.json")}
+# Linux: what preload() opens, in this order (libcublas.so.12 needs libcublasLt.so.12). The sonames CTranslate2 4.7.1's
+# manylinux wheel loads at run time, read from libctranslate2.so (it has no NEEDED CUDA entries) and libcublas.so.12's
+# own NEEDED list.
+LINUX_LIBS = ("libcublasLt.so.12", "libcublas.so.12")
 ENV_DIR = "ECOSCRIBE_GPU_RUNTIME"  # a ready runtime folder: the release gate's selftest, a PC without internet
 DONE = ".complete"  # written last, after every file checked: a folder without it is never used
 MISSING = "the GPU runtime is not downloaded yet"  # the CPU reason while it is fetched (gpu.notice knows it)
@@ -44,10 +57,24 @@ class DownloadError(Exception):
 
 
 # ---------------- the manifest ----------------
-def manifest(path: Path | None = None) -> dict | None:
+def os_name(platform: str | None = None) -> str:
+    """windows, macos or linux (the names in platform/base.py) for a sys.platform value."""
+    p = platform or sys.platform
+    return "windows" if p == "win32" else "macos" if p == "darwin" else "linux" if p.startswith("linux") else p
+
+
+def manifest_path(platform: str | None = None) -> Path | None:
+    """This platform's manifest file: each OS has its own pack; the Mac has none."""
+    return MANIFESTS.get(os_name(platform))
+
+
+def manifest(path: Path | None = None, platform: str | None = None) -> dict | None:
     """The runtime this app needs, or None (a Mac build, a source checkout without the file)."""
+    path = path or manifest_path(platform)
+    if path is None:
+        return None
     try:
-        m = json.loads(Path(path or MANIFEST).read_text(encoding="utf-8"))
+        m = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return m if isinstance(m.get("files"), dict) and m.get("version") else None
@@ -103,11 +130,11 @@ def installed(data: Path, m: dict | None) -> Path | None:
 
 
 def needed(m: dict | None = None, frozen: bool | None = None, platform: str | None = None) -> bool:
-    """True when this app loads CUDA from the runtime pack: the installed Windows app. A source run loads
-    the pip nvidia-* DLLs from site-packages; the Mac has no CUDA."""
-    m = manifest() if m is None else m
+    """True when this app loads CUDA from the runtime pack: the installed Windows or Linux app. A source run
+    loads the pip nvidia-* libraries from site-packages; the Mac has no CUDA."""
+    m = manifest(platform=platform) if m is None else m
     frozen = getattr(sys, "frozen", False) if frozen is None else frozen
-    return bool(m) and bool(frozen) and (platform or sys.platform) == "win32"
+    return bool(m) and bool(frozen) and os_name(platform) in ("windows", "linux")
 
 
 def dll_root(data: Path | None = None, m: dict | None = None) -> Path | None:
@@ -129,7 +156,7 @@ def missing(data: Path | None = None, m: dict | None = None, frozen: bool | None
             platform: str | None = None) -> str | None:
     """MISSING when this app needs the runtime and it isn't there: the GPU is skipped (no doomed CUDA
     load, no gpu-failed note) until the background app has fetched it."""
-    m = manifest() if m is None else m
+    m = manifest(platform=platform) if m is None else m
     if not needed(m, frozen, platform):
         return None
     if dll_root(data, m) or _sizes_match(legacy_dir(), m):  # an old install's own DLLs load until moved
@@ -289,9 +316,10 @@ def adopt(data: Path, m: dict, legacy: Path) -> Path | None:
     return final
 
 
-def legacy_dir() -> Path | None:
-    """Where an installer <= 1.17 put the CUDA DLLs: the frozen app's own folder."""
-    if not getattr(sys, "frozen", False):
+def legacy_dir(platform: str | None = None) -> Path | None:
+    """Where an installer <= 1.17 put the CUDA DLLs: the frozen Windows app's own folder. None elsewhere: no
+    Linux build ever carried them, so ensure() never takes or removes an nvidia folder inside the Linux app."""
+    if not getattr(sys, "frozen", False) or os_name(platform) != "windows":
         return None
     return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
 
@@ -323,6 +351,84 @@ def ensure(data: Path, m: dict, progress=None, opener=_open, free=None, legacy: 
     if legacy is not None:  # an old install's DLLs that weren't this runtime: the pack replaces them
         shutil.rmtree(Path(legacy) / "nvidia", ignore_errors=True)
     return p
+
+
+# ---------------- Linux: load cuBLAS before the engine ----------------
+_preloaded: dict[str, ctypes.CDLL] = {}  # soname -> the open library; never closed, so it stays for the process
+
+
+def lib_dirs(platform: str | None = None, frozen: bool | None = None, data: Path | None = None,
+             m: dict | None = None, site_dirs: list[str] | None = None) -> list[Path]:
+    """Folders that may hold LINUX_LIBS, in search order: the runtime pack (ECOSCRIBE_GPU_RUNTIME or the
+    downloaded one), then, in a source run only, site-packages' nvidia-cublas-cu12 (nvidia/cublas/lib). The
+    installed app never takes a stray pip copy: it runs on the pack it was tested with, or on the CPU."""
+    if os_name(platform) != "linux":
+        return []
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    m = manifest(platform="linux") if m is None else m
+    out: list[Path] = []
+    try:
+        root = dll_root(data, m) if m else None
+    except Exception:  # never stop the app over it: CUDA then fails and the engine runs on the CPU
+        log.exception("GPU runtime: could not look for the runtime folder")
+        root = None
+    if root is not None:
+        out += sorted({Path(root, n).parent for n in m["files"]})
+    if not frozen:
+        if site_dirs is None:
+            import site
+            site_dirs = list(site.getsitepackages())
+            try:
+                site_dirs.append(site.getusersitepackages())
+            except Exception:
+                pass
+        out += [Path(d) / "nvidia" / "cublas" / "lib" for d in site_dirs]
+    return [d for d in dict.fromkeys(out) if d.is_dir()]
+
+
+def preload(dirs: list[Path] | None = None, platform: str | None = None, opener=None) -> list[str]:
+    """Linux: open LINUX_LIBS (cublasLt first) by full path with RTLD_GLOBAL, from the first folder in
+    lib_dirs() that has each, so CTranslate2's dlopen by soname finds them. Returns the paths opened now;
+    a library opened before is not opened again. Nothing to find: CTranslate2 still tries the system's own
+    cuBLAS, and a failure there sends the engine to the CPU (engine.py). Never raises."""
+    if os_name(platform) != "linux":
+        return []
+    opener = opener or (lambda path: ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL))
+    try:
+        dirs = lib_dirs(platform) if dirs is None else [Path(d) for d in dirs]
+    except Exception:
+        log.exception("GPU runtime: no folders to load cuBLAS from")
+        return []
+    opened = []
+    for name in LINUX_LIBS:
+        if name in _preloaded:
+            continue
+        for d in dirs:
+            p = d / name
+            if not p.is_file():
+                continue
+            try:
+                _preloaded[name] = opener(str(p))
+            except OSError as e:  # a broken copy: try the next folder
+                log.warning("GPU runtime: could not load %s (%s)", p, e)
+                continue
+            opened.append(str(p))
+            break
+    if opened:
+        log.info("GPU runtime: loaded %s", ", ".join(opened))
+    return opened
+
+
+def loaded_libs(maps: str | None = None) -> list[str]:
+    """Linux: the CUDA libraries this process has loaded (/proc/self/maps), for the selftest's report."""
+    if maps is None:
+        try:
+            maps = Path("/proc/self/maps").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+    names = {line.rsplit("/", 1)[-1] for line in maps.splitlines() if "/" in line}
+    keys = ("libcuda.so", "libcublas", "libcudnn", "libcudart", "libnvrtc", "libctranslate2")
+    return sorted(n for n in names if n.startswith(keys))
 
 
 # ---------------- the background app's fetch ----------------

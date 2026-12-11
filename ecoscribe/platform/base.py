@@ -123,7 +123,7 @@ CAPABILITIES: dict[str, dict] = {
     "Speech engine on the GPU": {
         "windows": "ecoscribe.engine:Engine",  # faster-whisper / CTranslate2 on CUDA
         "macos": "ecoscribe.platform.macos.mlx_engine:MlxWhisperModel",  # mlx-whisper on Metal
-        "linux": ("ticket", "dictado-dbae.2"),
+        "linux": "ecoscribe.engine:Engine",  # faster-whisper on CUDA, cuBLAS preloaded (gpu_runtime.preload, dictado-dbae.2)
     },
     "Show a download in its folder": {
         "windows": "ecoscribe.platform.windows.desktop:reveal",
@@ -233,7 +233,7 @@ CAPABILITIES: dict[str, dict] = {
     "Word confidence for Insights (clarity, words it wasn't sure of)": {
         "windows": "ecoscribe.engine:Engine",  # Engine.word_confidence: faster-whisper word timestamps, after the paste
         "macos": "ecoscribe.platform.macos.mlx_engine:MlxWhisperModel",  # the dictation's tokens aligned (find_alignment), ~0.56 s
-        "linux": ("ticket", "dictado-dbae.2"),
+        "linux": "ecoscribe.engine:Engine",  # the same faster-whisper word timestamps as Windows
     },
     "Window title at the paste (who a dictation was for: people / AI app)": {
         "windows": "ecoscribe.platform.windows.context:foreground_title",  # GetWindowText of the foreground window
@@ -253,17 +253,17 @@ CAPABILITIES: dict[str, dict] = {
     "Setup: speech model download with progress": {
         "windows": "ecoscribe.models:ensure_local,prepare,is_ready",  # progress from the HF blobs (dictado-zpz)
         "macos": "ecoscribe.platform.macos.mlx_engine:ensure_mlx,is_cached_mlx",  # bytes from the HF blobs (dictado-kuu)
-        "linux": ("ticket", "dictado-dbae.2"),
+        "linux": "ecoscribe.models:ensure_local,prepare,is_ready",  # the Windows download (dictado-dbae.2)
     },
     "No NVIDIA GPU: setup and the app fetch the CPU speech model, with a word on screen": {
         "windows": "ecoscribe.models:no_gpu,CPU_MODEL,setup_models,cpu_model,cpu_choices",  # dictado-7t38, small cards gpu.too_small (5d6y); the pill: __main__._start_cpu_model; KB-Whisper small for Swedish (4w7f.5)
         "macos": ("not_needed", "every supported Mac has its GPU: mlx runs on Metal"),
-        "linux": ("ticket", "dictado-dbae.2"),
+        "linux": "ecoscribe.models:no_gpu,CPU_MODEL,setup_models,cpu_model,cpu_choices",  # no libcuda.so.1, or a small card (dictado-dbae.2)
     },
     "GPU runtime: the CUDA libraries download once, not in every installer": {
         "windows": "ecoscribe.gpu_runtime:ensure,Fetcher,dll_root",  # %LOCALAPPDATA%\\ecoscribe\\runtime\\<version> (dictado-7e1)
         "macos": ("not_needed", "no CUDA: mlx runs on Metal, which comes with macOS"),
-        "linux": ("ticket", "dictado-dbae.2"),
+        "linux": "ecoscribe.gpu_runtime:ensure,Fetcher,dll_root,preload,LINUX_LIBS",  # cuBLAS only, ~/.local/share/ecoscribe/runtime/<version> (dictado-dbae.2)
     },
     "Install a new version when the user presses Install now (pop-up when it's downloaded, Installing screen, opens again by itself)": {
         "windows": "ecoscribe.selfupdate:SelfUpdater,run_installer,request_install",  # the Inno Setup installer

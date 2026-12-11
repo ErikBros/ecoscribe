@@ -208,10 +208,10 @@ NO_CARD = "this computer has no NVIDIA graphics card"
 
 
 def no_gpu(wcfg) -> str | None:
-    """Why dictation runs on CPU_MODEL on this Windows PC (engine.py), so setup and the app fetch that one; None when
-    the GPU runs it. No NVIDIA driver (dictado-7t38), or a card too small for the models (dictado-5d6y).
-    The Mac always has its GPU (mlx)."""
-    if sys.platform != "win32" or wcfg.device != "cuda":
+    """Why dictation runs on CPU_MODEL on this Windows or Linux PC (engine.py), so setup and the app fetch that one;
+    None when the GPU runs it. No NVIDIA driver (dictado-7t38; Linux: dictado-dbae.2), or a card too small for the
+    models (dictado-5d6y). The Mac always has its GPU (mlx)."""
+    if not (sys.platform == "win32" or sys.platform.startswith("linux")) or wcfg.device != "cuda":
         return None
     from . import gpu
     if gpu.driver_cuda() is None:

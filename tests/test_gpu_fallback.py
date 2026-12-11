@@ -26,7 +26,8 @@ def test_the_note_holds_until_the_app_or_the_driver_changes(tmp_path):
     assert gpu.known_bad(tmp_path, "1.0.0", 11040) is None
 
 
-def test_the_notice_says_what_to_do():
+def test_the_notice_says_what_to_do(monkeypatch):
+    monkeypatch.setattr(gpu.sys, "platform", "win32")  # Linux names the system's updates instead (dictado-dbae.2)
     msg = gpu.notice(OLD, 11040)
     assert "too old" in msg and "nvidia.com/drivers" in msg and "CUDA 11.4" in msg and "CPU" in msg
     assert "too old" not in gpu.notice("RuntimeError: CUDA failed with error out of memory")
@@ -138,7 +139,7 @@ def test_the_freeze_watch_counts_only_awake_time():
         assert clock is not time.monotonic  # Windows' monotonic counts sleep: a night read as a freeze
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="nvcuda.dll is Windows")
+@pytest.mark.skipif(sys.platform == "darwin", reason="the Mac has no NVIDIA driver (nvcuda.dll, libcuda.so.1)")
 def test_the_driver_version_is_read_without_cuda():
     v = gpu.driver_cuda()
     assert v is None or v >= 10000

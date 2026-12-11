@@ -45,7 +45,7 @@ def test_remove_skips_missing_paths_and_counts_bytes(tmp_path):
 
 
 def _gate_build(tmp_path, monkeypatch, tests_pass: bool):
-    m = gate.gpu_runtime.manifest()
+    m = gate.gpu_runtime.manifest(platform="win32")
     setup = tmp_path / f"Ecoscribe-Setup-{gate.app_version()}.exe"
     _filled(tmp_path, setup.name, "Ecoscribe-Setup-1.0.0.exe", "Ecoscribe-Speakers-Setup-1.2.0.exe",
             "dist/Ecoscribe/Ecoscribe.exe", "work/ecoscribe/x.toc", "gate-runtime/cublas.dll", m["asset"])

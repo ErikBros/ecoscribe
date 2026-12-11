@@ -265,7 +265,7 @@ def test_the_runtime_folder_goes_first_on_the_dll_path(tmp_path, monkeypatch):
 
 
 def test_the_manifest_in_the_repo_is_complete():
-    m = rt.manifest()
+    m = rt.manifest(platform="win32")
     assert m and m["url"].endswith(m["asset"]) and len(m["sha256"]) == 64 and m["size"] > 0
     assert {Path(n).name for n in m["files"]} == set(pack.names())
     assert all(rt._safe(n) and len(f["sha256"]) == 64 for n, f in m["files"].items())

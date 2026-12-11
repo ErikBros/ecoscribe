@@ -19,14 +19,29 @@ FILE = "gpu-failed.json"
 FAILED_RC = 75  # the worker's exit code after writing the note: start the next one, it runs on the CPU
 
 
+def _cuda_driver(platform: str | None = None):
+    """The NVIDIA driver's CUDA library: nvcuda.dll on Windows, libcuda.so.1 on Linux (the host driver puts it
+    on the loader's path); None on the Mac or without an NVIDIA driver."""
+    p = platform or sys.platform
+    try:
+        if p == "win32":
+            return ctypes.WinDLL("nvcuda.dll")
+        if p.startswith("linux"):
+            return ctypes.CDLL("libcuda.so.1")
+    except (OSError, AttributeError):
+        pass
+    return None
+
+
 def driver_cuda() -> int | None:
     """The newest CUDA version the installed NVIDIA driver supports (12040 = 12.4), None without one.
-    Asks nvcuda.dll directly: no CUDA context, a millisecond."""
-    if sys.platform != "win32":
+    Asks the driver library directly (nvcuda.dll, libcuda.so.1): no CUDA context, a millisecond."""
+    cu = _cuda_driver()
+    if cu is None:
         return None
     try:
         v = ctypes.c_int(0)
-        if ctypes.WinDLL("nvcuda.dll").cuDriverGetVersion(ctypes.byref(v)) != 0:
+        if cu.cuDriverGetVersion(ctypes.byref(v)) != 0:
             return None
         return v.value
     except (OSError, AttributeError):
@@ -41,12 +56,13 @@ _card: list = []
 
 
 def card_mb() -> int | None:
-    """Total memory of the first NVIDIA card in MB, None without one. Asks nvcuda.dll (no CUDA context); once."""
+    """Total memory of the first NVIDIA card in MB, None without one. Asks the driver library (no CUDA
+    context); once."""
     if not _card:
         mb = None
-        if sys.platform == "win32":
+        cu = _cuda_driver()
+        if cu is not None:
             try:
-                cu = ctypes.WinDLL("nvcuda.dll")
                 dev, total = ctypes.c_int(0), ctypes.c_size_t(0)
                 if (cu.cuInit(0) == 0 and cu.cuDeviceGet(ctypes.byref(dev), 0) == 0
                         and cu.cuDeviceTotalMem_v2(ctypes.byref(total), dev) == 0):
@@ -101,7 +117,9 @@ def notice(reason: str | None, driver: int | None = None) -> str:
         return "Getting Ecoscribe's GPU part (one download). Dictating on the CPU, slower, until it's there."
     if reason and "driver version is insufficient" in reason.lower():
         have = f" (it supports CUDA {_version(driver)})" if driver else ""
-        return (f"Your NVIDIA driver is too old for Ecoscribe{have}: update it from nvidia.com/drivers. "
+        where = ("with your system's updates" if sys.platform.startswith("linux")  # the distribution ships the driver
+                 else "from nvidia.com/drivers")
+        return (f"Your NVIDIA driver is too old for Ecoscribe{have}: update it {where}. "
                 "Dictating on the CPU, slower, until then.")
     if reason == SMALL:
         have = f" ({_gb(mb)})" if (mb := card_mb()) else ""
