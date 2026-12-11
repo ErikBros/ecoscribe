@@ -92,13 +92,19 @@ def _version(v: int | None) -> str:
     return f"{v // 1000}.{v % 1000 // 10}" if v else "?"
 
 
+def passing(reason: str | None) -> bool:
+    """A GPU failure that goes away by itself: out of memory while another program (a game) holds the card. Never
+    remembered: the next engine worker tries the GPU again (dictado-dbae.19)."""
+    return "out of memory" in (reason or "").lower()
+
+
 def known_bad(data: Path, app_version: str, driver: int | None) -> str | None:
     """The reason this GPU failed before, if nothing changed since (same app, same driver)."""
     try:
         note = json.loads((Path(data) / FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if note.get("app") != app_version or note.get("driver") != driver:
+    if note.get("app") != app_version or note.get("driver") != driver or passing(note.get("reason")):
         return None
     return str(note.get("reason") or "the GPU failed before")
 

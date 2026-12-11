@@ -9,6 +9,7 @@ from __future__ import annotations
 import concurrent.futures
 import gc
 import logging
+import sys
 from typing import Callable
 
 log = logging.getLogger(__name__)
@@ -38,7 +39,8 @@ class MicGate:
                  lister: Callable[[], list] = list_capture_endpoints, sync: bool = False):
         self.name = name.lower()
         self.target = target_volume
-        self.enabled = enabled
+        # The real lister is Windows' endpoint volumes (pycaw): a saved "on" on another OS does nothing (dictado-dbae.19)
+        self.enabled = enabled and (lister is not list_capture_endpoints or sys.platform == "win32")
         self.lister = lister
         self._saved = None  # (vol_obj, mute, volume, our_mute, our_volume)
         # COM objects must stay on one thread; give the gate its own.

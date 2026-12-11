@@ -44,7 +44,7 @@ class AudioCfg:
     # pre-roll (which only holds silence anyway while the mic is muted) and ~25 ms.
     keep_open: bool = False
     # Both mics were found muted at volume 0; open the mic only while recording.
-    unmute_while_recording: bool = not MAC  # the muted-at-0 mics were a PC thing
+    unmute_while_recording: bool = sys.platform == "win32"  # the muted-at-0 mics were a Windows thing
     unmute_volume: float = 0.8
 
 
