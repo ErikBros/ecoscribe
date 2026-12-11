@@ -108,6 +108,8 @@ def _default_recorder(d: Path, on_chunk):
     from . import config, paths
     if sys.platform == "darwin":  # a Core Audio process tap instead of WASAPI loopback
         from .platform.macos.systap import Loopback
+    elif sys.platform.startswith("linux"):  # pw-record of the default output's monitor (dictado-dbae.9)
+        from .platform.linux.audio import Loopback
     else:
         from .loopback import Loopback
     from .micgate import MicGate

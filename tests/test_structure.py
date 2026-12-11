@@ -45,7 +45,10 @@ KNOWN = {
                          # the meeting worker's handles: adopt by pid, the stop event (dictado-xxea, from meetings.py)
                          "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs"},
     "ecoscribe/meeting.py": {"ecoscribe.platform.macos.audio_route", "ecoscribe.platform.macos.systap",
-                             "ecoscribe.platform.windows.audio_route"},
+                             "ecoscribe.platform.windows.audio_route", "ecoscribe.platform.linux.audio"},
+    # The Linux mic is a PipeWire source picked by its description (dictado-dbae.9): the two recorders ask for it.
+    "ecoscribe/audio.py": {"ecoscribe.platform.linux.audio"},
+    "ecoscribe/session_rec.py": {"ecoscribe.platform.linux.audio"},
     "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
     "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup",
                              "ecoscribe.platform.linux.startup"},

@@ -55,12 +55,19 @@ class Recorder:
 
     # ---------- stream lifecycle ----------
     def _resolve(self):
+        if self.cfg.host == "PipeWire":  # Linux: a PipeWire source by its description (dictado-dbae.9)
+            from .platform.linux.audio import pick_mic
+            idx, name, found = pick_mic(self.sd, self.cfg.device)
+            if not found and not self.fell_back:
+                self.on_warning(f"Mic '{self.cfg.device}' not found, using the default")
+            self.fell_back = not found
+            return idx, name
         devices = list(self.sd.query_devices())
         hostapis = list(self.sd.query_hostapis())
         idx = pick_device(devices, hostapis, self.cfg.device, self.cfg.host)
         if idx is None and not (self.cfg.device or "").strip():  # no mic chosen: the default, by design (no warning)
             self.fell_back = False
-            if sys.platform != "darwin":
+            if sys.platform == "win32":
                 return None, "Windows default mic"
             try:
                 return None, self.sd.query_devices(kind="input")["name"]

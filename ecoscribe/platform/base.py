@@ -143,7 +143,7 @@ CAPABILITIES: dict[str, dict] = {
     "Mic list in Settings": {
         "windows": "ecoscribe.platform.windows.desktop:input_names",
         "macos": "ecoscribe.platform.macos.desktop:input_names",
-        "linux": ("ticket", "dictado-dbae.9"),
+        "linux": "ecoscribe.platform.linux.desktop:input_names",
     },
     "Unmute the mic only while recording": {
         "windows": "ecoscribe.micgate:MicGate",
@@ -153,7 +153,7 @@ CAPABILITIES: dict[str, dict] = {
     "System audio for meetings (the other side of a call)": {
         "windows": "ecoscribe.loopback:Loopback",
         "macos": "ecoscribe.platform.macos.systap:Loopback",  # Core Audio process tap (ecoscribe-systap helper)
-        "linux": ("ticket", "dictado-dbae.9"),
+        "linux": "ecoscribe.platform.linux.audio:Loopback",
     },
     "Call detection (who uses the mic, call windows)": {
         "windows": "ecoscribe.platform.windows.detect:read_consent,window_titles,running_apps,health",
