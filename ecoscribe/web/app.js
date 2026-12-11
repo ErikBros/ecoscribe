@@ -79,7 +79,7 @@ function demoApi() {
       size: 4.84e8, required: false, checked: false, ready: false }] : [])];
   let settings = {
     values: { hotkey: "rctrl", mic: "Anker PowerConf", languages: demoLangs.join(","), extra_languages: demoLangs.filter((c) => !["en", "sv"].includes(c)), sounds: true, overlay: true, live_text: true, insights: params.get("insights") === "1", speech_feedback: false, unmute: true, startup: true,
-      meet_mode: "prompt", meet_end: "10", meet_lang: demoLangs[0], on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
+      meet_mode: "prompt", meet_end: "10", meet_lang: demoLangs[0], on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
       export_dir: "C:/x/Downloads", export_default: true,
       snippets: [{ trigger: "my email", text: "alex@example.com" }], replacements: [{ heard: "poll request", write: "pull request" }],
       per_app_styles: params.get("styles") === "1",
@@ -2235,7 +2235,8 @@ function formValues() {
     voice_langs: vcLangs,  // dictado-gee5: [] = every language
     self_corrections: $("#f-self-corrections").checked, command_mode: $("#f-command-mode").checked, command_key: $("#f-command-key").value,
     command_style_file: $("#f-command-style-file").value,  // dictado-jq7p
-    screen_names: $("#f-screen-names").checked, hold_to_talk: $("#f-hold").checked, numpad_enter: $("#f-numpad-enter").checked,
+    screen_names: $("#f-screen-names").checked, read_inside_windows: LINUX ? $("#f-inside").checked : undefined,  // dbae.16
+    hold_to_talk: $("#f-hold").checked, numpad_enter: $("#f-numpad-enter").checked,
     theme: $("#f-theme").value || "system",
     voice_memory: $("#f-voice-memory").checked, auto_tags: $("#f-auto-tags").checked, debug_log: $("#f-debug-log").checked, update_check: $("#f-update-check").checked, auto_update: $("#f-auto-update").checked, calendar_url: $("#f-calendar").value.trim(), my_name: $("#f-my-name").value.trim(),
     vocabulary: $("#f-vocabulary").value.split("\n").map((w) => w.trim()).filter(Boolean).join("\n"),
@@ -2562,6 +2563,7 @@ async function renderSettings() {
   $("#f-command-style-file").value = s.values.command_style_file || "";  // dictado-jq7p
   cmPaint(); cmStylePaint();
   $("#f-screen-names").checked = s.values.screen_names !== false;
+  $("#row-inside").hidden = !LINUX; $("#f-inside").checked = !!s.values.read_inside_windows;  // Linux only (dbae.16)
   $("#f-hold").checked = !!s.values.hold_to_talk; $("#f-numpad-enter").checked = !!s.values.numpad_enter;
   holdFits();
   $("#f-auto-tags").checked = s.values.auto_tags === true;  // dictado-ng5i.1: opt-in, a missing value is off

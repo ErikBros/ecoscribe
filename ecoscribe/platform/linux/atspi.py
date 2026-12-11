@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -39,9 +40,10 @@ def has_state(states, bit: int) -> bool:
 class Reader(threading.Thread):
     """Follows focus changes on the accessibility bus; reads the focused element and the front app's texts."""
 
-    def __init__(self, enable: bool = True):
+    def __init__(self, enable: bool = True, marker: Path | None = None):
         super().__init__(name="ecoscribe-atspi", daemon=True)
         self.enable = enable
+        self.marker = marker  # "Ecoscribe switched accessibility on": a restart that skipped stop() still undoes it
         self.focus: tuple[str, str, float] | None = None  # (bus name, object path, monotonic time)
         self.ok = False
         self.ready = threading.Event()
@@ -72,6 +74,16 @@ class Reader(threading.Thread):
             return bool(self._call(self._session, *args, "Get", "ss", ("org.a11y.Status", "IsEnabled"))[0][1])
         self._call(self._session, *args, "Set", "ssv", ("org.a11y.Status", "IsEnabled", ("b", bool(value))))
 
+    def _switch_on(self) -> None:
+        """Accessibility on; it counts as ours (switched back at stop) when it was off, or when the marker says an
+        earlier run of Ecoscribe switched it on."""
+        on = self._status()
+        self._was_enabled = on and not (self.marker is not None and self.marker.exists())
+        if not on:
+            self._status(True)
+        if not self._was_enabled and self.marker is not None:
+            _touch(self.marker)
+
     # --- the thread ---
     def run(self) -> None:
         try:
@@ -79,9 +91,7 @@ class Reader(threading.Thread):
             from jeepney.io.blocking import open_dbus_connection
             self._session = open_dbus_connection(bus="SESSION")
             if self.enable:
-                self._was_enabled = self._status()
-                if not self._was_enabled:
-                    self._status(True)
+                self._switch_on()
             addr = self._call(self._session, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress")[0]
             self._listen = open_dbus_connection(bus=addr)
             self._ask = open_dbus_connection(bus=addr)
@@ -122,6 +132,8 @@ class Reader(threading.Thread):
         try:
             if self.enable and self._was_enabled is False and self._session is not None:
                 self._status(False)
+                if self.marker is not None:
+                    self.marker.unlink(missing_ok=True)
         except Exception:
             log.debug("accessibility not switched back", exc_info=True)
 
@@ -189,12 +201,12 @@ def reader() -> Reader | None:
     return _reader
 
 
-def start(enable: bool = True, wait_s: float = 2.0) -> Reader:
+def start(enable: bool = True, wait_s: float = 2.0, marker: Path | None = None) -> Reader:
     """The one reader of this process (Settings "Read inside windows" on)."""
     global _reader
     with _lock:
         if _reader is None or not _reader.is_alive():
-            _reader = Reader(enable)
+            _reader = Reader(enable, marker)
             _reader.start()
             _reader.ready.wait(wait_s)
         return _reader
@@ -206,3 +218,38 @@ def stop() -> None:
         if _reader is not None:
             _reader.stop()
             _reader = None
+
+
+def _touch(marker: Path) -> None:
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("")
+    except OSError:
+        log.debug("accessibility marker not written", exc_info=True)
+
+
+def release(marker: Path, set_status=None) -> bool:
+    """The switch is off: accessibility back off if an earlier run of Ecoscribe switched it on (a Settings save
+    restarts the app without its exit steps). True when it was switched back."""
+    if not marker.exists():
+        return False
+    try:
+        if set_status is None:
+            from jeepney import DBusAddress, new_method_call
+            from jeepney.io.blocking import open_dbus_connection
+            conn = open_dbus_connection(bus="SESSION")
+            try:
+                msg = new_method_call(DBusAddress("/org/a11y/bus", bus_name="org.a11y.Bus",
+                                                  interface="org.freedesktop.DBus.Properties"),
+                                      "Set", "ssv", ("org.a11y.Status", "IsEnabled", ("b", False)))
+                conn.send_and_get_reply(msg, timeout=1)
+            finally:
+                conn.close()
+        else:
+            set_status(False)
+    except Exception:
+        log.info("accessibility not switched back off", exc_info=True)
+        return False
+    marker.unlink(missing_ok=True)
+    log.info("reading inside windows: off, accessibility switched back off")
+    return True
