@@ -37,7 +37,8 @@ KNOWN = {
     "ecoscribe/deliver.py": {"ecoscribe.platform.macos.deliver", "ecoscribe.platform.windows.deliver",
                              "ecoscribe.platform.linux.deliver"},
     "ecoscribe/detect.py": {"ecoscribe.platform.macos.detect", "ecoscribe.platform.macos.procs",
-                            "ecoscribe.platform.windows.detect"},
+                            "ecoscribe.platform.windows.detect", "ecoscribe.platform.linux.detect",
+                            "ecoscribe.platform.linux.procs"},
     "ecoscribe/diarize.py": {"ecoscribe.platform.macos.speakers", "ecoscribe.platform.windows.speakers",
                              "ecoscribe.platform.linux.speakers"},
     # the one door to the Mac-only mlx engine; models.py and transcribe.py go through engine.mlx_engine()
@@ -48,7 +49,8 @@ KNOWN = {
                          # the meeting worker's handles: adopt by pid, the stop event (dictado-xxea, from meetings.py)
                          "ecoscribe.platform.macos.procs", "ecoscribe.platform.windows.procs"},
     "ecoscribe/meeting.py": {"ecoscribe.platform.macos.audio_route", "ecoscribe.platform.macos.systap",
-                             "ecoscribe.platform.windows.audio_route", "ecoscribe.platform.linux.audio"},
+                             "ecoscribe.platform.windows.audio_route", "ecoscribe.platform.linux.audio",
+                             "ecoscribe.platform.linux.audio_route"},
     # The Linux mic is a PipeWire source picked by its description (dictado-dbae.9): the two recorders ask for it.
     "ecoscribe/audio.py": {"ecoscribe.platform.linux.audio"},
     "ecoscribe/session_rec.py": {"ecoscribe.platform.linux.audio"},

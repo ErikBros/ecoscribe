@@ -93,7 +93,7 @@ CAPABILITIES: dict[str, dict] = {
     "Which mic and output a call app uses (the meeting follows the call, the page shows it)": {  # dictado-s1a, 297, c7v
         "windows": "ecoscribe.platform.windows.audio_route:call_devices,sessions",  # each app's audio session per device
         "macos": "ecoscribe.platform.macos.audio_route:call_devices,sessions",  # each process object's devices (dictado-7bw)
-        "linux": ("ticket", "dictado-dbae.10"),
+        "linux": "ecoscribe.platform.linux.audio_route:call_devices,sessions",
     },
     "Paste text where the cursor is": {
         "windows": "ecoscribe.platform.windows.deliver:deliver,set_clipboard_text",
@@ -158,7 +158,7 @@ CAPABILITIES: dict[str, dict] = {
     "Call detection (who uses the mic, call windows)": {
         "windows": "ecoscribe.platform.windows.detect:read_consent,window_titles,running_apps,health",
         "macos": "ecoscribe.platform.macos.detect:read_consent,window_titles,running_apps,health",
-        "linux": ("ticket", "dictado-dbae.10"),
+        "linux": "ecoscribe.platform.linux.detect:read_consent,window_titles,running_apps,health",
     },
     "Tray / menu bar, pill and prompt box": {
         "windows": "ecoscribe.platform.windows.shell:Tray,Overlay,PromptWindow",

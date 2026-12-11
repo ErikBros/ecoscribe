@@ -258,6 +258,8 @@ def main(session_dir: str) -> int:
     from .text import vocab_prompt
     if sys.platform == "darwin":  # dictado-7bw: Core Audio's process objects
         from .platform.macos.audio_route import call_devices
+    elif sys.platform.startswith("linux"):  # dictado-dbae.10: PipeWire's streams
+        from .platform.linux.audio_route import call_devices
     else:
         from .platform.windows.audio_route import call_devices
     from .languages import user_langs
