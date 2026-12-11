@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -66,6 +67,19 @@ def gave_up_notice(text: str, path: str, title: str = "Ecoscribe", which=shutil.
         except Exception:
             log.exception("give-up message: %s failed", cmd[0])
     log.error("give-up message not shown: no kdialog, zenity or notify-send worked")
+
+
+def app_identity(argv=sys.argv) -> None:
+    """Name the window's Qt app before pywebview makes it: Wayland's app id and X11's WM_CLASS become "ecoscribe", so
+    the task bar shows Ecoscribe with the icon from ecoscribe.desktop instead of "__main__.py"."""
+    if argv:
+        argv[0] = "ecoscribe"
+    try:
+        from PySide6.QtGui import QGuiApplication
+        QGuiApplication.setApplicationName("Ecoscribe")
+        QGuiApplication.setDesktopFileName("ecoscribe")
+    except Exception:
+        log.debug("Qt app name not set", exc_info=True)
 
 
 def input_names() -> list[str]:

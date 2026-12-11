@@ -20,3 +20,7 @@ tzdata==2025.3
 # Qt draws the shell.
 evdev==2.0.0
 PySide6-Essentials==6.12.1
+# The window (dictado-dbae.6): pywebview on Qt's web engine.
+PySide6-Addons==6.12.1
+PySide6_WebEngine==6.12.1.140
+qtpy==2.4.3

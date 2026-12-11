@@ -102,6 +102,7 @@ elif sys.platform.startswith("linux"):  # ecoscribe/platform/linux/desktop.py
     from .platform.linux.desktop import dark_title_bar as _dark_title_bar
     from .platform.linux.desktop import startfile as _startfile
     from .platform.linux.desktop import system_dark as _system_dark
+    from .platform.linux.desktop import app_identity as _app_identity
 else:  # ecoscribe/platform/windows/desktop.py
     from .platform.windows.desktop import DEFAULT_MIC_LABEL, WEBVIEW_GUI
     from .platform.windows.desktop import input_names as _mme_input_names
@@ -1785,6 +1786,8 @@ def main(page: str | None = None) -> int:
     win.events.loaded += on_loaded
     if sys.platform != "win32":  # no FindWindow: a second launch asks us over a socket to come forward
         _listen_for_focus(win)
+    if sys.platform.startswith("linux"):  # the desktop shows "Ecoscribe" and its icon, not the script's name
+        _app_identity()
     webview.start(gui=WEBVIEW_GUI, private_mode=False,
                   storage_path=str(paths.data_dir() / "webview"), debug=bool(os.environ.get("ECOSCRIBE_DEVTOOLS")))
     api.mic_test_stop()
