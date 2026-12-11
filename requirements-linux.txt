@@ -1,6 +1,9 @@
 # Linux test dependencies for the unit (ubuntu-latest) CI job (dictado-hx6s): the portable part of
 # requirements-win.txt, same pins. The Linux app's own list (Qt, PipeWire tools, the CUDA runtime) comes with
 # its build tickets (dictado-dbae.2, dictado-dbae.6, dictado-dbae.8).
+# A source run on the GPU also needs `pip install nvidia-cublas-cu12==12.9.3.13` (cuBLAS, ~550 MB; left out of
+# CI, which has no GPU): gpu_runtime.preload opens it from site-packages. The installed app downloads the same
+# libraries once as the Linux GPU runtime pack (tools/runtime_pack.py --os linux, dictado-dbae.2).
 av==17.1.0
 ctranslate2==4.7.1
 faster-whisper==1.2.1

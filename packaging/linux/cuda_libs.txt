@@ -1,0 +1,8 @@
+# The Linux GPU runtime pack (dictado-dbae.2): these cuBLAS libraries are NOT in the Linux app.
+# tools/runtime_pack.py --os linux zips them from site-packages (pip nvidia-cublas-cu12, nvidia/cublas/lib) into
+# ecoscribe-gpu-runtime-linux-<N>.zip; the app downloads it once and opens them before the engine (gpu_runtime.preload).
+# Measured on CTranslate2 4.7.1's manylinux wheel: it links the CUDA runtime in, has no NEEDED CUDA entries and
+# opens only the cuBLAS soname besides the driver's libcuda.so.1; cuBLAS itself needs cuBLASLt. No cuDNN, no cudart.
+# Changing this list changes the pack: tools/runtime_pack.py --os linux --new.
+libcublas.so.12
+libcublasLt.so.12

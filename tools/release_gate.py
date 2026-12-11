@@ -145,7 +145,7 @@ def check_split(dist: Path | None = None, m: dict | None = None) -> tuple[bool, 
     """The built app carries no CUDA DLL of the pack: that is what keeps the installer small."""
     import runtime_pack
     dist = dist or OUT / "dist" / "Ecoscribe"
-    m = m or gpu_runtime.manifest()
+    m = m or gpu_runtime.manifest(platform="win32")
     if not m:
         return False, "no ecoscribe/gpu_runtime.json"
     if not dist.is_dir():
@@ -161,7 +161,7 @@ def runtime_zip(m: dict) -> Path:
 def check_runtime_pack(m: dict | None = None) -> tuple[bool, str]:
     """The pack next to the installer is byte for byte the one the app's manifest names."""
     import runtime_pack
-    m = m or gpu_runtime.manifest()
+    m = m or gpu_runtime.manifest(platform="win32")
     if not m:
         return False, "no ecoscribe/gpu_runtime.json"
     zp = runtime_zip(m)
@@ -190,7 +190,7 @@ def check_runtime_published(m: dict | None = None, opener=urllib.request.urlopen
     """Every PC without the runtime downloads it from the manifest's URL: it must be there before an
     installer that needs it goes out."""
     import runtime_pack
-    m = m or gpu_runtime.manifest()
+    m = m or gpu_runtime.manifest(platform="win32")
     if not m:
         return False, "no ecoscribe/gpu_runtime.json"
     size = published_size(m["url"], opener)
@@ -208,7 +208,7 @@ def check_selftest(dist: Path | None = None, m: dict | None = None) -> tuple[boo
     exe = dist / "Ecoscribe.exe"
     if not exe.exists():
         return False, f"no build at {exe}"
-    m = m or gpu_runtime.manifest()
+    m = m or gpu_runtime.manifest(platform="win32")
     if not m:
         return False, "no ecoscribe/gpu_runtime.json"
     data = OUT / "gate-runtime"
@@ -293,7 +293,7 @@ def after_install(m: dict | None) -> list[tuple[str, bool, str]]:
 def run(setup: Path, do_install: bool) -> int:
     global OUT
     OUT = Path(setup).resolve().parent  # the build folder: dist, the pack and the selftest results live here
-    m = gpu_runtime.manifest()
+    m = gpu_runtime.manifest(platform="win32")
     checks = [("disk room", lambda: check_disk(setup, runtime=runtime_need(m))),
               ("no meeting live", check_no_meeting),
               ("version", lambda: check_version(setup)),
