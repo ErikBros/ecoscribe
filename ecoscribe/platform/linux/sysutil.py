@@ -85,8 +85,11 @@ def release_instance(name: str | None = None) -> None:
 
 
 def add_cuda_dll_dirs() -> list[str]:
-    """Windows adds the CUDA DLL folders here; on Linux gpu_runtime preloads cuBLAS itself (dictado-dbae.2)."""
-    return []
+    """Make cuBLAS findable before the engine loads (Windows adds its CUDA DLL folders here): open the GPU runtime
+    pack's libraries, or a source run's pip copy, by full path (gpu_runtime.preload, dictado-dbae.2/.14). Called
+    again once the runtime arrives; a library opened before isn't opened twice."""
+    from ... import gpu_runtime
+    return gpu_runtime.preload()
 
 
 def full_speed() -> bool:

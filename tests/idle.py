@@ -2,6 +2,7 @@
 
 On 2026-10-01 desktop tests ran while the developer was typing and pasted test words into their work.
 On 2026-11-09 a GPU model comparison ran while they worked: heavy runs go through heavy_run_gate() too.
+On Linux the gate reads /dev/input (since 2026-12-11, when a GPU check started at once there and met a game).
 """
 import ctypes
 import os
@@ -15,6 +16,9 @@ class _LII(ctypes.Structure):
 
 
 def idle_seconds() -> float:
+    if sys.platform.startswith("linux"):  # every keyboard, mouse and gamepad under /dev/input (dictado-dbae.7)
+        from ecoscribe.platform.linux.sysutil import idle_seconds as linux_idle
+        return linux_idle()
     li = _LII(8, 0)
     ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li))
     return (ctypes.windll.kernel32.GetTickCount() - li.dwTime) / 1000
@@ -31,6 +35,9 @@ def wait_idle(min_idle_s: float = 45, max_wait_s: float = 600) -> bool:
 
 
 def _can_read_idle() -> bool:
+    if sys.platform.startswith("linux"):
+        import glob
+        return any(os.access(p, os.R_OK) for p in glob.glob("/dev/input/event*"))
     return hasattr(ctypes, "windll")
 
 

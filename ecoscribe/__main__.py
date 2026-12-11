@@ -95,6 +95,9 @@ def decide_launch(have_mutex: bool, restarted: bool, test: bool) -> str:
 
 
 def _loaded_nvidia_dlls() -> list[str]:
+    if sys.platform.startswith("linux"):  # /proc/self/maps: libcuda, cuBLAS, CTranslate2 (dictado-dbae.14)
+        from . import gpu_runtime
+        return gpu_runtime.loaded_libs()
     try:
         import win32api
         import win32process
