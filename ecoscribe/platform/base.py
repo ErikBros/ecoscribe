@@ -178,7 +178,7 @@ CAPABILITIES: dict[str, dict] = {
     "Speakers pass during a call (when the GPU has room)": {
         "windows": "ecoscribe.platform.windows.speakers:gpu_room",  # nvidia-smi free memory >= 3 GB
         "macos": "ecoscribe.platform.macos.speakers:gpu_room,free_mb",  # free memory >= 6 GB (shared with the GPU)
-        "linux": ("ticket", "dictado-dbae.12"),
+        "linux": "ecoscribe.platform.linux.speakers:gpu_room",
     },
     "Start at login": {
         "windows": "ecoscribe.platform.windows.startup:enable,disable,is_enabled",
