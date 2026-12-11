@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import select
+import subprocess
 import sys
 import threading
 import time
@@ -227,7 +228,62 @@ def _logind_idle(run=None) -> float:
     return max(0.0, time.clock_gettime(time.CLOCK_MONOTONIC) - since_us / 1e6) if since_us else 0.0
 
 
-def gpu_taken_by(skip_pids=()) -> str | None:
-    """Who holds the GPU before a meeting's transcription: the Linux check comes with dictado-dbae.11. None: the
-    transcription runs as before."""
+HEAVY_GPU_PCT = 30.0  # as Windows and the Mac: a game or renderer runs far above it, the desktop and chat apps near 0
+COMPOSITOR = {"kwin_wayland", "kwin_x11", "xwayland", "plasmashell", "gnome-shell", "mutter", "gamescope"}
+
+
+def _pmon(run=subprocess.run) -> list[tuple[int, float]]:
+    """(pid, % of the time the GPU's cores ran its work) per process, one nvidia-smi sample (dictado-dbae.11)."""
+    r = run(["nvidia-smi", "pmon", "-c", "1", "-s", "u"], capture_output=True, text=True, timeout=5)
+    rows = []
+    for line in (r.stdout or "").splitlines():
+        f = line.split()
+        if len(f) < 4 or line.lstrip().startswith("#") or not f[1].isdigit():
+            continue
+        rows.append((int(f[1]), float(f[3]) if f[3].replace(".", "", 1).isdigit() else 0.0))
+    return rows
+
+
+def _comm(pid: int, proc: str = "/proc") -> str:
+    try:
+        return Path(proc, str(pid), "comm").read_text().strip()
+    except OSError:
+        return ""
+
+
+def busy_gpu(rows, name, skip_pids=(), own: str = "") -> str | None:
+    """The first other process at HEAVY_GPU_PCT % or more, as a reason for the log and the window. The compositor,
+    browsers (platform/browsers.py) and Ecoscribe's own processes never count."""
+    from ..browsers import is_browser
+    per_pid: dict[int, float] = {}
+    for pid, pct in rows:
+        per_pid[pid] = per_pid.get(pid, 0.0) + pct
+    skip = set(skip_pids)
+    for pid, pct in sorted(per_pid.items(), key=lambda kv: -kv[1]):
+        if pct < HEAVY_GPU_PCT:
+            break
+        exe = name(pid)
+        if pid in skip or exe.lower() in COMPOSITOR or (own and exe.lower() == own.lower()) or is_browser(exe):
+            continue
+        return f"{exe or f'pid {pid}'} uses the graphics card"
     return None
+
+
+def _full_screen() -> bool:
+    from . import kwin
+    w = kwin.active_window()
+    return bool(w and w.get("full"))
+
+
+def gpu_taken_by(skip_pids=(), full=_full_screen, rows=_pmon, name=_comm) -> str | None:
+    """Why another program holds the graphics card now (a full-screen app in front, from KWin; a heavy program, from
+    nvidia-smi), or None. A failing check says None: the transcription runs as before."""
+    try:
+        if full():
+            return "a full-screen app is in front"
+    except Exception:
+        pass
+    try:
+        return busy_gpu(rows(), name, skip_pids, Path(sys.executable).name)
+    except Exception:
+        return None
