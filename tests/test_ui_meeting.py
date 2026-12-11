@@ -211,7 +211,7 @@ def test_the_pill_is_one_layered_picture_that_never_takes_focus():
     import ctypes
     import tkinter as tk
     from ctypes import wintypes
-    from ecoscribe.platform.windows import pillart
+    from ecoscribe import pillart
     from ecoscribe.platform.windows import shell as ui
     u32 = ctypes.WinDLL("user32")
     u32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))

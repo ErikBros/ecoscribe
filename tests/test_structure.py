@@ -59,7 +59,8 @@ KNOWN = {
     # The entry point wires each process together once at start: the tray, pill and prompt classes (shell), the
     # key hook and its separate --hook process, and the Mac permission watcher. Picking them is its job; a
     # dispatcher would only forward the same names, and nothing else in the app needs them.
-    "ecoscribe/__main__.py": {"ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
+    "ecoscribe/__main__.py": {"ecoscribe.platform.linux.keyhook", "ecoscribe.platform.linux.shell",
+                              "ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
                               "ecoscribe.platform.macos.shell", "ecoscribe.platform.windows.hook",
                               "ecoscribe.platform.windows.shell"},
     # Type hints only: the import sits under TYPE_CHECKING and never runs; __main__.py hands ui.Ui the real pieces.

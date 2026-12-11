@@ -24,7 +24,7 @@ def test_the_look_checklist_is_not_a_guide():
 
 def test_a_reason_on_its_own_line_passes():
     body = "Fixes the spacing.\n\n- docs: not needed, because nothing a guide describes changes\n"
-    assert dc.check(["ecoscribe/platform/windows/pillart.py"], body) is None
+    assert dc.check(["ecoscribe/pillart.py"], body) is None
 
 
 def test_a_reason_needs_words_after_because():

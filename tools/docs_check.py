@@ -13,7 +13,7 @@ import sys
 
 # What the user sees: the window, the pill, the tray, the prompt box and the notices.
 UI = ("ecoscribe/web/", "ecoscribe/notice.py", "ecoscribe/meetui.py",
-      "ecoscribe/platform/windows/pillart.py", "ecoscribe/platform/windows/trayicon.py",
+      "ecoscribe/pillart.py", "ecoscribe/platform/windows/trayicon.py",
       "ecoscribe/platform/windows/shell.py", "ecoscribe/platform/macos/shell.py")
 NOT_GUIDES = {"docs/look-checklist.md", "docs/GLOSSARY.md"}  # in docs/ but for whoever changes the look or the words, not for users
 NOT_GUIDE_DIRS = ("docs/decisions/",)  # decision notes (dictado-4w7f.1): for whoever changes the code

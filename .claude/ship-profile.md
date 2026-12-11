@@ -43,7 +43,7 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
 - Before showing it, the change passes `docs/look-checklist.md`; `npm run look` checks the testable part; item 11, one word
   per idea, is the pre-commit glossary check (`tools/glossary_check.py`).
 - The pill, the tray menu, the prompt box and other pop-ups live outside the window pages: draw them from their
-  own code (the pill's states come from `ecoscribe/platform/windows/pillart.py`) or shoot them in the running app
+  own code (the pill's states come from `ecoscribe/pillart.py`) or shoot them in the running app
   only after 45 s of idle, and add them to the same page.
 - The Mac look comes from the Mac session (`tools/mac_shoot.py`). No picture files for Erik: every picture goes on
   the decision page. A change with no screen says so in the report.

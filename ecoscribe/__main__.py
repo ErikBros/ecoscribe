@@ -270,6 +270,8 @@ def _start_meetings(cfg, data, ui, root, log, app=None):
     from .meetwatch import MeetWatch
     if sys.platform == "darwin":
         from .platform.macos.shell import PromptWindow
+    elif sys.platform.startswith("linux"):
+        from .platform.linux.shell import PromptWindow
     else:
         from .platform.windows.shell import PromptWindow
     try:
@@ -350,7 +352,10 @@ def main(argv=None) -> int:
         renamed = [("dictado folders", "", f"error: {e}")]
     raw = sys.argv[1:] if argv is None else argv
     if raw[:1] == ["--hook"]:  # the hooks' own small process (t0u.37): nothing else loads
-        from .platform.windows.hook import hook_process_main
+        if sys.platform.startswith("linux"):  # the keyboard grab (ecoscribe/platform/linux/keyhook.py)
+            from .platform.linux.keyhook import hook_process_main
+        else:
+            from .platform.windows.hook import hook_process_main
         winutil.hard_exit(hook_process_main(raw[1:]))
     args = parse(sys.argv[1:] if argv is None else argv)
     if args.transcribe:  # worker process: no mutex, no hook/tray/tk
@@ -419,7 +424,7 @@ def main(argv=None) -> int:
             log.info("already running, exiting")
         return 0
     status_path = data / ("status-test.json" if args.test else "status.json")
-    if sys.platform == "darwin":  # logout, Activity Monitor > Quit: a quit, not a crash (the watchdog leaves)
+    if sys.platform != "win32":  # logout, Activity Monitor > Quit, systemd: a quit, not a crash (the watchdog leaves)
         import signal
 
         def _on_term(*_):
@@ -453,6 +458,9 @@ def main(argv=None) -> int:
     if sys.platform == "darwin":  # one AppKit main loop owns the menu bar item and the panels (uat.5)
         from .platform.macos.keyhook import HookThread
         from .platform.macos.shell import Overlay, Root, Sounds, Tray
+    elif sys.platform.startswith("linux"):  # Qt on XWayland: the tray, the pill on top (ecoscribe/platform/linux/shell.py)
+        from .platform.linux.keyhook import HookThread
+        from .platform.linux.shell import Overlay, Root, Sounds, Tray
     else:
         import tkinter as tk
 
@@ -472,7 +480,7 @@ def main(argv=None) -> int:
         logging.getLogger().setLevel(logging.DEBUG)
         log.info("detailed logging on")
 
-    root = Root() if sys.platform == "darwin" else tk.Tk()
+    root = Root() if sys.platform == "darwin" or sys.platform.startswith("linux") else tk.Tk()
     root.withdraw()
     hint = hotkeys.cancel_hint(cfg.hotkey.key)
     if sys.platform == "darwin":  # the Mac pill says how to finish and cancel (ecoscribe/platform/macos/shell.py)
@@ -628,7 +636,10 @@ def main(argv=None) -> int:
     # macOS: the event tap stays in-process (macOS times out a slow tap instead of lagging the keyboard)
     use_proc = cfg.limits.hook_process and sys.platform != "darwin"  # test instances too: run_e2e exercises the real path
     hook_cls, hook_kw = HookThread, {}
-    if use_proc:
+    if use_proc and sys.platform.startswith("linux"):  # the keyboard grab in its own process (dictado-dbae.3)
+        from .platform.linux.keyhook import HookClient, spawn_hook_process
+        hook_cls, hook_kw = HookClient, {"spawn": spawn_hook_process}
+    elif use_proc:
         from .platform.windows.hook import HookClient, spawn_hook_process
         hook_cls, hook_kw = HookClient, {"spawn": spawn_hook_process}
     hook_kw["numpad_enter"] = cfg.hotkey.numpad_enter  # the numpad's Enter as a second dictation key (5ph; Mac: 1k7)
@@ -666,6 +677,15 @@ def main(argv=None) -> int:
                     root.after(0, restart)
             permissions.watch(changed)
         threading.Thread(target=_permissions, name="ecoscribe-permissions", daemon=True).start()
+
+    if sys.platform.startswith("linux"):  # say why the key is dead instead of a silent hotkey (dictado-dbae.3)
+        def _keyboard():
+            hook.ready.wait(10)
+            status.write(status_path, key_tap=bool(hook.ok), key_reason=getattr(hook, "reason", ""))
+            if not hook.ok:
+                log.warning("dictation key not available: %s", getattr(hook, "reason", ""))
+                ui.flash("Ecoscribe can't read the keyboard: see Settings", 8.0)
+        threading.Thread(target=_keyboard, name="ecoscribe-keyboard-check", daemon=True).start()
 
     # only now: restart() needs the hook to exist
     watcher = ipc.ReloadWatcher(lambda: root.after(0, restart),
@@ -729,7 +749,7 @@ def main(argv=None) -> int:
         updates.start(data, cfg.ui.update_check, updater=updater if selfupdate.SUPPORTED else None)
         if selfupdate.SUPPORTED and cfg.ui.update_check:  # dictado-9zeo.1: Install now is read within a second
             selfupdate.PressWatcher(data, updater).start()
-    if not args.test and (sys.platform == "darwin" or getattr(sys, "frozen", False)
+    if not args.test and (sys.platform != "win32" or getattr(sys, "frozen", False)
                           or os.environ.get("ECOSCRIBE_SUPERVISE")):
         from . import supervise
 

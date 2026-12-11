@@ -23,8 +23,8 @@ from PIL import ImageTk
 from ... import glyphs, meetui
 from ...notice import notice
 from ... import palette as P
-from . import pillart as art
-from .pillart import CH, CW, LH, LW, MH, MW, RH, RW, WAVE_N, WAVE_W  # noqa: F401  the pill's sizes, read here by tests
+from ... import pillart as art
+from ...pillart import CH, CW, LH, LW, MH, MW, RH, RW, WAVE_N, WAVE_W  # noqa: F401  the pill's sizes, read here by tests
 
 log = logging.getLogger(__name__)
 u32 = ctypes.windll.user32
