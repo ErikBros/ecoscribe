@@ -227,3 +227,34 @@ def test_context_reads_the_front_window(mods, monkeypatch):
     assert lctx.classify_focus("entry", None, False) == "text"
     assert lctx.classify_focus("push button", False, False) == "other"
     assert lctx.classify_focus("filler", False, False) == "unknown"
+
+
+def test_two_bridges_never_unload_each_others_script(mods, tmp_path):
+    """dictado-dbae.21: each bridge loads, and on stop unloads, only its own KWin script."""
+    kwin = mods[1]
+    loaded, calls = set(), []
+
+    class Reply:
+        def __init__(self, v):
+            self.body = (v,)
+
+    def fake(self, path, iface, method, sig="", body=()):
+        calls.append((self.service, method, tuple(body)))
+        if method == "isScriptLoaded":
+            return Reply(body[0] in loaded)
+        if method == "loadScript":
+            loaded.add(body[1]); return Reply(1)
+        if method == "unloadScript":
+            loaded.discard(body[0]); return Reply(True)
+        return Reply(None)
+
+    a = kwin.Bridge(service="org.ecoscribe.Bridge.p100", script_dir=tmp_path)
+    b = kwin.Bridge(service="org.ecoscribe.Bridge.p200", script_dir=tmp_path)
+    for br in (a, b):
+        br._kwin = fake.__get__(br)
+        br._ctl = object()
+    a._load(); b._load()
+    assert loaded == {"ecoscribe-bridge-p100", "ecoscribe-bridge-p200"}
+    b.stop()
+    assert loaded == {"ecoscribe-bridge-p100"}
+    assert all(c[2][:1] != ("ecoscribe-bridge-p100",) for c in calls if c[0].endswith("p200"))
