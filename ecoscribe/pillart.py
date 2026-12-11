@@ -21,6 +21,22 @@ from . import palette as P
 from .notice import Notice
 
 SS = 3  # drawn 3x, scaled down: anti-aliased shapes
+# The screen's scale (dictado-dbae.20): a 125% screen gets a picture 1.25x the logical size, drawn 5x and reduced 4x,
+# so its window shows it pixel for pixel instead of stretching it. 1 (Windows, the Mac) keeps the 3x/3x pictures.
+SCALE = 1.0
+_K, _R = SS, SS  # drawn _K times the logical size, reduced by _R: the picture is _K / _R times the logical size
+
+
+def set_scale(scale: float) -> float:
+    """Draw every picture from now on for a screen at `scale` (1.25 for 125%); returns the scale used (a multiple
+    of 1/4). Each picture says its scale in img.info["scale"]."""
+    global SCALE, _K, _R
+    k = max(4, round(4 * float(scale or 1)))
+    if k == 4:
+        SCALE, _K, _R = 1.0, SS, SS
+    else:
+        SCALE, _K, _R = k / 4, k, 4
+    return SCALE
 M = 14  # room around the pill for its shadow
 BODY_ALPHA = 238  # the ink body lets a hint of what's behind through; text and dots are solid
 SHADOW = (0, 0, 0, 92)  # the shadow's darkest, under the middle of the pill
@@ -40,55 +56,60 @@ def _rgba(hex_color: str, a: int = 255) -> tuple[int, int, int, int]:
     return (*P.rgb(hex_color), a)
 
 
-@lru_cache(maxsize=32)
 def font(size: float, weight: int = 400) -> ImageFont.FreeTypeFont:
-    """The app's font at `size` logical px (drawn SS times larger)."""
+    """The app's font at `size` logical px (drawn _K times larger)."""
+    return _font(size, weight, _K)
+
+
+@lru_cache(maxsize=32)
+def _font(size: float, weight: int, k: int) -> ImageFont.FreeTypeFont:
     try:
-        f = ImageFont.truetype(str(FONT), round(size * SS))
+        f = ImageFont.truetype(str(FONT), round(size * k))
         f.set_variation_by_axes([weight])
         return f
     except (OSError, ValueError):
         for name in (FALLBACK[weight >= 600], FALLBACK_LINUX[weight >= 600]):
             try:
-                return ImageFont.truetype(name, round(size * SS))
+                return ImageFont.truetype(name, round(size * k))
             except OSError:
                 pass
-        return ImageFont.load_default(round(size * SS))
+        return ImageFont.load_default(round(size * k))
 
 
 def measure(text: str, size: float, weight: int = 400) -> float:
-    return font(size, weight).getlength(text) / SS
+    return font(size, weight).getlength(text) / _K
 
 
 class Art:
-    """A pill being drawn: logical coordinates (0, 0 is the pill's top left), SS-times canvas."""
+    """A pill being drawn: logical coordinates (0, 0 is the pill's top left), a canvas k times larger."""
 
     def __init__(self, w: int, h: int, r: float | None = None, body: bool = True):
         self.w, self.h, self.r = w, h, RH / 2 if r is None else r
-        self.img = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
+        self.k, self.reduce_by, self.scale = _K, _R, SCALE
+        self.img = Image.new("RGBA", (w * _K, h * _K), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.img)
         if not body:  # a bare sheet: an icon on its own
             return
-        self.d.rounded_rectangle(self._box(0, 0, w, h), radius=self.r * SS, fill=_rgba(P.INK, BODY_ALPHA))
+        self.d.rounded_rectangle(self._box(0, 0, w, h), radius=self.r * self.k, fill=_rgba(P.INK, BODY_ALPHA))
         # a hairline of light along the top edge: the pill sits above the page, not on it
-        self.d.rounded_rectangle(self._box(0, 0, w, h), radius=self.r * SS, outline=(255, 255, 255, 22), width=SS)
+        self.d.rounded_rectangle(self._box(0, 0, w, h), radius=self.r * self.k, outline=(255, 255, 255, 22), width=self.k)
 
-    @staticmethod
-    def _box(x0, y0, x1, y1):
-        return [x0 * SS, y0 * SS, x1 * SS - 1, y1 * SS - 1]
+    def _box(self, x0, y0, x1, y1):
+        k = self.k
+        return [x0 * k, y0 * k, x1 * k - 1, y1 * k - 1]
 
     def rrect(self, x0, y0, x1, y1, r, fill=None, outline=None, width=1.0):
-        self.d.rounded_rectangle(self._box(x0, y0, x1, y1), radius=r * SS, fill=fill and _rgba(fill),
-                                 outline=outline and _rgba(outline), width=max(1, round(width * SS)))
+        self.d.rounded_rectangle(self._box(x0, y0, x1, y1), radius=r * self.k, fill=fill and _rgba(fill),
+                                 outline=outline and _rgba(outline), width=max(1, round(width * self.k)))
 
     def dot(self, cx, cy, r, fill):
         self.d.ellipse(self._box(cx - r, cy - r, cx + r, cy + r), fill=_rgba(fill))
 
     def ring(self, cx, cy, r, color, width=2.0):
-        self.d.ellipse(self._box(cx - r, cy - r, cx + r, cy + r), outline=_rgba(color), width=round(width * SS))
+        self.d.ellipse(self._box(cx - r, cy - r, cx + r, cy + r), outline=_rgba(color), width=round(width * self.k))
 
     def arc(self, cx, cy, r, start, extent, color, width=2.0):
-        self.d.arc(self._box(cx - r, cy - r, cx + r, cy + r), start, start + extent, fill=_rgba(color), width=round(width * SS))
+        self.d.arc(self._box(cx - r, cy - r, cx + r, cy + r), start, start + extent, fill=_rgba(color), width=round(width * self.k))
 
     def line(self, x0, y0, x1, y1, color, width=2.0):
         """A line with round ends."""
@@ -111,21 +132,32 @@ class Art:
 
     def poly(self, pts, color, width=2.0, closed=False):
         """A line through the points with round ends and joins."""
-        c, w_ = _rgba(color), width * SS
+        c, w_ = _rgba(color), width * self.k
         pts = list(pts) + ([pts[0]] if closed else [])
-        self.d.line([(x * SS, y * SS) for x, y in pts], fill=c, width=round(w_), joint="curve")
+        self.d.line([(x * self.k, y * self.k) for x, y in pts], fill=c, width=round(w_), joint="curve")
         for x, y in pts:
-            self.d.ellipse([x * SS - w_ / 2, y * SS - w_ / 2, x * SS + w_ / 2, y * SS + w_ / 2], fill=c)
+            self.d.ellipse([x * self.k - w_ / 2, y * self.k - w_ / 2, x * self.k + w_ / 2, y * self.k + w_ / 2], fill=c)
 
     def text(self, x, y, s, color, size=13.5, weight=400, anchor="lm"):
-        self.d.text((x * SS, y * SS), s, fill=_rgba(color), font=font(size, weight), anchor=anchor)
+        self.d.text((x * self.k, y * self.k), s, fill=_rgba(color), font=font(size, weight), anchor=anchor)
 
     def done(self) -> Image.Image:
         """The pill at its real size on a transparent sheet M px larger all round, over its shadow."""
-        pill = self.img.convert("RGBa").reduce(SS).convert("RGBA")
-        sheet = _shadow(self.w, self.h, self.r).copy()
-        sheet.alpha_composite(pill, (M, M))
+        pill = self.small()
+        sheet = _shadow(self.w, self.h, self.r)
+        if self.scale == 1:
+            sheet = sheet.copy()
+        else:
+            sheet = sheet.resize((round(sheet.width * self.scale), round(sheet.height * self.scale)), Image.BICUBIC)
+        sheet.alpha_composite(pill, (round(M * self.scale),) * 2)
+        sheet.info["scale"] = self.scale
         return sheet
+
+    def small(self) -> Image.Image:
+        """The canvas at its shown size (logical size times the scale), without the shadow."""
+        img = self.img.convert("RGBa").reduce(self.reduce_by).convert("RGBA")
+        img.info["scale"] = self.scale
+        return img
 
 
 @lru_cache(maxsize=16)
@@ -233,7 +265,7 @@ def glyph_image(name: str, box: int, size: float, color: str, width: float = 1.6
     """One of the window's icons alone on a transparent `box` px square (the prompt box's tile)."""
     a = Art(box, box, body=False)
     a.glyph(name, box / 2, box / 2, size, color, width)
-    return a.img.convert("RGBa").reduce(SS).convert("RGBA")
+    return a.small()
 
 
 def meeting_chip(view: dict) -> Image.Image:
