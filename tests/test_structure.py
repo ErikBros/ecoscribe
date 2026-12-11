@@ -36,7 +36,8 @@ KNOWN = {
     "ecoscribe/deliver.py": {"ecoscribe.platform.macos.deliver", "ecoscribe.platform.windows.deliver"},
     "ecoscribe/detect.py": {"ecoscribe.platform.macos.detect", "ecoscribe.platform.macos.procs",
                             "ecoscribe.platform.windows.detect"},
-    "ecoscribe/diarize.py": {"ecoscribe.platform.macos.speakers", "ecoscribe.platform.windows.speakers"},
+    "ecoscribe/diarize.py": {"ecoscribe.platform.macos.speakers", "ecoscribe.platform.windows.speakers",
+                             "ecoscribe.platform.linux.speakers"},
     # the one door to the Mac-only mlx engine; models.py and transcribe.py go through engine.mlx_engine()
     "ecoscribe/engine.py": {"ecoscribe.platform.macos.mlx_engine"},
     "ecoscribe/hotkeys.py": {"ecoscribe.platform.macos.keymap"},
