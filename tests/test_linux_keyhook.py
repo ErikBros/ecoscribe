@@ -252,3 +252,40 @@ def test_a_grab_waits_while_a_key_is_down_before_and_after_the_twin_is_made(monk
     entry = {"dev": D(), "kind": "keyboard", "ui": None}
     h._try_grab(entry)
     assert entry["ui"] is None and made[0].closed and not entry.get("no_grab")  # tried again at the next scan
+
+
+def test_a_rescan_never_reopens_a_device_it_turned_down(tmp_path):
+    """dictado-dbae.22: opening every non-keyboard device each RESCAN_S held key releases back (~0.2 s under load).
+    A device turned down once is skipped until its node changes (a new device under the same name)."""
+    h, _ = hook()
+    nodes = {n: tmp_path / n for n in ("event0", "event1", "event2")}
+    for p in nodes.values():
+        p.write_text("")
+    opened = []
+
+    class D:
+        def __init__(self, path):
+            opened.append(path)
+            if path.endswith("event2"):
+                raise PermissionError(path)
+            self.path, self.name = path, "Test keyboard" if path.endswith("event0") else "HDA HDMI"
+
+        def capabilities(self):
+            return {1: list(range(1, 120))} if self.name == "Test keyboard" else {1: [116]}
+
+        def close(self):
+            pass
+
+    fake = type("evdev", (), {"list_devices": staticmethod(lambda: [str(p) for p in nodes.values()]),
+                              "InputDevice": D})
+    h._evdev = lambda: fake
+    h.scan()
+    assert sorted(opened) == sorted(str(p) for p in nodes.values()) and h.ok
+    opened.clear()
+    for _ in range(5):
+        h.scan()
+    assert opened == []  # nothing reopened: not the keyboard, not the turned-down devices
+    nodes["event1"].unlink()
+    nodes["event1"].write_text("")  # unplugged, and something new got the same name
+    h.scan()
+    assert opened == [str(nodes["event1"])]

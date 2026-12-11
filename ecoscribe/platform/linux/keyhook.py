@@ -48,6 +48,16 @@ BEAT_S = 1.0
 _EVENT = struct.Struct("llHHi")  # struct input_event on 64-bit Linux
 
 
+def node_id(path: str):
+    """Which device a /dev/input node is: the kernel makes a new node (new inode, new change time) for a new device,
+    even under a name an unplugged one had."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_ino, st.st_ctime_ns, st.st_rdev)
+
+
 def classify(name: str, keys: set[int], accept_injected: bool = False) -> str | None:
     """'keyboard' (grab), 'pointer' (read only), or None (not ours to read)."""
     if name.startswith(OWN_PREFIX):
@@ -97,6 +107,10 @@ class HookThread(threading.Thread):
         self._consumer = threading.Thread(target=self._consume, name="ecoscribe-keys", daemon=True)
         self._running = True
         self._devs: dict[str, dict] = {}  # path -> {"dev", "kind", "ui" (the virtual twin when grabbed)}
+        # path -> (node id, "denied" | "other"): devices turned down once are never opened again until their node
+        # changes. Re-opening the 10-15 non-keyboard devices every RESCAN_S took ~0.2 s under load, and key
+        # releases waited for it (dictado-dbae.22).
+        self._rejected: dict[str, tuple] = {}
 
     # --- pure part: one key event in, swallow or not out (the same rules as Windows and the Mac) ---
     def lang_key(self, vk: int, down: bool, t: float) -> bool:
@@ -194,20 +208,29 @@ class HookThread(threading.Thread):
             paths = set()
         for gone in [p for p in self._devs if p not in paths]:
             self._drop(gone)
+        for gone in [p for p in self._rejected if p not in paths]:
+            del self._rejected[gone]
         denied = 0
         for p in sorted(paths):
             entry = self._devs.get(p)
             if entry is None:
+                node = node_id(p)
+                seen = self._rejected.get(p)
+                if seen is not None and seen[0] == node:
+                    denied += seen[1] == "denied"
+                    continue
                 try:
                     dev = evdev.InputDevice(p)
                 except PermissionError:
                     denied += 1
+                    self._rejected[p] = (node, "denied")
                     continue
                 except OSError:
                     continue
                 kind = classify(dev.name or "", set(dev.capabilities().get(EV_KEY, [])), self.accept_injected)
                 if kind is None:
                     dev.close()
+                    self._rejected[p] = (node, "other")
                     continue
                 entry = self._devs[p] = {"dev": dev, "kind": kind, "ui": None}
                 log.info("reading %s %s (%s)", kind, dev.name, p)
