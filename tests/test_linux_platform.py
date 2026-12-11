@@ -241,3 +241,14 @@ def test_dispatchers_pick_linux():
     assert commands.Watcher.__module__ == "ecoscribe.platform.linux.commands"
     assert startup.enable.__module__ == "ecoscribe.platform.linux.startup"
     assert claude_link.config_files.__module__ == "ecoscribe.platform.linux.claude_link"
+
+
+def test_window_app_identity():
+    """dictado-dbae.6: the window's Qt app is named before pywebview makes it, so the task bar says Ecoscribe."""
+    from ecoscribe.platform.linux import desktop
+    argv = ["/x/ecoscribe/__main__.py", "--ui"]
+    desktop.app_identity(argv)
+    assert argv == ["ecoscribe", "--ui"]
+    QtGui = pytest.importorskip("PySide6.QtGui")
+    assert QtGui.QGuiApplication.desktopFileName() == "ecoscribe"
+    assert QtGui.QGuiApplication.applicationName() == "Ecoscribe"
