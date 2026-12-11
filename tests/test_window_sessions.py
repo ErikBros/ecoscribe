@@ -203,6 +203,13 @@ def test_voice_commands_setting_round_trips(env):
     assert api.get_settings()["values"]["voice_commands"] is True
 
 
+def test_read_inside_windows_setting_round_trips(env):  # dictado-dbae.16
+    api, *_ = env
+    assert api.get_settings()["values"]["read_inside_windows"] is False  # off by default
+    assert api.save_settings({"read_inside_windows": True})["ok"]
+    assert api.get_settings()["values"]["read_inside_windows"] is True
+
+
 def test_get_session_carries_the_checked_summary(env):  # dictado-nl5
     api, root, *_ = env
     d = make(root, "Retro", 2, segs=[{"t0": 0, "t1": 2, "text": "Hej", "speaker": "Others"}])

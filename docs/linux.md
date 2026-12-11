@@ -59,15 +59,10 @@ cat Ecoscribe-Speakers-*-linux-x86_64.tar.xz.part* | tar -xJf -
 Then quit Ecoscribe and open it again. With an NVIDIA driver 580 or newer the add-on runs on the graphics card;
 otherwise it runs on the processor, slower.
 
-**Reading inside windows** (off by default): with it on, Ecoscribe keeps the text on the clipboard instead of
-pasting when no text box has the cursor, and spells names the way the window you dictate into shows them. It
-turns on the desktop's accessibility, which makes some apps (browsers, Electron apps) a little slower, so it stays
-off unless you want it. To turn it on, add this to `~/.config/ecoscribe/config.toml` and restart Ecoscribe:
-
-```toml
-[text]
-read_inside_windows = true
-```
+**Read inside windows** (Settings > Words, off by default): with it on, Ecoscribe keeps the text on the clipboard
+instead of pasting when no text box has the cursor, and spells names the way the window you dictate into shows
+them. It turns on the desktop's accessibility, which makes some apps (browsers, Electron apps) a little slower, so it
+stays off unless you want it. Turned off again, accessibility goes back to how it was.
 
 ## 3. Where your files are
 
@@ -88,5 +83,4 @@ folders above to remove your history and settings too).
 
 Each has a ticket; [FEATURES.md](../FEATURES.md) has the full table.
 
-- A Settings switch for reading inside windows (below): for now it is a line in the settings file.
 - A setup step for keyboard access when it's missing (step 1 has the manual way).

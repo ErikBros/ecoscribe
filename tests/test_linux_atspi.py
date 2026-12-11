@@ -96,3 +96,47 @@ def test_focus_kind_reads_the_focused_role_of_the_front_window(monkeypatch):
 def test_switch_is_off_by_default():
     from ecoscribe import config
     assert config.Config().text.read_inside_windows is False
+
+
+class FakeStatus:
+    def __init__(self, on):
+        self.on, self.sets = on, []
+
+    def __call__(self, value=None):
+        if value is None:
+            return self.on
+        self.on = value
+        self.sets.append(value)
+
+
+def test_accessibility_switched_back_even_across_a_restart(tmp_path):
+    """A Settings save restarts without the exit steps: the marker lets the next run undo what Ecoscribe switched on."""
+    from ecoscribe.platform.linux import atspi
+    marker = tmp_path / "run" / "atspi-enabled"
+    bus = FakeStatus(False)
+    first = atspi.Reader(marker=marker)
+    first._status, first._session = bus, object()
+    first._switch_on()
+    assert bus.on is True and marker.exists()
+    # restarted with the switch still on: accessibility is still ours to switch back
+    second = atspi.Reader(marker=marker)
+    second._status, second._session = bus, object()
+    second._switch_on()
+    second.stop()
+    assert bus.on is False and not marker.exists()
+    # restarted with the switch off: release() undoes it
+    first._switch_on()
+    assert atspi.release(marker, set_status=bus) is True
+    assert bus.on is False and not marker.exists()
+    assert atspi.release(marker, set_status=bus) is False
+
+
+def test_accessibility_left_on_when_it_was_on_already(tmp_path):
+    from ecoscribe.platform.linux import atspi
+    marker = tmp_path / "atspi-enabled"
+    bus = FakeStatus(True)
+    r = atspi.Reader(marker=marker)
+    r._status, r._session = bus, object()
+    r._switch_on()
+    r.stop()
+    assert bus.on is True and bus.sets == [] and not marker.exists()

@@ -18,7 +18,7 @@ Under each Settings section, a line links to the guide that covers it.
 
 ## Words
 
-**Languages you dictate in**, **Your words**, **Names on your screen**, **Replace**, **Snippets** and **Voice
+**Languages you dictate in**, **Your words**, **Names on your screen**, **Read inside windows** (Linux), **Replace**, **Snippets** and **Voice
 commands**. See [Dictation](dictation.md#languages) and
 [Getting names and words right](dictation.md#getting-names-and-words-right).
 

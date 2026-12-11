@@ -686,11 +686,14 @@ def main(argv=None) -> int:
             from .platform.linux import keys as paste_keys, kwin
             paste_keys.warm()
             kwin.bridge(wait_s=0)
-            if getattr(cfg.text, "read_inside_windows", False):  # Settings switch: AT-SPI on (dictado-dbae.16)
+            from .platform.linux import atspi
+            marker = paths.data_dir() / "run" / "atspi-enabled"  # dictado-dbae.16: who switched accessibility on
+            if getattr(cfg.text, "read_inside_windows", False):  # Settings switch: AT-SPI on
                 import atexit
-                from .platform.linux import atspi
-                atspi.start(wait_s=0)
-                atexit.register(atspi.stop)  # accessibility back to how it was
+                atspi.start(wait_s=0, marker=marker)
+                atexit.register(atspi.stop)  # accessibility back to how it was at a quit
+            else:
+                atspi.release(marker)  # switched off in Settings: the restart skipped the exit steps
         threading.Thread(target=_paste_ready, name="ecoscribe-paste-ready", daemon=True).start()
 
     if sys.platform.startswith("linux"):  # say why the key is dead instead of a silent hotkey (dictado-dbae.3)

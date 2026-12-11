@@ -280,7 +280,7 @@ class Api:
                 "self_corrections": c.text.self_corrections, "command_mode": c.text.command_mode,  # dictado-bd6
                 "command_key": c.text.command_key, "command_key_label": self._command_label(c),  # dictado-a1d
                 "command_style_file": c.text.command_style_file,  # dictado-jq7p
-                "screen_names": c.text.screen_names,
+                "screen_names": c.text.screen_names, "read_inside_windows": c.text.read_inside_windows,  # dbae.16
                 "hold_to_talk": c.hotkey.hold_to_talk, "numpad_enter": c.hotkey.numpad_enter, "voice_memory": c.meetings.voice_memory,
                 "auto_tags": c.meetings.auto_tags,  # dictado-ng5i.1
                 "calendar_url": c.meetings.calendar_url, "my_name": c.meetings.my_name, "debug_log": c.ui.debug_log,
@@ -448,6 +448,7 @@ class Api:
                                          "voice_commands": ("text", "voice_commands"), "per_app_styles": ("text", "per_app_styles"),
                                          "self_corrections": ("text", "self_corrections"), "command_mode": ("text", "command_mode"),
                                          "screen_names": ("text", "screen_names"),
+                                         "read_inside_windows": ("text", "read_inside_windows"),  # Linux (dbae.16)
                                          "hold_to_talk": ("hotkey", "hold_to_talk"), "numpad_enter": ("hotkey", "numpad_enter"),
                                          "voice_memory": ("meetings", "voice_memory"),
                                          "auto_tags": ("meetings", "auto_tags"),

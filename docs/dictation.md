@@ -54,6 +54,9 @@ All in Settings > Words.
 - **Names on your screen** (on by default): when you start dictating, Ecoscribe reads the names in the window you're
   typing into (an email's sender, the people in a chat) and spells them the same way. Read on your computer, never
   stored or sent.
+- **Read inside windows** (Linux, off by default): also reads names from inside that window, and keeps the text on
+  the clipboard when no text box has the cursor. It turns on the desktop's accessibility, which makes some apps a
+  little slower. See [Linux](linux.md).
 - **Replace:** a fix after it writes, every time. When the text has the words on the left, they become the ones on
   the right. For a word Your words didn't fix, or one you always want written another way. A saved meeting can get
   the list too ([Meetings](meetings.md#after-the-call)).
