@@ -37,7 +37,7 @@ class HotkeyCfg:
 @dataclass
 class AudioCfg:
     device: str = ""  # part of the mic's name; "" = the system's default mic
-    host: str = "Core Audio" if MAC else "MME"
+    host: str = "Core Audio" if MAC else "PipeWire" if sys.platform.startswith("linux") else "MME"  # Linux: dbae.9
     samplerate: int = 16000
     preroll_s: float = 0.4
     # Closed while idle: no permanent "app is using your microphone" icon. Costs the

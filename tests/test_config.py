@@ -1,10 +1,12 @@
+import sys
+
 import pytest
 
 from ecoscribe import config
 
 MAC = config.MAC
 DEF_KEY, DEF_VK = ("rcmd", 54) if MAC else ("rctrl", 0xA3)
-DEF_MIC, DEF_HOST = "", ("Core Audio" if MAC else "MME")
+DEF_MIC, DEF_HOST = "", ("Core Audio" if MAC else "PipeWire" if sys.platform.startswith("linux") else "MME")
 
 
 def test_defaults():

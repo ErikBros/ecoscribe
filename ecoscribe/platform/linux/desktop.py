@@ -69,9 +69,9 @@ def gave_up_notice(text: str, path: str, title: str = "Ecoscribe", which=shutil.
 
 
 def input_names() -> list[str]:
-    """Names Settings offers as mics. Only the system default for now: the PipeWire mic list comes with
-    dictado-dbae.9 (PortAudio's ALSA names don't match what the user sees in the system settings)."""
-    return []
+    """Names Settings offers as mics: PipeWire's sources as the system settings name them (dictado-dbae.9)."""
+    from .audio import input_names as names
+    return names()
 
 
 _SCHEME = re.compile(r"uint32\s+(\d)")

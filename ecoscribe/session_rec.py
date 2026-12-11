@@ -10,6 +10,7 @@ the live transcript never stall. The mic gate stays open for the whole session
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import time
 from pathlib import Path
@@ -41,15 +42,20 @@ class MicSource:
         self._level = 0.0
 
     def start(self) -> None:
-        from .choose import pick_device
-        idx = pick_device(list(self.sd.query_devices()), list(self.sd.query_hostapis()), self.cfg.device, self.cfg.host)
-        if idx is not None:
-            self.device_name = self.sd.query_devices(idx)["name"]
-        else:  # no name asked for (the Mac default) or not found: the system's default input
-            try:
-                self.device_name = self.sd.query_devices(kind="input")["name"]
-            except Exception:
-                self.device_name = "Windows default mic"
+        if self.cfg.host == "PipeWire":  # Linux: a PipeWire source by its description (dictado-dbae.9)
+            from .platform.linux.audio import pick_mic
+            idx, self.device_name, _ = pick_mic(self.sd, self.cfg.device)
+        else:
+            from .choose import pick_device
+            idx = pick_device(list(self.sd.query_devices()), list(self.sd.query_hostapis()), self.cfg.device,
+                              self.cfg.host)
+            if idx is not None:
+                self.device_name = self.sd.query_devices(idx)["name"]
+            else:  # no name asked for (the Mac default) or not found: the system's default input
+                try:
+                    self.device_name = self.sd.query_devices(kind="input")["name"]
+                except Exception:
+                    self.device_name = "Windows default mic" if sys.platform == "win32" else "System default"
 
         def cb(indata, frames, t, status):
             block = np.array(indata[:, 0], np.float32, copy=True)
