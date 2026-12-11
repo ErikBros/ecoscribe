@@ -213,7 +213,7 @@ CAPABILITIES: dict[str, dict] = {
     "Speakers + Remember voices (add-on)": {
         "windows": "ecoscribe.platform.windows.speakers:addon_exe",  # the old Dictado Speakers still found
         "macos": "ecoscribe.platform.macos.speakers:addon_exe",  # Ecoscribe Speakers.app (the old Dictado Speakers.app still found), pyannote on MPS
-        "linux": ("ticket", "dictado-dbae.12"),
+        "linux": "ecoscribe.platform.linux.speakers:addon_exe",
     },
     "Claude Code from the app (summaries, self-corrections)": {
         "windows": "ecoscribe.claude_cli:default_command",  # wsl.exe + bash login shell

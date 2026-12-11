@@ -46,6 +46,18 @@ settings, history and transcripts stay. Running a newer `install.sh` by hand doe
 
 **Start at login** is a switch in Settings > General.
 
+**Who said what in a meeting** needs the speaker add-on, a separate download because it is large (about 1.7 GB;
+5 GB unpacked). Download **`Ecoscribe-Speakers-<version>-linux-x86_64.tar.xz`** from
+[Releases](https://github.com/ErikBros/ecoscribe/releases), unpack it and run its installer, no `sudo`:
+
+```sh
+tar -xJf Ecoscribe-Speakers-*-linux-x86_64.tar.xz
+./Ecoscribe-Speakers-*-linux-x86_64/install.sh
+```
+
+Then quit Ecoscribe and open it again. With an NVIDIA driver 580 or newer the add-on runs on the graphics card;
+otherwise it runs on the processor, slower.
+
 ## 3. Where your files are
 
 | What | Where |
@@ -54,6 +66,7 @@ settings, history and transcripts stay. Running a newer `install.sh` by hand doe
 | History, transcripts, crash reports | `~/.local/share/ecoscribe` |
 | Settings | `~/.config/ecoscribe` |
 | Start at login | `~/.config/autostart/ecoscribe.desktop` |
+| The speaker add-on | `~/.local/share/ecoscribe-speakers` |
 
 To remove Ecoscribe: quit it, then delete `~/.local/share/ecoscribe/app`,
 `~/.local/share/applications/ecoscribe.desktop` and `~/.config/autostart/ecoscribe.desktop` (and the other two
@@ -63,7 +76,6 @@ folders above to remove your history and settings too).
 
 Each has a ticket; [FEATURES.md](../FEATURES.md) has the full table.
 
-- The speaker add-on (who said what in a meeting).
 - Telling when no text box has the cursor, and names from inside windows: the text is always pasted.
 - The window's title bar follows the desktop's colours, not a Light or Dark picked in Settings.
 - A setup step for keyboard access when it's missing (step 1 has the manual way).

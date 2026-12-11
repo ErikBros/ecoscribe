@@ -8,6 +8,7 @@ const params = new URLSearchParams(location.search);
 const LANG_LABEL = { en: "English", "en,es": "English and Spanish", es: "Spanish", sv: "Swedish", el: "Greek" };
 // macOS (WKWebView): ?mac=1 forces it for screenshots. Windows wording stays the default everywhere else.
 const MAC = /Mac/.test(navigator.platform || "") || new URLSearchParams(location.search).get("mac") === "1";
+const LINUX = /Linux/.test(navigator.platform || "") || new URLSearchParams(location.search).get("linux") === "1";
 const HOTKEY_LABEL = { rctrl: MAC ? "Right Control" : "Right Ctrl", scrolllock: "Scroll Lock", pause: "Pause", rcmd: "Right Command", fn: "Fn" };
 const DEFAULT_MIC = MAC ? "System default" : "Windows default";
 const hotkeyLabel = (k) => HOTKEY_LABEL[k] || (k ? k.split("+").map((p) => (p.length > 1 && !/^f\d/.test(p) ? p[0].toUpperCase() + p.slice(1) : p.toUpperCase())).join("+") : (MAC ? "Right Command" : "Right Ctrl"));
@@ -2603,7 +2604,9 @@ async function renderSettings() {
   $("#f-speakers").disabled = !s.speakers_addon;
   $("#f-speakers-help").textContent = s.speakers_addon
     ? "Splits the other side into Speaker 1, 2, 3… Click a name in a transcript to rename."
-    : MAC ? "Needs the speaker add-on (Ecoscribe Speakers, drag it to Applications), which isn't installed." : "Needs the speaker add-on (Ecoscribe-Speakers-Setup), which isn't installed.";
+    : MAC ? "Needs the speaker add-on (Ecoscribe Speakers, drag it to Applications), which isn't installed."
+    : LINUX ? "Needs the speaker add-on (Ecoscribe-Speakers for Linux: unpack it, run its install.sh), which isn't installed."
+    : "Needs the speaker add-on (Ecoscribe-Speakers-Setup), which isn't installed.";
   extraLangs = [...(s.values.extra_languages || [])];
   langNames = Object.fromEntries([...s.options.languages, ...(s.options.all_languages || [])].map((o) => [o.value, o.label]));
   baseLangs = s.options.base_languages || ["en", "sv"];
