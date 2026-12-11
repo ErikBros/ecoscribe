@@ -24,7 +24,9 @@ DEFAULTS = {
 }
 # App names as Windows (.exe) and macOS (bundle id key or localized name) report them, normalized like coach._app.
 TERMINAL_APPS = set("""windowsterminal wt cmd powershell pwsh conhost openconsole terminal iterm2 iterm warp ghostty
-    alacritty wezterm weztermgui kitty mintty hyper tabby""".split())
+    alacritty wezterm weztermgui kitty mintty hyper tabby
+    konsole yakuake gnome-terminal ptyxis kgx foot footclient wezterm-gui xterm tilix terminator xfce4-terminal
+    mate-terminal qterminal blackbox""".split())  # the Linux ones by .desktop name (platform/linux/deliver.py)
 CHAT_APPS = set("""slack msteams teams microsoftteams whatsapp whatsapproot telegram telegramdesktop signal
     discord messages messenger skype element viber mattermost zoom claude chatgpt perplexity copilot""".split())
 EMAIL_APPS = set("""outlook olk microsoftoutlook hxoutlook mail thunderbird spark airmail superhuman mailspring

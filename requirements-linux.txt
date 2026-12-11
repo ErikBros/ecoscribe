@@ -24,3 +24,5 @@ PySide6-Essentials==6.12.1
 PySide6-Addons==6.12.1
 PySide6_WebEngine==6.12.1.140
 qtpy==2.4.3
+# The KWin bridge (dictado-dbae.4): the app in front and its title, over the session bus.
+jeepney==0.9.0

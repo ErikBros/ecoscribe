@@ -678,6 +678,13 @@ def main(argv=None) -> int:
             permissions.watch(changed)
         threading.Thread(target=_permissions, name="ecoscribe-permissions", daemon=True).start()
 
+    if sys.platform.startswith("linux"):  # the paste keyboard and the KWin bridge ready before the first paste (dbae.5)
+        def _paste_ready():
+            from .platform.linux import keys as paste_keys, kwin
+            paste_keys.warm()
+            kwin.bridge(wait_s=0)
+        threading.Thread(target=_paste_ready, name="ecoscribe-paste-ready", daemon=True).start()
+
     if sys.platform.startswith("linux"):  # say why the key is dead instead of a silent hotkey (dictado-dbae.3)
         def _keyboard():
             hook.ready.wait(10)
