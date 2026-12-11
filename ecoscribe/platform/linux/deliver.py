@@ -121,9 +121,14 @@ def is_terminal(app: str) -> bool:
 
 
 def focus_kind() -> str:
-    """"text" / "other" / "unknown" for whatever has keyboard focus: unknown on Linux for now (AT-SPI, behind a
-    Settings switch, is ticketed): the text is pasted, as before the check existed on Windows."""
-    return "unknown"
+    """"text" / "other" / "unknown" for whatever has keyboard focus (context.focus_kind: AT-SPI when Settings reads
+    inside windows, else unknown and the text is pasted, as before the check existed on Windows)."""
+    from .context import focus_kind as kind
+    try:
+        return kind()
+    except Exception:
+        log.debug("focus check failed", exc_info=True)
+        return "unknown"
 
 
 def _wait_modifiers_released(max_s: float = 1.5) -> int:

@@ -69,6 +69,7 @@ KNOWN = {
     # dispatcher would only forward the same names, and nothing else in the app needs them.
     "ecoscribe/__main__.py": {"ecoscribe.platform.linux.keyhook", "ecoscribe.platform.linux.shell",
                               "ecoscribe.platform.linux.keys", "ecoscribe.platform.linux.kwin",
+                              "ecoscribe.platform.linux.atspi",  # the Settings switch "Read inside windows" (dbae.16)
                               "ecoscribe.platform.macos.keyhook", "ecoscribe.platform.macos.permissions",
                               "ecoscribe.platform.macos.shell", "ecoscribe.platform.windows.hook",
                               "ecoscribe.platform.windows.shell"},

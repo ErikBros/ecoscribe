@@ -68,7 +68,7 @@ CAPABILITIES: dict[str, dict] = {
     "No text box at the stop: keep it on the clipboard, say so": {
         "windows": "ecoscribe.platform.windows.context:focus_kind,classify_focus",
         "macos": "ecoscribe.platform.macos.context:focus_kind,classify_focus",  # Accessibility: the focused element's role
-        "linux": ("ticket", "dictado-dbae.16"),
+        "linux": "ecoscribe.platform.linux.context:focus_kind,classify_focus",
     },
     "Dark mode follows the system (Settings > Appearance: Match / Light / Dark)": {  # dictado-u9h
         "windows": "ecoscribe.platform.windows.desktop:system_dark",  # AppsUseLightTheme; the page: prefers-color-scheme

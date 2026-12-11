@@ -78,6 +78,7 @@ class Bridge(threading.Thread):
         self.service = service or f"org.ecoscribe.Bridge.p{os.getpid()}"
         self.script_dir = script_dir
         self.active: dict | None = None
+        self.active_at = 0.0
         self.windows: list[dict] = []
         self.updated = 0.0
         self.ok = False
@@ -94,7 +95,10 @@ class Bridge(threading.Thread):
         except (ValueError, TypeError):
             return
         if member == "Active":
-            self.active = data if isinstance(data, dict) else None
+            new = data if isinstance(data, dict) else None
+            if (new or {}).get("id") != (self.active or {}).get("id"):
+                self.active_at = time.monotonic()  # when this window came to the front (atspi focus check)
+            self.active = new
         elif member == "Windows" and isinstance(data, list):
             self.windows = [w for w in data if isinstance(w, dict)]
         else:

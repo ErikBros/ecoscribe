@@ -686,6 +686,11 @@ def main(argv=None) -> int:
             from .platform.linux import keys as paste_keys, kwin
             paste_keys.warm()
             kwin.bridge(wait_s=0)
+            if getattr(cfg.text, "read_inside_windows", False):  # Settings switch: AT-SPI on (dictado-dbae.16)
+                import atexit
+                from .platform.linux import atspi
+                atspi.start(wait_s=0)
+                atexit.register(atspi.stop)  # accessibility back to how it was
         threading.Thread(target=_paste_ready, name="ecoscribe-paste-ready", daemon=True).start()
 
     if sys.platform.startswith("linux"):  # say why the key is dead instead of a silent hotkey (dictado-dbae.3)

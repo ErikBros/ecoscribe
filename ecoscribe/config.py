@@ -80,6 +80,9 @@ class TextCfg:
     # names on the window you dictate into go in that dictation's prompt (t0u.27: names right
     # 77 % -> 87 % on real speech, no time cost; read locally through UI Automation)
     screen_names: bool = True
+    # Linux: read inside windows through AT-SPI (the no-text-box check, names in the front window); turns the
+    # desktop's accessibility on, which slows some apps, so off unless the user switches it on (dictado-dbae.16)
+    read_inside_windows: bool = False
     replacements: dict = field(default_factory=dict)  # dictado-b7u: heard -> written, anywhere ("poll request" -> "pull request")
     snippets: dict = field(default_factory=dict)  # t0u.29: spoken trigger -> saved text ("my email" -> ...)
     # dictado-h0m (app_styles.py): a style per kind of app (terminal, chat, email, other), picked at the paste:
