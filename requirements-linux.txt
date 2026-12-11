@@ -16,3 +16,7 @@ pywebview==6.2.1
 sounddevice==0.5.5
 tokenizers==0.23.1
 tzdata==2025.3
+# The dictation key and the tray, pill and prompt box (dictado-dbae.3, dictado-dbae.6): evdev reads the keyboards,
+# Qt draws the shell.
+evdev==2.0.0
+PySide6-Essentials==6.12.1
