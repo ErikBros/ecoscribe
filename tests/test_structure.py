@@ -54,7 +54,7 @@ KNOWN = {
     # The Linux mic is a PipeWire source picked by its description (dictado-dbae.9): the two recorders ask for it.
     "ecoscribe/audio.py": {"ecoscribe.platform.linux.audio"},
     "ecoscribe/session_rec.py": {"ecoscribe.platform.linux.audio"},
-    "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall"},
+    "ecoscribe/selfupdate.py": {"ecoscribe.platform.macos.selfinstall", "ecoscribe.platform.linux.selfinstall"},
     "ecoscribe/startup.py": {"ecoscribe.platform.macos.startup", "ecoscribe.platform.windows.startup",
                              "ecoscribe.platform.linux.startup"},
     "ecoscribe/winutil.py": {"ecoscribe.platform.macos.sysutil", "ecoscribe.platform.windows.sysutil",

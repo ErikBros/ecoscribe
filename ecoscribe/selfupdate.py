@@ -1,5 +1,6 @@
 """Self-update when the user says so (dictado-nmo, dictado-9zeo.1). Windows runs the Inno Setup installer; the
-Mac swaps the app in from the release's .dmg (platform/macos/selfinstall.py).
+Mac swaps the app in from the release's .dmg (platform/macos/selfinstall.py); Linux installs the release's tarball
+beside this version (platform/linux/selfinstall.py).
 
 updates.py's daily check also saves the latest release's installer (`asset`). When the user allowed it,
 by Settings > New versions: Download by itself (`[ui] auto_update`, off by default) or by Home > Install now
@@ -50,7 +51,7 @@ from . import updates
 log = logging.getLogger(__name__)
 
 FOLDER = "updates"
-NAME = re.compile(r"^Ecoscribe-(?:Setup-)?(\d+\.\d+\.\d+)\.(?:exe|dmg)$")
+NAME = re.compile(r"^Ecoscribe-(?:Setup-)?(\d+\.\d+\.\d+)(?:\.exe|\.dmg|-linux-x86_64\.tar\.gz)$")
 DOWNLOAD_HOSTS = {"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 SPARE = 2 * 1024 ** 3   # free space kept besides the installer: installing needs room too
 MIN_SIZE = 1024 ** 2     # an "installer" smaller than this is not one
@@ -63,15 +64,21 @@ QUIT_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/LAUNCH=
 AFTER_UPDATE = "--after-update"  # the new version's first start after an Install now: open the window on Home
 PRESS_S = 1.0            # how often the background app looks for an Install now press
 MAC = sys.platform == "darwin"
-SUPPORTED = sys.platform == "win32" or MAC
+LINUX = sys.platform.startswith("linux")  # the release's tarball, installed beside this version (dictado-dbae.8)
+SUPPORTED = sys.platform == "win32" or MAC or LINUX
 
 
 def download_url(tag: str, name: str) -> str:
     return f"https://github.com/{updates.REPO}/releases/download/{tag}/{name}"
 
 
-def installer_name(version: str, mac: bool | None = None) -> str:
-    return f"Ecoscribe-{version}.dmg" if (MAC if mac is None else mac) else f"Ecoscribe-Setup-{version}.exe"
+def installer_name(version: str, mac: bool | None = None, linux: bool | None = None) -> str:
+    """This platform's installer, or the one named: mac=True the .dmg, linux=True the tarball, mac=False Windows."""
+    if mac is None and linux is None:
+        mac, linux = MAC, LINUX
+    if linux:
+        return f"Ecoscribe-{version}-linux-x86_64.tar.gz"
+    return f"Ecoscribe-{version}.dmg" if mac else f"Ecoscribe-Setup-{version}.exe"
 
 
 def _installers(d: Path):
@@ -79,7 +86,7 @@ def _installers(d: Path):
     return [p for p in d.glob("Ecoscribe-*") if NAME.match(p.name.removesuffix(".part"))]
 
 
-def pick_asset(release: dict, mac: bool | None = None) -> dict | None:
+def pick_asset(release: dict, mac: bool | None = None, linux: bool | None = None) -> dict | None:
     """The app installer of this release for this platform, or None: a version tag (so never gpu-runtime-1),
     not a draft or pre-release, an asset named Ecoscribe-Setup-<that version>.exe (the Mac:
     Ecoscribe-<that version>.dmg), uploaded, served from this repo's own release, with a size (and the
@@ -90,7 +97,7 @@ def pick_asset(release: dict, mac: bool | None = None) -> dict | None:
     ver = updates.parse(tag)
     if not ver:
         return None
-    want = installer_name("{}.{}.{}".format(*ver), mac)
+    want = installer_name("{}.{}.{}".format(*ver), mac, linux)
     for a in release.get("assets") or []:
         if not isinstance(a, dict) or a.get("name") != want:
             continue
@@ -277,6 +284,9 @@ def installer_args(path: Path, data_dir: Path, relaunch: bool) -> list[str] | No
     if MAC:
         from .platform.macos import selfinstall
         return selfinstall.command(Path(path), folder(data_dir), relaunch)
+    if LINUX:
+        from .platform.linux import selfinstall as linux_install
+        return linux_install.command(Path(path), folder(data_dir), relaunch)
     return [str(path), *(NOW_ARGS if relaunch else QUIT_ARGS), f"/LOG={folder(data_dir) / 'install.log'}"]
 
 

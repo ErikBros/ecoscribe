@@ -1,0 +1,157 @@
+"""The Linux package (dictado-dbae.8): install.sh installs per user beside the version before, swaps the `current`
+link in one step and keeps one older version; the self-update script unpacks a release tarball and runs it. Real
+sh runs in a temporary home; nothing is started (--no-start, no relaunch)."""
+import os
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux package")
+APP = Path(__file__).resolve().parent.parent
+INSTALL = APP / "packaging" / "linux" / "install.sh"
+
+
+def staged(tmp: Path, version: str) -> Path:
+    """An unpacked tarball like tools/build_linux.py stages it, with a stand-in app."""
+    root = tmp / f"Ecoscribe-{version}-linux-x86_64"
+    (root / "app").mkdir(parents=True)
+    exe = root / "app" / "Ecoscribe"
+    exe.write_text(f"#!/bin/sh\necho {version}\n")
+    exe.chmod(0o755)
+    (root / "install.sh").write_bytes(INSTALL.read_bytes())
+    (root / "install.sh").chmod(0o755)
+    (root / "VERSION").write_text(version + "\n")
+    (root / "ecoscribe.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    return root
+
+
+def env_for(home: Path) -> dict:
+    return dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data"), XDG_CONFIG_HOME=str(home / "config"))
+
+
+def install(root: Path, home: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(["sh", str(root / "install.sh"), "--no-start"], env=env_for(home), capture_output=True,
+                          text=True, timeout=60)
+
+
+def test_first_install_then_updates_keep_one_before(tmp_path):
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    r = install(staged(tmp_path / "a", "1.0.0"), home)
+    assert r.returncode == 0, r.stderr
+    assert os.readlink(apps / "current") == "1.0.0"
+    desktop = (home / "data" / "applications" / "ecoscribe.desktop").read_text()
+    assert f'Exec="{apps}/current/Ecoscribe" --ui' in desktop and "StartupWMClass=ecoscribe" in desktop
+    auto = home / "config" / "autostart" / "ecoscribe.desktop"
+    assert f'Exec="{apps}/current/Ecoscribe"' in auto.read_text()  # a first install starts at login
+    assert (home / "data" / "icons" / "hicolor" / "256x256" / "apps" / "ecoscribe.png").exists()
+
+    auto.unlink()  # the user turned Start at login off: an update leaves it off
+    assert install(staged(tmp_path / "b", "1.1.0"), home).returncode == 0
+    assert os.readlink(apps / "current") == "1.1.0" and not auto.exists()
+    assert install(staged(tmp_path / "c", "1.2.0"), home).returncode == 0
+    assert sorted(p.name for p in apps.iterdir()) == ["1.1.0", "1.2.0", "current"]  # 1.0.0 went
+    out = subprocess.run([str(apps / "current" / "Ecoscribe")], capture_output=True, text=True).stdout
+    assert out.strip() == "1.2.0"
+
+
+def test_same_version_again_replaces_it(tmp_path):
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    assert install(staged(tmp_path / "a", "2.0.0"), home).returncode == 0
+    assert install(staged(tmp_path / "b", "2.0.0"), home).returncode == 0
+    assert os.readlink(apps / "current") == "2.0.0" and (apps / "2.0.0" / "Ecoscribe").exists()
+
+
+def test_self_update_script_unpacks_and_installs(tmp_path):
+    from ecoscribe.platform.linux import selfinstall
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    assert install(staged(tmp_path / "a", "3.0.0"), home).returncode == 0
+    new = staged(tmp_path / "b", "3.1.0")
+    tarball = tmp_path / "Ecoscribe-3.1.0-linux-x86_64.tar.gz"
+    with tarfile.open(tarball, "w:gz") as tar:
+        tar.add(new, arcname=new.name)
+    updates = home / "data" / "ecoscribe" / "updates"
+    updates.mkdir(parents=True)
+    old_dir = apps / "3.0.0"
+    s = updates / "install.sh"
+    s.write_text(selfinstall.script(tarball, old_dir, updates, relaunch=False))
+    r = subprocess.run(["sh", str(s)], env=env_for(home), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    log = (updates / "install.log").read_text()
+    assert "installed" in log and "not installed" not in log
+    assert os.readlink(apps / "current") == "3.1.0" and old_dir.exists()
+    assert not (updates / "unpacked").exists()
+
+
+def test_command_needs_an_installed_copy(tmp_path):
+    from ecoscribe.platform.linux import selfinstall
+    assert selfinstall.command(tmp_path / "x.tar.gz", tmp_path, True, exe=str(tmp_path / "src" / "python")) is None
+    apps = tmp_path / "app"
+    (apps / "4.0.0").mkdir(parents=True)
+    (apps / "current").symlink_to("4.0.0")
+    cmd = selfinstall.command(tmp_path / "x.tar.gz", tmp_path, True, exe=str(apps / "4.0.0" / "Ecoscribe"))
+    assert cmd[0] == "/bin/sh" and "--after-update" in Path(cmd[1]).read_text()
+
+
+def test_selfupdate_picks_the_linux_tarball():
+    from ecoscribe import selfupdate
+    assert selfupdate.installer_name("1.2.3", linux=True) == "Ecoscribe-1.2.3-linux-x86_64.tar.gz"
+    assert selfupdate.installer_name("1.2.3", mac=False) == "Ecoscribe-Setup-1.2.3.exe"
+    assert selfupdate.installer_name("1.2.3") == "Ecoscribe-1.2.3-linux-x86_64.tar.gz"  # this OS
+    assert selfupdate.NAME.match("Ecoscribe-1.2.3-linux-x86_64.tar.gz")
+    tag, name = "v1.2.3", "Ecoscribe-1.2.3-linux-x86_64.tar.gz"
+    rel = {"tag_name": tag, "assets": [{"name": name, "size": 300 * 1024 ** 2, "state": "uploaded",
+                                        "browser_download_url": selfupdate.download_url(tag, name)}]}
+    assert selfupdate.pick_asset(rel)["name"] == name
+    assert selfupdate.SUPPORTED
+
+
+def test_build_finds_stray_cuda(tmp_path):
+    sys.path.insert(0, str(APP / "tools"))
+    import build_linux
+    (tmp_path / "_internal").mkdir()
+    (tmp_path / "_internal" / "libcublas.so.12").write_bytes(b"")
+    (tmp_path / "_internal" / "libctranslate2.so.4").write_bytes(b"")
+    assert build_linux.stray_cuda(tmp_path, build_linux.cuda_libs()) == ["_internal/libcublas.so.12"]
+    assert build_linux.tarball_name("1.2.3") == "Ecoscribe-1.2.3-linux-x86_64.tar.gz"
+
+
+def test_self_update_waits_for_the_old_version_and_ends_its_window(tmp_path):
+    """Processes started through the `current` link are found by their program: the update waits for the background
+    app, then ends the old window and starts the new version."""
+    import shutil
+    import time
+    from ecoscribe.platform.linux import selfinstall
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    assert install(staged(tmp_path / "a", "5.0.0"), home).returncode == 0
+    old_dir = apps / "5.0.0"
+    shutil.copy2(shutil.which("bash"), old_dir / "Ecoscribe")  # a real program, so /proc/<pid>/exe names it
+    via_link = str(apps / "current" / "Ecoscribe")
+    window = subprocess.Popen([via_link, "-c", "sleep 60; :", "--ui"])
+    background = subprocess.Popen([via_link, "-c", "sleep 2; :"])
+    new = staged(tmp_path / "b", "5.1.0")
+    tarball = tmp_path / "Ecoscribe-5.1.0-linux-x86_64.tar.gz"
+    with tarfile.open(tarball, "w:gz") as tar:
+        tar.add(new, arcname=new.name)
+    updates = home / "data" / "ecoscribe" / "updates"
+    updates.mkdir(parents=True)
+    cmd = selfinstall.command(tarball, updates, True, exe=via_link)
+    try:
+        t0 = time.monotonic()
+        r = subprocess.run(cmd, env=env_for(home), capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        assert time.monotonic() - t0 >= 1.5  # it waited for the background app
+        assert background.poll() == 0
+        assert window.wait(timeout=10) != 0  # the old window was ended
+        assert os.readlink(apps / "current") == "5.1.0"
+        assert "installed" in (updates / "install.log").read_text()
+    finally:
+        for p in (window, background):
+            if p.poll() is None:
+                p.kill()

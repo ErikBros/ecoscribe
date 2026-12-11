@@ -29,7 +29,8 @@ EVERY_S = 24 * 3600  # once a day at most
 FIRST_DELAY_S = 60   # after start: never in the way of loading the model
 TICK_S = 60          # how often the thread looks whether a day has passed (and at the self-update)
 TIMEOUT_S = 5.0
-NEED_INSTALLER = sys.platform == "darwin"  # Mac builds trail Windows: announce only what has a .dmg
+NEED_INSTALLER = sys.platform == "darwin" or sys.platform.startswith("linux")  # Mac and Linux builds trail
+# Windows (built by GitHub after the release): announce only what has this platform's download
 _TAG = re.compile(r"^v?(\d+)\.(\d+)(?:\.(\d+))?$")
 
 

@@ -1,0 +1,103 @@
+#!/bin/sh
+# Install Ecoscribe for this user (dictado-dbae.8). No root, nothing outside the home folder:
+#   ~/.local/share/ecoscribe/app/<version>/   the app (this tarball's app/ folder)
+#   ~/.local/share/ecoscribe/app/current      a link to the version in use, swapped in one step
+#   ~/.local/share/applications/ecoscribe.desktop and the icon, so the app menu has Ecoscribe
+#   ~/.config/autostart/ecoscribe.desktop     on a first install only (Settings > Start at login turns it off)
+# The version before stays next to the new one; older ones go. Run it from the unpacked tarball:
+#   ./install.sh [--wait PID] [--no-start] [--after-update]
+# --wait PID: the running app that started this update; waits for it to end (at most 120 s).
+set -eu
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+VERSION=$(cat "$HERE/VERSION")
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+ROOT=$DATA/ecoscribe/app
+WAIT_PID=""
+START=1
+AFTER=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --wait) WAIT_PID=$2; shift 2 ;;
+        --no-start) START=0; shift ;;
+        --after-update) AFTER="--after-update"; shift ;;
+        *) echo "install.sh: unknown option $1" >&2; exit 2 ;;
+    esac
+done
+
+say() { echo "Ecoscribe $VERSION: $*"; }
+
+if [ -n "$WAIT_PID" ]; then
+    n=0
+    while kill -0 "$WAIT_PID" 2>/dev/null && [ $n -lt 240 ]; do sleep 0.5; n=$((n + 1)); done
+fi
+
+# Never while a meeting records: its process runs from the installed app (ecoscribe.iss does the same on Windows).
+if pgrep -f -- "$ROOT/.*/Ecoscribe --meeting" >/dev/null 2>&1; then
+    say "a meeting is recording, so nothing was changed. Run this again when the meeting is over." >&2
+    exit 3
+fi
+
+FIRST=1
+[ -e "$ROOT/current" ] && FIRST=0
+PREVIOUS=""
+[ -L "$ROOT/current" ] && PREVIOUS=$(readlink "$ROOT/current")
+
+mkdir -p "$ROOT"
+rm -rf "$ROOT/$VERSION.new"
+cp -a "$HERE/app" "$ROOT/$VERSION.new"
+if [ "$PREVIOUS" = "$VERSION" ]; then  # the same version again: the running copy moves aside first
+    rm -rf "$ROOT/$VERSION.old"
+    mv "$ROOT/$VERSION" "$ROOT/$VERSION.old"
+fi
+rm -rf "$ROOT/$VERSION"
+mv "$ROOT/$VERSION.new" "$ROOT/$VERSION"
+ln -sfn "$VERSION" "$ROOT/current.new"
+mv -T "$ROOT/current.new" "$ROOT/current"  # one rename: the link always points at a whole version
+
+# Keep this version and the one before; the rest go.
+for d in "$ROOT"/*; do
+    b=$(basename "$d")
+    case "$b" in current|"$VERSION"|"$PREVIOUS") continue ;; esac
+    rm -rf "$d"
+done
+
+EXE="$ROOT/current/Ecoscribe"
+mkdir -p "$DATA/applications" "$DATA/icons/hicolor/256x256/apps"
+cp "$HERE/ecoscribe.png" "$DATA/icons/hicolor/256x256/apps/ecoscribe.png"
+cat > "$DATA/applications/ecoscribe.desktop.tmp" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Ecoscribe
+GenericName=Dictation
+Comment=Dictation and meeting notes, on this computer
+Exec="$EXE" --ui
+Icon=ecoscribe
+Terminal=false
+Categories=Utility;Accessibility;AudioVideo;
+StartupWMClass=ecoscribe
+EOF
+mv "$DATA/applications/ecoscribe.desktop.tmp" "$DATA/applications/ecoscribe.desktop"
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$DATA/applications" || true
+
+if [ $FIRST = 1 ] && [ ! -e "$CONFIG/autostart/ecoscribe.desktop" ]; then
+    mkdir -p "$CONFIG/autostart"
+    cat > "$CONFIG/autostart/ecoscribe.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Ecoscribe
+Comment=Dictation and meeting notes, on this computer
+Exec="$EXE"
+Icon=ecoscribe
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-phase=2
+EOF
+fi
+
+say "installed in $ROOT/$VERSION"
+if [ $START = 1 ]; then
+    nohup "$EXE" $AFTER >/dev/null 2>&1 &
+fi
