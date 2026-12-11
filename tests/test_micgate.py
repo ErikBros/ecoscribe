@@ -87,3 +87,11 @@ def test_empty_name_never_touches_any_mic():
     v = FakeVol(1, 0.0)
     g = MicGate("", lister=lambda: [("Microphone (Anker PowerConf C200)", v)], sync=True)
     assert g.open() is False and v.mute == 1
+
+
+def test_off_windows_the_real_gate_does_nothing(monkeypatch):
+    """dictado-dbae.19: on Linux and the Mac there are no Windows endpoint volumes to open; a saved "on" is ignored."""
+    from ecoscribe import micgate
+    monkeypatch.setattr(micgate.sys, "platform", "linux")
+    g = micgate.MicGate("USB Microphone", enabled=True, sync=True)
+    assert g.enabled is False and g.open() is False

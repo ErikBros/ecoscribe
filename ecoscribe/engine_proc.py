@@ -130,6 +130,14 @@ def worker_main(config_path: str | None = None) -> int:
         engine.load(fallback=False)
     except Exception as e:  # a GPU error: note it and leave, the next worker starts on the CPU (dictado-kux)
         reason = f"{type(e).__name__}: {e}"
+        if gpu.passing(reason):  # another program (a game) holds the GPU's memory now: this worker on the CPU only
+            log.warning("whisper on %s failed (%s): the GPU is busy with another program; this worker runs on the "
+                        "CPU, the next one tries the GPU again", cfg.whisper.device, reason)
+            engine._cpu(reason)
+            log.info("engine worker ready pid=%d device=%s load_s=%.1f full_speed=%s", os.getpid(), engine.device,
+                     time.monotonic() - t0, "yes" if fast else "no")
+            serve(engine, *std_pipes())
+            return 0
         gpu.remember_bad(data, __version__, driver, reason)
         log.error("whisper on %s failed (%s; driver supports CUDA %s): noted, the next worker runs on the CPU",
                   cfg.whisper.device, reason, driver)

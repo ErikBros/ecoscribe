@@ -274,3 +274,13 @@ def test_the_published_linux_pack_is_described(monkeypatch):
         from ecoscribe.platform.linux import sysutil
         monkeypatch.setattr(rt, "preload", lambda: ["/x/libcublasLt.so.12"])
         assert sysutil.add_cuda_dll_dirs() == ["/x/libcublasLt.so.12"]
+
+
+def test_out_of_memory_is_never_remembered(tmp_path):
+    """dictado-dbae.19: a game holding the GPU's memory is not a broken GPU: the next worker tries it again."""
+    oom = "RuntimeError: CUDA failed with error out of memory"
+    assert gpu.passing(oom) and not gpu.passing("RuntimeError: CUDA driver version is insufficient")
+    gpu.remember_bad(tmp_path, "1.0.0", 13050, oom)  # a note left by an older app
+    assert gpu.known_bad(tmp_path, "1.0.0", 13050) is None
+    gpu.remember_bad(tmp_path, "1.0.0", 13050, "RuntimeError: CUDA driver version is insufficient")
+    assert gpu.known_bad(tmp_path, "1.0.0", 13050)
