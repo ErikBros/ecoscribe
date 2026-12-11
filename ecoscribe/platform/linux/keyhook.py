@@ -12,7 +12,12 @@ Safety, because a grabbed keyboard depends on this code:
   that stops beating (BEAT_STALE_S), and the kernel drops the grab and the virtual keyboard with the process.
 - In the app's own process (the fallback when the hook process keeps dying) nothing is grabbed: keys are read only,
   so a frozen app never takes the keyboard with it.
-- A keyboard is grabbed only when none of its keys is down (a key held through the grab would stick).
+- A keyboard is grabbed only when none of its keys is down, checked again just before the grab. The desktop counts
+  a key's presses across all keyboards and acts only when that count goes 0 -> 1 and back to 0: a key it saw go down
+  on the real keyboard but never come up (the release went to the grab) makes every later press of that key through
+  the twin 1 -> 2 -> 1, so it never types again (dictado-dbae.18). Events stamped before the grab reached the desktop
+  and are not passed on; a release of a key the grab never saw go down (held through the grab, or pressed in the
+  gap) is repaired by letting go and putting that key down and up on the real keyboard, then grabbing again.
 - Ecoscribe's own virtual devices ("Ecoscribe ...") are never grabbed; our paste keyboard is read only with
   accept_injected (the end-to-end tests).
 """
@@ -226,15 +231,50 @@ class HookThread(threading.Thread):
             log.warning("keyboard %s read only (no virtual keyboard: %s): keys are not swallowed", dev.name, e)
             return
         try:
+            if dev.active_keys():  # pressed while the twin was made (that takes a moment): grab later
+                ui.close()
+                return
+            grabbed_at = time.time()  # event times are CLOCK_REALTIME; older events reached the desktop already
             dev.grab()
         except OSError as e:
             ui.close()
             entry["no_grab"] = True
             log.warning("keyboard %s read only (grab: %s)", dev.name, e)
             return
+        # No active_keys() from here on: asking the kernel which keys are down also drops the key events still
+        # queued for this reader, and the release that shows a stuck key would go with them.
         entry["ui"] = ui
+        entry["down"] = set()  # keys seen going down since the grab
+        entry["grabbed_at"] = grabbed_at
         self.installs += 1
         log.info("keyboard %s grabbed, passed on through %s", dev.name, ui.name)
+
+    def _release(self, entry, ui=None) -> None:
+        """Ungrab and close the twin; the next scan grabs again (with the same checks)."""
+        ui = ui or entry.get("ui")
+        for closer in (entry["dev"].ungrab, lambda: ui and ui.close()):
+            try:
+                closer()
+            except Exception:
+                pass
+        entry["ui"] = None
+        entry.pop("down", None)
+        entry.pop("grabbed_at", None)
+
+    def _unstick(self, entry, code: int) -> None:
+        """A key came up that the grab never saw go down: the desktop still counts it down on the real keyboard,
+        and would drop that key from the twin for good. Let go, put it down and up on the real keyboard (the desktop
+        ignores a second down and takes the up), and grab again at the next scan."""
+        dev = entry["dev"]
+        log.warning("keyboard %s: key %d was down for the desktop when grabbed; releasing it there", dev.name, code)
+        self._release(entry)
+        entry.setdefault("skip", []).extend([(code, 1), (code, 0)])  # our own reads of it: not the user's keys
+        try:
+            for value in (1, 0):
+                dev.write(EV_KEY, code, value)
+                dev.write(EV_SYN, 0, 0)
+        except OSError as e:
+            log.warning("could not release key %d on %s: %s", code, dev.name, e)
 
     def _drop(self, path: str) -> None:
         entry = self._devs.pop(path, None)
@@ -251,8 +291,27 @@ class HookThread(threading.Thread):
         log.info("stopped reading %s", path)
 
     def _pump(self, entry) -> None:
-        dev, ui = entry["dev"], entry["ui"]
+        dev = entry["dev"]
         for ev in dev.read():
+            ui = entry["ui"]
+            if ev.type == EV_KEY and entry.get("skip") and (ev.code, ev.value) == entry["skip"][0]:
+                entry["skip"].pop(0)  # _unstick's own down and up
+                continue
+            if ui is not None and entry["kind"] == "keyboard" and ev.timestamp() <= entry["grabbed_at"]:
+                if ev.type == EV_KEY:  # queued before the grab: the desktop has it; only our rules still see it
+                    self.handle(ev.code, ev.value, time.monotonic())
+                continue
+            if ev.type == EV_KEY and ui is not None and entry["kind"] == "keyboard":
+                down = entry["down"]
+                if ev.value == 1:
+                    down.add(ev.code)
+                elif ev.code not in down:  # up (or repeat) of a key that went down before the grab
+                    if ev.value == 0:
+                        self.handle(ev.code, 0, time.monotonic())  # our rules saw it go down: let them see it up
+                        self._unstick(entry, ev.code)
+                    continue
+                elif ev.value == 0:
+                    down.discard(ev.code)
             if ev.type == EV_KEY:
                 t = time.monotonic()  # the consumer compares with time.monotonic(), not the event clock
                 if entry["kind"] == "pointer":
@@ -268,6 +327,8 @@ class HookThread(threading.Thread):
 
     def _leds(self, entry) -> None:
         """The desktop sets Caps Lock's light on the virtual twin: show it on the real keyboard."""
+        if entry["ui"] is None:  # let go of since the select (_release)
+            return
         try:
             data = os.read(entry["ui"].fd, _EVENT.size * 16)
         except OSError:
