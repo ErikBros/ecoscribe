@@ -10,7 +10,10 @@ import os
 
 import pytest
 
+from tests.other_os import other_os_module, skip_on_linux
+
 MAC = sys.platform == "darwin"
+LINUX = sys.platform.startswith("linux")
 
 
 def _config_without_after_hook() -> None:
@@ -47,12 +50,33 @@ def _downloads_elsewhere() -> None:
 
 _downloads_elsewhere()
 
-# Windows-only modules (SendInput, the LL hook): run on the PC; macOS has its own tests for its versions
-collect_ignore = ["test_deliver_win.py", "test_hook_win.py", "test_hook_process.py"] if MAC else []
+# Windows-only modules (SendInput, the LL hook): run on the PC; macOS has its own tests for its versions, Linux
+# gets them with dictado-dbae.3 and dictado-dbae.5
+collect_ignore = ["test_deliver_win.py", "test_hook_win.py", "test_hook_process.py"] if MAC or LINUX else []
+
+# Linux (dictado-hx6s): a test that reaches a Windows- or macOS-only module skips, named (tests/other_os.py).
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_make_collect_report(collector):
+    """Linux: a test file whose import reaches a Windows- or macOS-only module is skipped, not an error."""
+    outcome = yield
+    rep = outcome.get_result()
+    skip_on_linux(rep, str(collector.path), 0, str(rep.longrepr), LINUX)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Linux: a test that fails on a Windows- or macOS-only import (in setup or the test) is skipped, named."""
+    outcome = yield
+    rep = outcome.get_result()
+    exc = call.excinfo.value if call.excinfo is not None else None
+    if isinstance(exc, (ImportError, AttributeError)):
+        skip_on_linux(rep, str(item.path), (item.location[1] or 0) + 1, f"{exc}", LINUX)
 
 
 def pytest_collection_modifyitems(config, items):
-    if not MAC:
+    if not (MAC or LINUX):
         return
     skip = pytest.mark.skip(reason="Windows desktop / win32 API: runs on the PC")
     for item in items:
@@ -102,8 +126,15 @@ def _no_real_screen_read(request, monkeypatch):
 def _never_restart_eriks_ecoscribe(monkeypatch):
     """Tests must never signal the REAL background app: a save_settings() without a fake
     signal_reload restarted the developer's running Ecoscribe on every test run (found 2026-10-06,
-    t0u.37). Named test events (anything but the real one) still go through."""
-    from ecoscribe import ipc
+    t0u.37). Named test events (anything but the real one) still go through.
+    Linux, until ipc.py has a Linux half (dictado-dbae.7): no Ecoscribe runs there to signal, and a test that
+    reaches ipc.py skips by itself (pytest_runtest_makereport above)."""
+    try:
+        from ecoscribe import ipc
+    except ImportError as e:
+        if LINUX and other_os_module(f"{e}"):
+            return
+        raise
     real = ipc.signal_reload
 
     def guarded(name=ipc.RELOAD_EVENT):

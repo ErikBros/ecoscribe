@@ -37,7 +37,7 @@ What each platform has, feature by feature: **[FEATURES.md](FEATURES.md)**.
 
 ## How the code is organised
 
-One codebase for both systems. Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
+One codebase for Windows and macOS, with Linux on the way. Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
 
 | Path | What |
 |---|---|
@@ -45,13 +45,14 @@ One codebase for both systems. Most of Ecoscribe (speech engine, meetings, the w
 | `ecoscribe/web/` | **Shared** window (HTML/CSS/JS, shown with pywebview) |
 | `ecoscribe/platform/windows/` | **Windows only**: keyboard hook, paste, tray and pill, UI Automation, Run key, named mutex |
 | `ecoscribe/platform/macos/` | **Mac only**: event tap, paste, menu bar and pill, Accessibility, LaunchAgent, mlx engine, system-audio tap |
+| `ecoscribe/platform/linux/` | **Linux only**: empty for now; Linux is being built as the third platform (tickets under dictado-dbae) |
 | `ecoscribe/platform/base.py` | The list of every OS-specific capability and where each platform has it |
 | `packaging/windows/`, `packaging/macos/` | Installer builds per OS (Inno Setup `.exe`, PyInstaller `.app` + `.dmg`); `packaging/speakers/` the speaker add-on |
 | `docs/` | User guides: getting started per OS, how-to pages, troubleshooting. A PR that changes the window or the pill updates them or says why not (`tools/docs_check.py`, in pr-shape) |
 | `tests/` | pytest suite (`e2e/` real-desktop scenarios, `ui/` the window in jsdom) |
 | `tools/` | Builds, screenshots, benchmarks (`tools/mac_*` and `build_mac.py` are the Mac ones) |
 
-A capability added on one OS needs the other one done, a ticket, or a "not needed" reason; `tests/test_platform_contract.py` checks that against `platform/base.py` and FEATURES.md. GitHub Actions runs the unit tests on Windows and macOS for every pull request.
+A capability added on one OS needs the other one done, a ticket, or a "not needed" reason; `tests/test_platform_contract.py` checks that against `platform/base.py` and FEATURES.md. GitHub Actions runs the unit tests on Windows, macOS and Linux for every pull request; on Linux the tests that still need Windows or macOS skip.
 
 ## Build from source
 
@@ -77,7 +78,14 @@ tools/mac_check.sh            # the test suite
 python tools/build_mac.py     # Ecoscribe.app + Ecoscribe-<version>.dmg
 ```
 
-**Both:** `npm install && npm run smoke` tests the window's JavaScript. The speaker add-on builds separately (`packaging/speakers/`) and needs the gated `pyannote/speaker-diarization-community-1` weights from Hugging Face.
+**Linux** (being built, dictado-dbae): no app yet; the unit tests run with
+
+```bash
+pip install -r requirements-linux.txt pytest
+python -m pytest -q -m "not gpu and not win"   # tests that need Windows or macOS skip, named
+```
+
+**All:** `npm install && npm run smoke` tests the window's JavaScript. The speaker add-on builds separately (`packaging/speakers/`) and needs the gated `pyannote/speaker-diarization-community-1` weights from Hugging Face.
 
 ## Privacy
 

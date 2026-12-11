@@ -128,7 +128,8 @@ def test_setting_round_trips(tmp_path):
 
 import pytest  # noqa: E402
 
-uia_only = pytest.mark.skipif(sys.platform == "darwin", reason="Windows UI Automation (COM thread); macOS reads AX")
+uia_only = pytest.mark.skipif(sys.platform != "win32",  # Linux: AT-SPI, dictado-dbae.5
+                              reason="Windows UI Automation (COM thread); macOS reads AX")
 
 @uia_only
 @pytest.mark.real_window_texts

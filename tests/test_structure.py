@@ -1,10 +1,11 @@
 """Structure test (dictado-4w7f.1): ARCHITECTURE.md's import rules, checked on every quick test run.
 
 An AST walk of ecoscribe/ (no imports run, so it works the same on Windows, macOS and CI). It goes red when:
-- a module outside ecoscribe/platform/ imports platform/windows or platform/macos directly and that import is not in
-  KNOWN (decision note 0001: feature code goes through the dispatcher modules such as deliver.py and startup.py);
+- a module outside ecoscribe/platform/ imports platform/windows, platform/macos or platform/linux directly and that
+  import is not in KNOWN (decision note 0001: feature code goes through the dispatcher modules such as deliver.py and
+  startup.py);
 - an entry in KNOWN is no longer in the code (take it off the list);
-- platform/windows and platform/macos import each other;
+- platform/windows, platform/macos and platform/linux import each other;
 - a module other than window.py imports pywebview, paths.py imports the rest of the app, or text.py calls Claude.
 
 Imports inside functions count too. A string passed to importlib is not seen: don't dodge the rule that way.
@@ -18,6 +19,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 PKG = REPO / "ecoscribe"
 SIDES = ("windows", "macos")
+OS_FOLDERS = SIDES + ("linux",)  # Linux, the third platform since dictado-hx6s: an empty package for now
 
 # Direct imports of an OS folder from shared code (after dictado-xxea, 2026-12-06). Two kinds, and only these two:
 # - dispatcher modules: the one shared module per feature that picks the Windows or the macOS half, so the rest of
@@ -89,11 +91,11 @@ def platform_imports(rel: str, source: str) -> set[str]:
     """The OS-folder modules `source` imports, as ecoscribe.platform.<side>[.<module>]."""
     found = set()
     for mod, name in imports(rel, source):
-        if mod == "ecoscribe.platform" and name in SIDES:
+        if mod == "ecoscribe.platform" and name in OS_FOLDERS:
             found.add(f"ecoscribe.platform.{name}")
             continue
         parts = mod.split(".")
-        if parts[:2] != ["ecoscribe", "platform"] or len(parts) < 3 or parts[2] not in SIDES:
+        if parts[:2] != ["ecoscribe", "platform"] or len(parts) < 3 or parts[2] not in OS_FOLDERS:
             continue
         found.add(f"{mod}.{name}" if len(parts) == 3 and name and name != "*" else ".".join(parts[:4]))
     return found
@@ -156,14 +158,32 @@ def test_feature_code_reaches_the_os_folders_only_through_the_known_list():
     assert not stale, "No longer imported: take these off KNOWN in tests/test_structure.py:\n  " + "\n  ".join(stale)
 
 
-def test_the_two_os_folders_never_import_each_other():
-    bad = []
-    for rel, src in sources():
-        for side in SIDES:
-            other = "macos" if side == "windows" else "windows"
-            if rel.startswith(f"ecoscribe/platform/{side}/"):
-                bad += [f"{rel} -> {m}" for m in platform_imports(rel, src)
-                        if m.startswith(f"ecoscribe.platform.{other}")]
+def cross_imports(rel: str, source: str) -> list[str]:
+    """The other OS folders an OS folder's file imports, as 'file -> module'."""
+    side = next((s for s in OS_FOLDERS if rel.startswith(f"ecoscribe/platform/{s}/")), None)
+    if side is None:
+        return []
+    return [f"{rel} -> {m}" for m in sorted(platform_imports(rel, source))
+            if m.split(".")[2] != side]
+
+
+def test_a_linux_import_is_seen_and_crossing_between_any_two_os_folders_is_caught():
+    assert platform_imports("ecoscribe/feature.py", "from .platform.linux.keys import press_tab") == \
+        {"ecoscribe.platform.linux.keys"}
+    assert platform_imports("ecoscribe/feature.py", "from .platform import linux") == {"ecoscribe.platform.linux"}
+    assert cross_imports("ecoscribe/platform/linux/paste.py", "from ..windows import sendkeys") == \
+        ["ecoscribe/platform/linux/paste.py -> ecoscribe.platform.windows.sendkeys"]
+    assert cross_imports("ecoscribe/platform/macos/keys.py", "from ecoscribe.platform.linux import keys") == \
+        ["ecoscribe/platform/macos/keys.py -> ecoscribe.platform.linux.keys"]
+    assert cross_imports("ecoscribe/platform/linux/keys.py", "from . import evdev_reader") == []
+
+
+def test_the_linux_package_exists():
+    assert (PKG / "platform" / "linux" / "__init__.py").is_file()
+
+
+def test_the_os_folders_never_import_each_other():
+    bad = [line for rel, src in sources() for line in cross_imports(rel, src)]
     assert not bad, bad
 
 

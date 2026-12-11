@@ -1,0 +1,15 @@
+# Linux test dependencies for the unit (ubuntu-latest) CI job (dictado-hx6s): the portable part of
+# requirements-win.txt, same pins. The Linux app's own list (Qt, PipeWire tools, the CUDA runtime) comes with
+# its build tickets (dictado-dbae.2, dictado-dbae.6, dictado-dbae.8).
+av==17.1.0
+ctranslate2==4.7.1
+faster-whisper==1.2.1
+huggingface_hub
+numpy==2.4.3
+onnxruntime==1.27.0
+pillow==12.2.0
+python-dateutil==2.9.0.post0
+pywebview==6.2.1
+sounddevice==0.5.5
+tokenizers==0.23.1
+tzdata==2025.3

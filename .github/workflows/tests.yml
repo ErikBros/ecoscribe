@@ -1,6 +1,8 @@
-# Unit tests on Windows and macOS for every push and pull request: the parity guard
-# (tests/test_platform_contract.py + FEATURES.md) runs on both. GPU tests (-m gpu) and
-# real-desktop tests (-m win) stay local: they need a GPU and a real screen.
+# Unit tests on Windows, macOS and Linux for every push and pull request: the parity guard
+# (tests/test_platform_contract.py + FEATURES.md) runs on all three. GPU tests (-m gpu) and
+# real-desktop tests (-m win) stay local: they need a GPU and a real screen. On Linux a test that
+# reaches a Windows- or macOS-only module skips, named, until its Linux half lands (tests/other_os.py,
+# dictado-hx6s).
 name: tests
 on:
   push:
@@ -11,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -27,6 +29,9 @@ jobs:
       - name: Install (macOS)
         if: runner.os == 'macOS'
         run: python -m pip install -r requirements-mac.txt pytest
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: python -m pip install -r requirements-linux.txt pytest
       - name: Unit tests
         run: python -m pytest -q -p no:cacheprovider -m "not gpu and not win"
       - uses: actions/setup-node@v4

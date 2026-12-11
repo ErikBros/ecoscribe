@@ -78,7 +78,7 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
   meetings, recordings, settings). The one standing yes: older Setup files after an install.
 - Anything on Erik's desktop while he works: the real-desktop tests, keys, windows, clipboard, the microphone.
 - Swapping a speech engine or model for a faster but less accurate one (accuracy comes first).
-- A Mac-only or Windows-only change that leaves the other platform without a done, a ticket or a reason.
+- An OS-only change (Windows, macOS or Linux) that leaves another platform without a done, a ticket or a reason.
 
 ## Design gate
 Design is real design work on the window, the pill, the tray menu, the prompt box, a pop-up, the installer screens

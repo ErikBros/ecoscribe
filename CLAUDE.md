@@ -35,8 +35,8 @@ and write a new note for a new real decision with the shared `decision-log` skil
    `gh` PR, release and issue text through the Claude Code check), which also refuses pieces copied from a
    ticket. PR bodies follow the outline in AGENTS.md (Public text).
 8. **Parity:** OS-specific work updates `ecoscribe/platform/base.py` + `FEATURES.md` in the same PR
-   (`tests/test_platform_contract.py` checks it); the other platform gets done, a ticket, or
-   "not needed" with a reason.
+   (`tests/test_platform_contract.py` checks it); each other platform (Windows, macOS, Linux) gets done,
+   a ticket, or "not needed" with a reason.
 9. **gh account:** the repo belongs to ErikBros. Use `GH_TOKEN=$(gh auth token --user ErikBros) gh ...`
    per command; never leave `gh auth switch` on the personal account (other sessions are work).
 10. **Design gate.** Any change to how a screen, the pill, a pop-up or a page looks or reads: render

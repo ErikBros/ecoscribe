@@ -83,6 +83,27 @@ def test_voice_tests_keep_the_newest_only(tmp_path, monkeypatch):
     assert sorted(f.name for f in (tmp_path / histfile.VOICE_TESTS).glob("*.wav")) == ["r1.wav", "r2.wav"]
 
 
+def test_voice_tests_keep_the_newest_when_clips_share_a_file_time(tmp_path, monkeypatch):
+    """dictado-hx6s: Linux file times move in steps of a few ms, so clips copied in one step have the same time.
+    The record's own time decides then; the oldest clip goes, whatever its name."""
+    import os
+    import shutil
+    monkeypatch.setattr(histfile, "VOICE_TESTS_MAX", 2)
+    real_copy = shutil.copyfile
+
+    def copy_same_time(src, dst):
+        real_copy(src, dst)
+        os.utime(dst, ns=(1_700_000_000_000_000_000,) * 2)
+    monkeypatch.setattr(histfile.shutil, "copyfile", copy_same_time)
+    ids = ["z0", "m1", "a2"]  # oldest to newest; the newest sorts first by name
+    p = _hist(tmp_path, [{"id": n, "ts": f"2026-01-01T10:00:0{i}", "text": "x"} for i, n in enumerate(ids)])
+    for i, n in enumerate(ids):
+        (tmp_path / "recent" / f"{n}.wav").write_bytes(b"x")
+        histfile.edit(p, n, None, f"y{i}")
+    assert sorted(f.name for f in (tmp_path / histfile.VOICE_TESTS).glob("*.wav")) == ["a2.wav", "m1.wav"]
+    assert sorted(f.name for f in (tmp_path / histfile.VOICE_TESTS).glob("*.json")) == ["a2.json", "m1.json"]
+
+
 def test_a_rewrite_waits_out_a_reader_that_holds_the_file(tmp_path, monkeypatch):
     """dictado-vsxt: on Windows, os.replace fails with PermissionError while History reads the file;
     the rewrite tries again and still lands instead of losing the change."""
