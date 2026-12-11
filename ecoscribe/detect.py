@@ -1,5 +1,5 @@
 """Meeting detection: who uses the microphone (per platform: Windows' consent store and live audio
-sessions in ecoscribe/platform/windows/detect.py, Core Audio on macOS) and the rules on top.
+sessions in ecoscribe/platform/windows/detect.py, Core Audio on macOS, PipeWire on Linux) and the rules on top.
 
 A call app holding the mic is a meeting. A browser holding the mic is a meeting
 only with a second signal: a meeting window title, or the browser playing sound
@@ -137,6 +137,11 @@ if __import__("sys").platform == "darwin":  # Core Audio process objects + Acces
     from .platform.macos.procs import exe_of_pid as _exe_of_pid  # noqa: F401
     CALL_APPS = CALL_APPS | {"facetime"}
     BROWSERS = BROWSERS | BROWSER_APPS  # safari, arc, vivaldi...: the Mac reader names them
+elif __import__("sys").platform.startswith("linux"):  # PipeWire streams + KWin (ecoscribe/platform/linux/detect.py)
+    from .platform.linux.detect import (BROWSER_APPS, foreground_app, health, read_consent,  # noqa: F401
+                                        running_apps, window_titles)
+    from .platform.linux.procs import exe_of_pid as _exe_of_pid  # noqa: F401
+    BROWSERS = BROWSERS | BROWSER_APPS  # chromium, vivaldi...: the Linux reader names them
 else:  # the consent store, EnumWindows, the process list (ecoscribe/platform/windows/detect.py)
     from .platform.windows.detect import (_exe_of_pid, foreground_app, health, read_consent,  # noqa: F401
                                           running_apps, window_titles)
