@@ -1,20 +1,20 @@
 # Ecoscribe
 
-Local voice dictation and meeting transcription for **Windows and macOS**. Tap a key, talk, and the text appears wherever your cursor is. Record calls and get a transcript with who said what. Everything runs on your own computer with Whisper on the GPU: no account, no subscription, and no audio or text leaves the computer.
+Local voice dictation and meeting transcription for **Windows, macOS and Linux**. Tap a key, talk, and the text appears wherever your cursor is. Record calls and get a transcript with who said what. Everything runs on your own computer with Whisper on the GPU: no account, no subscription, and no audio or text leaves the computer.
 
 ## Download
 
 Get the latest version from **[Releases](https://github.com/ErikBros/ecoscribe/releases/latest)**:
 
-| | Windows | Mac |
-|---|---|---|
-| File | `Ecoscribe-Setup-<version>.exe` | `Ecoscribe-<version>.dmg` |
-| Needs | Windows 10 or 11, 64-bit; an NVIDIA GPU with 6 GB+ strongly recommended | Apple Silicon (M1 or newer), macOS 14.4 or newer |
-| Dictation key | Right Ctrl | Right Command |
-| First open | SmartScreen: **More info > Run anyway** | System Settings > Privacy & Security: **Open Anyway**, then allow the permissions it asks for |
-| Getting started | [docs/windows.md](docs/windows.md) | [docs/mac.md](docs/mac.md) |
+| | Windows | Mac | Linux |
+|---|---|---|---|
+| File | `Ecoscribe-Setup-<version>.exe` | `Ecoscribe-<version>.dmg` | `Ecoscribe-<version>-linux-x86_64.tar.gz` |
+| Needs | Windows 10 or 11, 64-bit; an NVIDIA GPU with 6 GB+ strongly recommended | Apple Silicon (M1 or newer), macOS 14.4 or newer | x86_64, Wayland with PipeWire (made on KDE Plasma 6); an NVIDIA GPU recommended |
+| Dictation key | Right Ctrl | Right Command | Right Ctrl |
+| First open | SmartScreen: **More info > Run anyway** | System Settings > Privacy & Security: **Open Anyway**, then allow the permissions it asks for | Unpack it and run `./install.sh` (per user, no `sudo`) |
+| Getting started | [docs/windows.md](docs/windows.md) | [docs/mac.md](docs/mac.md) | [docs/linux.md](docs/linux.md) |
 
-Neither installer is signed with a paid certificate yet, which is why each OS warns once the first time.
+Neither the Windows nor the Mac installer is signed with a paid certificate yet, which is why each OS warns once the first time.
 
 All user guides (dictation, meetings, Claude, Insights, Settings, troubleshooting): **[docs/README.md](docs/README.md)**.
 They follow the newest code, which can be ahead of the latest download. For the guides of the version you have,
@@ -37,7 +37,7 @@ What each platform has, feature by feature: **[FEATURES.md](FEATURES.md)**.
 
 ## How the code is organised
 
-One codebase for Windows and macOS, with Linux on the way. Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
+One codebase for Windows, macOS and Linux. Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
 
 | Path | What |
 |---|---|
@@ -45,9 +45,9 @@ One codebase for Windows and macOS, with Linux on the way. Most of Ecoscribe (sp
 | `ecoscribe/web/` | **Shared** window (HTML/CSS/JS, shown with pywebview) |
 | `ecoscribe/platform/windows/` | **Windows only**: keyboard hook, paste, tray and pill, UI Automation, Run key, named mutex |
 | `ecoscribe/platform/macos/` | **Mac only**: event tap, paste, menu bar and pill, Accessibility, LaunchAgent, mlx engine, system-audio tap |
-| `ecoscribe/platform/linux/` | **Linux only**: empty for now; Linux is being built as the third platform (tickets under dictado-dbae) |
+| `ecoscribe/platform/linux/` | **Linux only**: evdev key reader and uinput keyboard, wl-clipboard paste, Qt tray and pill, the KWin bridge, PipeWire audio, XDG autostart |
 | `ecoscribe/platform/base.py` | The list of every OS-specific capability and where each platform has it |
-| `packaging/windows/`, `packaging/macos/` | Installer builds per OS (Inno Setup `.exe`, PyInstaller `.app` + `.dmg`); `packaging/speakers/` the speaker add-on |
+| `packaging/windows/`, `packaging/macos/`, `packaging/linux/` | Installer builds per OS (Inno Setup `.exe`, PyInstaller `.app` + `.dmg`, PyInstaller tarball + `install.sh`); `packaging/speakers/` the speaker add-on |
 | `docs/` | User guides: getting started per OS, how-to pages, troubleshooting. A PR that changes the window or the pill updates them or says why not (`tools/docs_check.py`, in pr-shape) |
 | `tests/` | pytest suite (`e2e/` real-desktop scenarios, `ui/` the window in jsdom) |
 | `tools/` | Builds, screenshots, benchmarks (`tools/mac_*` and `build_mac.py` are the Mac ones) |
@@ -78,12 +78,16 @@ tools/mac_check.sh            # the test suite
 python tools/build_mac.py     # Ecoscribe.app + Ecoscribe-<version>.dmg
 ```
 
-**Linux** (being built, dictado-dbae): no app yet; the unit tests run with
+**Linux** (Python 3.12):
 
 ```bash
 pip install -r requirements-linux.txt pytest
 python -m pytest -q -m "not gpu and not win"   # tests that need Windows or macOS skip, named
+pip install pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.8
+python tools/build_linux.py                    # Ecoscribe-<version>-linux-x86_64.tar.gz (--install: install it here)
 ```
+
+GitHub builds the Linux tarball for every release (`.github/workflows/linux-release.yml`).
 
 **All:** `npm install && npm run smoke` tests the window's JavaScript. The speaker add-on builds separately (`packaging/speakers/`) and needs the gated `pyannote/speaker-diarization-community-1` weights from Hugging Face.
 

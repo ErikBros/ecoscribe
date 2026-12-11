@@ -34,6 +34,7 @@ def release(*names):
 @pytest.fixture(autouse=True)
 def mac(monkeypatch):
     monkeypatch.setattr(selfupdate, "MAC", True)
+    monkeypatch.setattr(selfupdate, "LINUX", False)
     monkeypatch.setattr(updates, "NEED_INSTALLER", True)
 
 

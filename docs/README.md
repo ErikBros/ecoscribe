@@ -14,6 +14,7 @@ Download, install, first-run setup, where your files are.
 
 - [On Windows](windows.md)
 - [On a Mac](mac.md)
+- [On Linux](linux.md)
 
 ## The window
 

@@ -1,0 +1,66 @@
+# Getting started on Linux
+
+(On Windows: [windows.md](windows.md); on a Mac: [mac.md](mac.md). All guides: [README](README.md).) Ecoscribe runs
+on Linux as well: dictation into any app and notes for your calls, with Whisper on an NVIDIA card or the processor. No
+account, no subscription, and no audio or text leaves the computer.
+
+The how-to pages ([Dictation](dictation.md), [Meetings](meetings.md) and the rest) are shared with Windows: the
+dictation key is **Right Ctrl** here too. What isn't on Linux yet is listed at the end of this page.
+
+## 1. Requirements
+
+- **A 64-bit PC (x86_64)** with a desktop on **Wayland**. Ecoscribe is made and tested on **KDE Plasma 6**; on other
+  desktops dictation works, but Ecoscribe can't tell which app is in front (so a terminal gets Ctrl+V, not
+  Ctrl+Shift+V) and meetings can't read browser window titles.
+- **PipeWire** for sound (the default on current distributions), with `pactl` and `pw-record`, and `wl-clipboard`
+  (`wl-copy`, `wl-paste`) for pasting.
+- **Keyboard access:** Ecoscribe reads the dictation key from `/dev/input` and types the paste keys through
+  `/dev/uinput`. On most gaming-focused distributions your user can already do both. If the dictation key does
+  nothing, add your user to the `input` group (`sudo usermod -aG input $USER`) and log in again.
+- **An NVIDIA card is optional.** With one (driver for CUDA 12 or newer), the speech models run on it; Ecoscribe
+  downloads NVIDIA's cuBLAS libraries once (about 460 MB) on its first start. Without one, they run on the processor.
+- **Disk:** about 1 GB for the app, plus the speech models it downloads the first time each is needed.
+
+## 2. Install
+
+1. Download **`Ecoscribe-<version>-linux-x86_64.tar.gz`** from
+   [Releases](https://github.com/ErikBros/ecoscribe/releases/latest).
+2. Unpack it and run its installer, no `sudo`:
+
+   ```sh
+   tar -xzf Ecoscribe-*-linux-x86_64.tar.gz
+   ./Ecoscribe-*-linux-x86_64/install.sh
+   ```
+
+   It installs for your user only, under `~/.local/share/ecoscribe/app`, adds Ecoscribe to the app menu, turns on
+   start at login and starts it. The unpacked folder can go afterwards.
+3. The first-run setup opens: languages, speech models, mic test, dictation key and a first dictation, the same as on
+   Windows ([Getting started on Windows, step 4](windows.md#4-first-run-setup)).
+
+**Updating:** when Home says a new version is out, press **Install now**: Ecoscribe downloads it, installs it next to
+this one while an Installing screen shows, and opens again by itself. The version before stays on disk, and your
+settings, history and transcripts stay. Running a newer `install.sh` by hand does the same.
+
+**Start at login** is a switch in Settings > General.
+
+## 3. Where your files are
+
+| What | Where |
+|---|---|
+| The app (this version and the one before) | `~/.local/share/ecoscribe/app` |
+| History, transcripts, crash reports | `~/.local/share/ecoscribe` |
+| Settings | `~/.config/ecoscribe` |
+| Start at login | `~/.config/autostart/ecoscribe.desktop` |
+
+To remove Ecoscribe: quit it, then delete `~/.local/share/ecoscribe/app`,
+`~/.local/share/applications/ecoscribe.desktop` and `~/.config/autostart/ecoscribe.desktop` (and the other two
+folders above to remove your history and settings too).
+
+## 4. Not on Linux yet
+
+Each has a ticket; [FEATURES.md](../FEATURES.md) has the full table.
+
+- The speaker add-on (who said what in a meeting).
+- Telling when no text box has the cursor, and names from inside windows: the text is always pasted.
+- The window's title bar follows the desktop's colours, not a Light or Dark picked in Settings.
+- A setup step for keyboard access when it's missing (step 1 has the manual way).

@@ -268,11 +268,11 @@ CAPABILITIES: dict[str, dict] = {
     "Install a new version when the user presses Install now (pop-up when it's downloaded, Installing screen, opens again by itself)": {
         "windows": "ecoscribe.selfupdate:SelfUpdater,run_installer,request_install",  # the Inno Setup installer
         "macos": "ecoscribe.platform.macos.selfinstall:command,app_bundle,requirement,script",  # the .dmg: swaps Ecoscribe.app
-        "linux": ("ticket", "dictado-dbae.8"),
+        "linux": "ecoscribe.platform.linux.selfinstall:command,script,installed_dir",
     },
     "Installer": {
         "windows": "file:packaging/windows/ecoscribe.iss",
         "macos": "file:tools/build_mac.py",  # Ecoscribe.app + .dmg, signed so permissions survive updates
-        "linux": ("ticket", "dictado-dbae.8"),
+        "linux": "file:packaging/linux/install.sh",
     },
 }
