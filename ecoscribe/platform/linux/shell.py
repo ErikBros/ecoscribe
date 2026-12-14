@@ -27,6 +27,9 @@ from ...notice import notice
 
 log = logging.getLogger(__name__)
 W, H = 210, 44  # the window before its first picture
+# A leave counts only once the mouse has stayed away this long: opening the chip resizes the window under the mouse,
+# and XWayland answers with a leave and an enter, which closed and reopened the chip in a loop (dictado-45es).
+LEAVE_GRACE = 0.25
 
 _qt = None
 
@@ -180,10 +183,12 @@ class PictureWindow:
 
     def show_image(self, pil_img, x: int, y: int) -> None:
         self.image = qimage(pil_img)
+        resized = self.w.size() != qt()[0].QSize(*logical(pil_img))
         self.w.setGeometry(int(x), int(y), *logical(pil_img))
         if not self.w.isVisible():
             self.w.show()
-        self.w.update()
+        # a new size paints at once: a later paint showed the grown window empty (black) for a frame (dictado-45es)
+        self.w.repaint() if resized else self.w.update()
 
     def move(self, x: int, y: int) -> None:
         self.w.move(int(x), int(y))
@@ -220,6 +225,7 @@ class Overlay:
         self._spot_path = None
         self._drag = meetui.Drag()
         self._hover = False
+        self._left_at: float | None = None  # when a leave came that hasn't counted yet (LEAVE_GRACE)
         self._down = False
 
     def remember_at(self, path) -> None:
@@ -272,9 +278,10 @@ class Overlay:
     # --- mouse: drag the pill, open the meeting chip ---
     def _on_mouse(self, kind: str, e) -> None:
         if kind == "enter":
-            self._hover = True
+            self._hover, self._left_at = True, None
         elif kind == "leave":
-            self._hover = False
+            self._left_at = time.monotonic()  # tick() makes it count after LEAVE_GRACE
+            return
         elif kind == "press":
             self._down = True
         elif kind == "release":
@@ -372,6 +379,9 @@ class Overlay:
     def tick(self) -> None:
         """Called every 50 ms by the UI loop."""
         now = time.monotonic()
+        if self._left_at is not None and now - self._left_at >= LEAVE_GRACE:
+            self._hover, self._left_at = False, None
+            self._step(now)
         draggable = bool((self.mode == "hidden" and self.meeting or self.mode == "recording") and not self._flash_until)
         self.win.set_clickable(draggable)
         if not draggable:
