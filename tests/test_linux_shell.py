@@ -72,6 +72,34 @@ def test_the_meeting_chip_opens_on_hover(root):
     assert not o.win.visible()
 
 
+def test_a_leave_from_the_pills_own_resize_keeps_it_open(root, monkeypatch):
+    """Opening the chip resizes the window under the mouse; XWayland then sends a leave and an enter. The chip must
+    stay open through that pair, and close only when the mouse has really gone (dictado-45es: it cycled
+    open, closed, open while the user held still)."""
+    from ecoscribe.platform.linux import shell
+    o = shell.Overlay(root)
+    o.set_meeting({"label": "Meeting 0:12", "line": "the latest line", "busy": False})
+    pump(root)
+    x, y = o._origin()
+    monkeypatch.setattr(o, "_cursor", lambda: (x + shell.art.M + 10, y + shell.art.M + 10))
+    o._on_mouse("enter", None)
+    assert o.open
+    draws = []
+    real = o.win.show_image
+    monkeypatch.setattr(o.win, "show_image", lambda img, x, y: (draws.append((x, y)), real(img, x, y)))
+    o._on_mouse("leave", None)  # the resize's leave ...
+    o.tick()
+    o._on_mouse("enter", None)  # ... and its enter, a moment later
+    o.tick()
+    assert o.open and not draws
+    o._on_mouse("leave", None)  # the mouse really leaves
+    o.tick()
+    assert o.open  # not yet: a leave waits its grace first
+    o._left_at -= shell.LEAVE_GRACE + 0.01
+    o.tick()
+    assert not o.open and draws
+
+
 def test_dragging_moves_and_saves_the_spot(root, tmp_path, monkeypatch):
     from ecoscribe.platform.linux import shell
     o = shell.Overlay(root)
