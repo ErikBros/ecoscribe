@@ -125,6 +125,12 @@ def test_record_install_dry_run(capsys):
     assert out[1].endswith("dolt push")
 
 
+def test_record_install_takes_linux(capsys):
+    """Linux installs from the release tarball since 1.33.0 (dictado-78f0) and records it like the others."""
+    assert record_install.record("linux", "1.33.0", dry_run=True, when="2026-12-15T08:30")
+    assert capsys.readouterr().out.splitlines()[0].endswith("kv set installed-linux '1.33.0 2026-12-15T08:30'")
+
+
 def test_record_install_failure_only_warns(monkeypatch, capsys):
     monkeypatch.setattr(record_install, "run", lambda cmd, timeout=60: (False, "offline"))
     assert record_install.record("windows", "1.25.2") is False
