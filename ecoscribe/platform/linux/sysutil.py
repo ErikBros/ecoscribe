@@ -254,7 +254,7 @@ def _comm(pid: int, proc: str = "/proc") -> str:
 def busy_gpu(rows, name, skip_pids=(), own: str = "") -> str | None:
     """The first other process at HEAVY_GPU_PCT % or more, as a reason for the log and the window. The compositor,
     browsers (platform/browsers.py) and Ecoscribe's own processes never count."""
-    from ..browsers import is_browser
+    from ..browsers import is_browser, is_ecoscribe
     per_pid: dict[int, float] = {}
     for pid, pct in rows:
         per_pid[pid] = per_pid.get(pid, 0.0) + pct
@@ -263,7 +263,7 @@ def busy_gpu(rows, name, skip_pids=(), own: str = "") -> str | None:
         if pct < HEAVY_GPU_PCT:
             break
         exe = name(pid)
-        if pid in skip or exe.lower() in COMPOSITOR or (own and exe.lower() == own.lower()) or is_browser(exe):
+        if pid in skip or exe.lower() in COMPOSITOR or (own and exe.lower() == own.lower()) or is_ecoscribe(exe) or is_browser(exe):
             continue
         return f"{exe or f'pid {pid}'} uses the graphics card"
     return None

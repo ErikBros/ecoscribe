@@ -21,3 +21,10 @@ def is_browser(name: str | None) -> bool:
     if n.endswith(".exe"):
         n = n[:-4]
     return any(n == b or n.startswith(b + " ") or n.startswith(b + ".") for b in BROWSERS)
+
+
+def is_ecoscribe(name: str | None) -> bool:
+    """Ecoscribe's own programs never hold the graphics card against it: the app and the speaker add-on
+    (EcoscribeSpeakers, cut to "EcoscribeSpeake" by Linux's /proc and to 16 characters by the Mac's ioreg). Before
+    this, a speakers job counted its own add-on as another program and put itself off again and again (dictado-78f0)."""
+    return (name or "").strip().lower().startswith("ecoscribe")

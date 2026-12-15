@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-from ..browsers import is_browser
+from ..browsers import is_browser, is_ecoscribe
 
 _locks: dict[str, int] = {}  # name -> fd holding the lock
 _last: str | None = None
@@ -147,7 +147,7 @@ def busy_gpu(before: dict, after: dict, seconds: float, skip_pids=(), own_exe: s
     for pct, pid, name in sorted(use, reverse=True):
         if pct < HEAVY_GPU_PCT:
             break
-        if pid in skip or name in COMPOSITOR or (own and name.lower() == own) or is_browser(name):
+        if pid in skip or name in COMPOSITOR or (own and name.lower() == own) or is_ecoscribe(name) or is_browser(name):
             continue
         return f"{name or f'pid {pid}'} uses the graphics card"
     return None
