@@ -2,7 +2,7 @@
 """Record which Ecoscribe version is installed on this computer (dictado-trtz.3), for tools/in_step.py on
 both computers.
 
-    python3 tools/record_install.py windows|mac [--version X.Y.Z] [--dry-run]
+    python3 tools/record_install.py windows|mac|linux [--version X.Y.Z] [--dry-run]
 
 Stores the bd key-value pair installed-<platform> = "<version> <local time, YYYY-MM-DDTHH:MM>" (`bd kv set`; the
 key-value store travels with the tickets) and pushes it with `bd dolt push`. A plain key, not a bd memory
@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-PLATFORMS = ("windows", "mac")
+PLATFORMS = ("windows", "mac", "linux")
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 WSL_UNC = re.compile(r"^\\\\wsl(?:\.localhost|\$)\\([^\\]+)\\(.*)$", re.IGNORECASE)
 
