@@ -24,6 +24,10 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.33.1": [
+        {"title": "Speaker names finish", "text": "a meeting's speaker names no longer wait again and again for the "
+         "graphics card while Ecoscribe's own speaker add-on is the one using it."},
+    ],
     "1.33.0": [
         {"title": "Ecoscribe on Linux", "text": "a per-user download for Linux on Wayland, made on KDE Plasma: "
          "dictation, meetings with call detection, and updates, on an NVIDIA card or the processor. The Linux guide "
