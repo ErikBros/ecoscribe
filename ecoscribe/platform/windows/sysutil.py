@@ -8,7 +8,7 @@ import site
 import sys
 from pathlib import Path
 
-from ..browsers import is_browser
+from ..browsers import is_browser, is_ecoscribe
 
 
 _mutex = None
@@ -182,7 +182,7 @@ def busy_3d(rows, name, skip_pids=(), own_exe: str = "") -> str | None:
         if pct < HEAVY_3D_PCT:
             break
         exe = name(pid)
-        if pid in set(skip_pids) or (own and exe and exe.lower() == own) or is_browser(exe):
+        if pid in set(skip_pids) or (own and exe and exe.lower() == own) or is_ecoscribe(exe) or is_browser(exe):
             continue
         return f"{exe or f'pid {pid}'} uses the graphics card"
     return None

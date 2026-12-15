@@ -50,3 +50,9 @@ def test_full_screen_from_kwin(monkeypatch):
     monkeypatch.setattr(kwin, "active_window", lambda: None)
     assert sysutil._full_screen() is False
 
+
+
+def test_the_speaker_add_on_is_ecoscribe_too():
+    """/proc's comm cuts EcoscribeSpeakers to 15 characters; it ran the speakers job that put itself off (dictado-78f0)."""
+    from ecoscribe.platform.linux import sysutil
+    assert sysutil.busy_gpu([(7, 95.0)], {7: "EcoscribeSpeake"}.get, own="Ecoscribe") is None

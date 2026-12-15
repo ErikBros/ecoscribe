@@ -179,3 +179,30 @@ def test_a_browser_at_55_percent_does_not_hold_the_gpu_on_the_mac():
     assert mac.busy_gpu(before, after, 1.0) is None
     after[3] = ("SomeRenderer", 350_000_000)
     assert mac.busy_gpu(before, after, 1.0) == "SomeRenderer uses the graphics card"
+
+
+# The speaker add-on is Ecoscribe's own program under another name (EcoscribeSpeakers; Linux's /proc comm cuts it to
+# 15 characters): the speakers job it runs put itself off as "another program", again every few minutes, and held
+# the queue and the update behind it (dictado-78f0, 2026-12-15).
+def test_the_speaker_add_on_never_counts_on_windows():
+    rows = [_row(300, 95.0)]
+    assert win.busy_3d(rows, {300: "EcoscribeSpeakers.exe"}.get, own_exe="Ecoscribe.exe") is None
+
+
+def test_the_speaker_add_on_never_counts_on_the_mac():
+    mac = _mac()
+    before, after = {300: ("EcoscribeSpeakers", 0)}, {300: ("EcoscribeSpeakers", 950_000_000)}
+    assert mac.busy_gpu(before, after, 1.0, own_exe="Ecoscribe") is None
+
+
+@pytest.mark.parametrize("name", ["Ecoscribe", "ecoscribe.exe", "EcoscribeSpeakers.exe", "EcoscribeSpeake",
+                                  "Ecoscribe Speakers"])
+def test_every_ecoscribe_program_is_its_own(name):
+    from ecoscribe.platform.browsers import is_ecoscribe
+    assert is_ecoscribe(name)
+
+
+@pytest.mark.parametrize("name", ["", None, "Render.exe", "eco", "scribe", "game.x86_64"])
+def test_other_programs_are_not_ecoscribe(name):
+    from ecoscribe.platform.browsers import is_ecoscribe
+    assert not is_ecoscribe(name)
