@@ -48,7 +48,7 @@ def test_notes_are_short_plain_lines():
                 for sel, hint in w["spots"]:
                     assert sel.startswith("#") and hint.strip() and len(hint) <= 90, (v, n)
                     assert f'id="{sel[1:].split()[0]}"' in INDEX, f"{sel} isn't in the window ({v})"
-            assert n.get("only") in (None, "windows", "mac"), (v, n)
+            assert n.get("only") in (None, "windows", "mac", "linux"), (v, n)
             assert len(n["title"]) <= 40 and len(n.get("text", "")) <= 220, (v, n)
             assert "*" not in n["title"] and ":" not in n["title"], (v, n)  # the release notes' bold title
 
@@ -156,3 +156,20 @@ def test_release_writes_notes_from_whatsnew(tmp_path, monkeypatch):
     p = release.notes_from_whatsnew(__version__)
     assert p and p.read_text(encoding="utf-8") == whatsnew.release_notes(__version__)
     assert release.notes_from_whatsnew("0.0.1") is None
+
+
+def test_linux_lines_get_their_own_section_and_skip_the_others(monkeypatch):
+    """1.33.0 brings Linux (dictado-78f0): its own lines under ## Linux, and each platform's notice names only its own."""
+    monkeypatch.setattr(whatsnew, "NOTES", {"2.0.0": [{"title": "Two"}, {"title": "Two on Linux", "only": "linux"},
+                                                      {"title": "Two on Windows", "only": "windows"}]})
+    body = whatsnew.release_notes("2.0.0")
+    assert "## Linux\n\n- **Two on Linux**\n" in body
+    assert updates.highlights(body, "linux") == ["Two", "Two on Linux"]
+    assert updates.highlights(body, "windows") == ["Two", "Two on Windows"]
+    assert updates.highlights(body, "mac") == ["Two"]
+    assert whatsnew.lines("2.0.0", "linux") == [{"title": "Two", "text": ""}, {"title": "Two on Linux", "text": ""}]
+
+
+def test_this_platform_names_linux(monkeypatch):
+    monkeypatch.setattr(whatsnew.sys, "platform", "linux")
+    assert whatsnew.this_platform() == "linux"

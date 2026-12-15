@@ -76,7 +76,7 @@ def fetch_release(timeout: float = TIMEOUT_S, opener=urllib.request.urlopen) -> 
 
 
 _HIGHLIGHT = re.compile(r"^\s*[-*]\s+\*\*([^*\n]{2,60}?):?\*\*")
-_PLATFORM_HEAD = {"windows": "mac", "mac": "windows"}
+_PLATFORMS = ("windows", "mac", "linux")  # the release notes' own sections, one per platform (whatsnew.py)
 
 
 def highlights(body, platform: str | None = None, most: int = 4) -> list[str]:
@@ -84,11 +84,13 @@ def highlights(body, platform: str | None = None, most: int = 4) -> list[str]:
     the other platform's section: what Home's notice names before you install (dictado-owyk). Plain text only."""
     if not isinstance(body, str):
         return []
-    other = _PLATFORM_HEAD["mac" if (platform or sys.platform) in ("mac", "darwin") else "windows"]
+    plat = platform or sys.platform
+    mine = "mac" if plat in ("mac", "darwin") else "linux" if plat.startswith("linux") else "windows"
+    others = {p for p in _PLATFORMS if p != mine}
     out, skip = [], False
     for line in body.splitlines()[:200]:
         if line.startswith("#"):
-            skip = line.lstrip("#").strip().lower() == other
+            skip = line.lstrip("#").strip().lower() in others
             continue
         m = None if skip else _HIGHLIGHT.match(line)
         if m:

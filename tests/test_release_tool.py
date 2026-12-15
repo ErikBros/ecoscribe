@@ -162,7 +162,7 @@ def test_guides_section_links_the_guides_at_the_release_tag():
     text = release.guides_section("1.25.2")
     assert text.startswith("## Guides for this version")
     base = "https://github.com/ErikBros/ecoscribe/blob/v1.25.2/docs/"
-    for page in ("README.md", "windows.md", "mac.md"):
+    for page in ("README.md", "windows.md", "mac.md", "linux.md"):
         assert f"({base}{page})" in text
     assert "/main/" not in text and "—" not in text
 
@@ -189,3 +189,31 @@ def test_notes_that_already_link_the_guides_get_them_once(tmp_path, monkeypatch)
     out = release.with_guides(notes, "1.25.2")
     assert out.read_text(encoding="utf-8").count("Guides for this version") == 1
 
+
+
+def test_linux_dry_run_makes_the_release_without_an_asset_and_a_windows_ticket(capsys):
+    """From Linux (dictado-78f0): GitHub builds the Linux and Mac downloads; the Windows .exe follows on the next
+    Windows boot, so a ticket says so. The apps' self-update ignores a release without their own download."""
+    assert release.main(["1.25.2", "--platform", "linux", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    lines = [l for l in out.splitlines() if l.startswith("+ ")]
+    assert "tools/privacy_guard.py text --file" in lines[0]
+    assert lines[1].startswith("+ gh release create v1.25.2 -R ErikBros/ecoscribe --target main --latest "
+                               "--title 'Ecoscribe 1.25.2' --notes-file")
+    assert any(l.startswith("+ bd create") and "Windows download for v1.25.2" in l for l in lines)
+    assert lines[-1] == "+ bd sync"
+    assert "linux-release" in out and "mac-release" in out
+
+
+def test_linux_release_needs_no_asset_but_needs_notes(tmp_path, monkeypatch):
+    notes = tmp_path / "notes.md"
+    notes.write_text("What's new: an invented change.\n", encoding="utf-8")
+    monkeypatch.setattr(release.tempfile, "gettempdir", lambda: str(tmp_path))
+    sh = FakeShell()
+    assert release.main(["1.25.2", "--platform", "linux", "--notes", str(notes)], shell=sh) == 0
+    create = next(c for c in sh.cmds if c[:3] == ["gh", "release", "create"])
+    assert create[3] == "v1.25.2" and create[4] == "-R"  # no file: the downloads come from GitHub's runs
+    made = next(c for c in sh.cmds if c[:2] == ["bd", "create"])
+    assert "--title=Windows download for v1.25.2" in made
+    monkeypatch.setattr(release, "notes_from_whatsnew", lambda v: None)
+    assert release.main(["9.9.9", "--platform", "linux"], shell=FakeShell()) == 1
