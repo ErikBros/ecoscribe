@@ -3,7 +3,7 @@ this version's lines once after an update, and tools/release.py writes the GitHu
 version bump adds its entry here (tests/test_whatsnew.py checks that the current version has one).
 
 Every line is public text (it becomes the release notes): plain words, no names, no quotes of anyone's
-dictation or meetings. `text` is optional (a short line is all title); `only` limits a line to "windows" or "mac".
+dictation or meetings. `text` is optional (a short line is all title); `only` limits a line to "windows", "mac" or "linux".
 `show` (dictado-3zfe) is where the feature lives, for Home's Show me: {"page": a window page, "y": how far down
 that page it sits (0 top, 1 bottom, for the little map), "spots": [[selector, hint], ...], the first one on screen
 gets the ring and its hint, plus "card" to open a Settings card's tab first}. The release notes leave it out.
@@ -24,6 +24,17 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.33.0": [
+        {"title": "Ecoscribe on Linux", "text": "a per-user download for Linux on Wayland, made on KDE Plasma: "
+         "dictation, meetings with call detection, and updates, on an NVIDIA card or the processor. The Linux guide "
+         "has the steps."},
+        {"title": "A busy graphics card", "text": "when a game or another program fills the graphics card's memory, "
+         "only that transcription runs on the processor; the next one uses the graphics card again."},
+        {"title": "Keyboard access in setup", "text": "setup checks the dictation key can be read and fixes it "
+         "behind the system password prompt.", "only": "linux"},
+        {"title": "Read inside windows", "text": "a switch in Settings > Words, off by default.", "only": "linux"},
+        {"title": "Speaker names", "text": "the speaker add-on installs on Linux too.", "only": "linux"},
+    ],
     "1.32.0": [
         {"title": "Record while the last meeting saves", "text": "Record meeting stays on while a meeting "
          "says Saving: the new call records at once and the last transcript finishes after it."},
@@ -95,7 +106,9 @@ NOTES: dict[str, list[dict]] = {
 
 
 def this_platform() -> str:
-    return "mac" if sys.platform == "darwin" else "windows"
+    if sys.platform == "darwin":
+        return "mac"
+    return "linux" if sys.platform.startswith("linux") else "windows"
 
 
 def lines(version: str, platform: str | None = None) -> list[dict]:
@@ -109,7 +122,7 @@ def release_notes(version: str) -> str:
     """The GitHub release notes for a version: what's new on both, then each platform's own lines."""
     rows = NOTES.get(str(version).lstrip("v"), [])
     out = []
-    for head, which in (("What's new", None), ("Windows", "windows"), ("Mac", "mac")):
+    for head, which in (("What's new", None), ("Windows", "windows"), ("Mac", "mac"), ("Linux", "linux")):
         part = [f"- **{n['title']}:** {n['text']}" if n.get("text") else f"- **{n['title']}**"
                 for n in rows if n.get("only") == which]
         if part:

@@ -2,7 +2,7 @@
 """The release step both computers use (dictado-trtz.3): no release goes out without its two downloads
 being tracked, and the Mac download never gets forgotten again.
 
-    python3 tools/release.py [X.Y.Z] [--notes FILE] [--asset PATH] [--platform windows|mac] [--dry-run]
+    python3 tools/release.py [X.Y.Z] [--notes FILE] [--asset PATH] [--platform windows|mac|linux] [--dry-run]
 
 X.Y.Z defaults to ecoscribe/__init__.py, the platform to this computer (WSL counts as Windows).
 
@@ -16,6 +16,14 @@ Windows (makes the release, after tools/build.py --installer --install):
   attaches Ecoscribe-X.Y.Z.dmg. tools/in_step.py reports a release still without it. It also starts
   .github/workflows/nogpu-release.yml (dictado-4w7f.3): a GitHub Windows machine without a GPU sets up
   this release, times a 5 s transcription and adds a "Speed without a graphics card" section to the notes.
+  It also starts .github/workflows/linux-release.yml (dictado-dbae.8): Ubuntu 22.04 builds and attaches
+  Ecoscribe-X.Y.Z-linux-x86_64.tar.gz.
+Linux (makes the release when Windows isn't booted, dictado-78f0; --platform linux, nothing to build here):
+  1. the privacy guard on the notes, as on Windows
+  2. gh release create vX.Y.Z --target main --latest ... with no file: GitHub's runs attach the Linux and Mac
+     downloads. Windows' self-update ignores a release without its .exe, so Windows waits safely.
+  3. bd create "Windows download for vX.Y.Z": on the next Windows boot, tools/build.py --installer --install, then
+     gh release upload vX.Y.Z Ecoscribe-Setup-X.Y.Z.exe and run nogpu-release for the tag (Actions, Run workflow).
 Mac (by hand, only when that run failed; after tools/build_mac.py):
   1. gh release view vX.Y.Z                                 the Windows session makes the release
   2. gh release upload vX.Y.Z Ecoscribe-X.Y.Z.dmg --clobber
@@ -57,6 +65,10 @@ def this_computer() -> str:
 
 def mac_ticket_title(version: str) -> str:
     return f"Mac download for v{version}"
+
+
+def windows_ticket_title(version: str) -> str:
+    return f"Windows download for v{version}"
 
 
 WIN_CMD = "/mnt/c/Windows/System32/cmd.exe"  # from WSL, when the Windows folders are not on PATH
@@ -145,6 +157,36 @@ def release_windows(sh: Shell, version: str, asset: Path, notes: Path | None) ->
     return 0
 
 
+def release_linux(sh: Shell, version: str, notes: Path | None) -> int:
+    """The release made from Linux: no file of its own, GitHub builds the Linux and Mac downloads; the Windows .exe
+    follows from the next Windows boot, which a ticket asks for."""
+    tag = f"v{version}"
+    notes_arg = str(notes) if notes else "NOTES.md"
+    code, _ = sh([sys.executable, "tools/privacy_guard.py", "text", "--file", notes_arg],
+                 note="the notes are public")
+    if code != 0:
+        print("release: the privacy guard stopped the release notes (above). Fix them and run again.")
+        return 1
+    code, _ = sh(["gh", "release", "create", tag, "-R", GH_REPO, "--target", "main", "--latest",
+                  "--title", f"Ecoscribe {version}", "--notes-file", notes_arg])
+    if code != 0:
+        print(f"release: gh release create {tag} failed (above).")
+        return 1
+    exe = f"Ecoscribe-Setup-{version}.exe"
+    sh(["bd", "create", f"--title={windows_ticket_title(version)}", "--type=task", "--priority=1", "--labels=release",
+        f"--description=Release {tag} was made from Linux, without the Windows installer. Windows' self-update "
+        f"ignores a release without its .exe, so Windows stays on the version before until it is attached.",
+        f"--acceptance=On Windows: tools/build.py --installer --install passes the release gate; gh release upload "
+        f"{tag} {exe} -R {GH_REPO}; Actions nogpu-release run for {tag}; tools/record_install.py."],
+       note="the Windows half, for the next Windows boot")
+    if sh(["bd", "sync"])[0] != 0:
+        print("release: warning: bd sync failed; run it before ending the session.")
+    print(f"{'(dry run) ' if sh.dry_run else ''}Released {tag} without a file of its own. GitHub builds and attaches "
+          "the Linux download (Actions: linux-release, about 15 minutes) and the Mac one (mac-release, about 20 "
+          f"minutes). The Windows installer follows on the next Windows boot ({windows_ticket_title(version)}).")
+    return 0
+
+
 def release_mac(sh: Shell, version: str, asset: Path) -> int:
     tag = f"v{version}"
     code, _ = sh(["gh", "release", "view", tag, "-R", GH_REPO, "--json", "tagName"], note="the Windows session makes it")
@@ -192,7 +234,7 @@ def guides_section(version: str) -> str:
     base = f"https://github.com/{GH_REPO}/blob/v{version}/docs"
     return (f"{GUIDES_HEAD}\n\nHow Ecoscribe {version} works, in the guides written for it:\n\n"
             f"- [All guides]({base}/README.md)\n"
-            f"- Getting started: [Windows]({base}/windows.md), [Mac]({base}/mac.md)\n")
+            f"- Getting started: [Windows]({base}/windows.md), [Mac]({base}/mac.md), [Linux]({base}/linux.md)\n")
 
 
 def with_guides(notes: Path, version: str) -> Path:
@@ -206,9 +248,9 @@ def with_guides(notes: Path, version: str) -> Path:
 
 
 def main(argv: list[str] | None = None, shell: Shell | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Release step for Windows (creates) and Mac (adds the .dmg).")
+    ap = argparse.ArgumentParser(description="Release step for Windows or Linux (creates) and Mac (adds the .dmg).")
     ap.add_argument("version", nargs="?", help="X.Y.Z (default: ecoscribe/__init__.py)")
-    ap.add_argument("--platform", choices=("windows", "mac"), help="default: this computer")
+    ap.add_argument("--platform", choices=("windows", "mac", "linux"), help="default: this computer")
     ap.add_argument("--notes", type=Path, help="release notes file (Windows; required unless --dry-run)")
     ap.add_argument("--asset", type=Path, help="the installer or .dmg (default: the build folder)")
     ap.add_argument("--dry-run", action="store_true", help="print the commands, run none")
@@ -217,6 +259,15 @@ def main(argv: list[str] | None = None, shell: Shell | None = None) -> int:
     if not VERSION.fullmatch(version):
         ap.error(f"version {version!r} is not X.Y.Z")
     platform = a.platform or this_computer()
+    if platform == "linux":
+        if not a.dry_run:
+            a.notes = a.notes or notes_from_whatsnew(version)
+            if not (a.notes and a.notes.is_file()):
+                print(f"release: no notes for {version}: add its entry to ecoscribe/whatsnew.py or pass --notes FILE.")
+                return 1
+            a.notes = with_guides(a.notes, version)
+        sh = shell or Shell(a.dry_run)
+        return release_linux(sh, version, a.notes)
     asset = a.asset or default_asset(platform, version)
     want = f"Ecoscribe-Setup-{version}.exe" if platform == "windows" else f"Ecoscribe-{version}.dmg"
     if asset.name != want:  # the apps' self-update and tools/in_step.py look for exactly this name
