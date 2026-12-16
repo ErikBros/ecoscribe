@@ -22,6 +22,24 @@ from ...loopback import SR, Loopback as _Loopback
 log = logging.getLogger(__name__)
 DEFAULT_LABEL = "System default"
 PCM = "pipewire"  # ALSA's PipeWire device, as PortAudio lists it
+SYSTEM_PCMS = ("pipewire", "pulse", "default")  # ALSA devices that reach the sound server, not one raw card
+
+
+def system_inputs(sd) -> list[str]:
+    """The input devices that reach the system's sound server (dictado-diun). Empty when PortAudio's ALSA can't load
+    the PipeWire plugin and sees raw cards only: then no mic opens (dictado-dw8m, 1.33.0 to 1.34.2)."""
+    try:
+        devices = list(sd.query_devices())
+    except Exception:
+        return []
+    return [d["name"] for d in devices if d["name"] in SYSTEM_PCMS and d.get("max_input_channels", 0) > 0]
+
+
+def audio_check(sd, out=print) -> int:
+    """`Ecoscribe --audio-check`: 0 when a mic can open through the system's sound, else 1. Run after an install."""
+    names = system_inputs(sd)
+    out("system sound: " + (", ".join(names) if names else "none reachable, so no mic can open"))
+    return 0 if names else 1
 
 
 def _pactl(what: str, run=subprocess.run) -> list[dict]:
