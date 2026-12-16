@@ -775,8 +775,8 @@ def _safe(fn) -> None:
 
 
 def _open(path) -> None:
-    subprocess.Popen(["xdg-open", str(path)], start_new_session=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    from .desktop import startfile
+    startfile(str(path))  # xdg-open with the system's libraries (dictado-1iks)
 
 
 class Sounds:
@@ -799,8 +799,9 @@ class Sounds:
         if not self.enabled or name not in self.files or not self.player:
             return
         try:
+            from .desktop import system_env
             subprocess.Popen([self.player, str(self.files[name])], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+                             stderr=subprocess.DEVNULL, start_new_session=True, env=system_env())
         except OSError:
             log.exception("sound not played")
 
