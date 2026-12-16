@@ -24,6 +24,10 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.34.3": [
+        {"title": "Microphones work again", "text": "the app opens the microphone you picked, Bluetooth headsets included.",
+         "only": "linux"},
+    ],
     "1.34.2": [
         {"title": "Links open again", "text": "links in the window, like All release notes, open in your browser.",
          "only": "linux"},
