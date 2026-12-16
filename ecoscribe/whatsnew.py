@@ -24,6 +24,10 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.34.1": [
+        {"title": "Dropdowns drawn in the window", "text": "every dropdown opens its list inside the window, in its "
+         "colours and size.", "only": "linux"},
+    ],
     "1.34.0": [
         {"title": "Never record", "text": "Settings > Meetings lists the call apps and pages that never start a "
          "recording or ask. Add an app, or a word from a browser window's title.",
