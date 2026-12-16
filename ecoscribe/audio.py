@@ -38,6 +38,7 @@ class Recorder:
         self.retry_s = retry_s
         self.device_name = ""
         self.fell_back = False
+        self._warned_system = False  # Linux: the system's sound can't be reached (dictado-diun)
         self.recording = False
         self.last_stream_ok = True  # was a stream open when the last recording ended?
         self._stream = None
@@ -56,7 +57,12 @@ class Recorder:
     # ---------- stream lifecycle ----------
     def _resolve(self):
         if self.cfg.host == "PipeWire":  # Linux: a PipeWire source by its description (dictado-dbae.9)
-            from .platform.linux.audio import pick_mic
+            from .platform.linux.audio import pick_mic, system_inputs
+            if not system_inputs(self.sd):
+                if not self._warned_system:
+                    log.error("no ALSA device reaches the system's sound server: no mic can open")
+                    self.on_warning("Can't reach the system's sound, so no mic opens. Reinstall Ecoscribe.")
+                self._warned_system = True
             idx, name, found = pick_mic(self.sd, self.cfg.device)
             if not found and not self.fell_back:
                 self.on_warning(f"Mic '{self.cfg.device}' not found, using the default")

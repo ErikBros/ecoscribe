@@ -117,3 +117,39 @@ def test_follows_a_new_default_output():
     lb.want = "USB Audio Speakers"  # the meeting follows the call's output
     lb.check_device()
     assert opened[-1] == "alsa_output.usb-desk.speaker"
+
+
+class RawOnlySD:
+    """PortAudio through an ALSA that can't load the PipeWire plugin (dictado-dw8m): raw cards only."""
+    def query_devices(self):
+        return [{"name": "HDA NVidia: HDMI 0 (hw:1,3)", "max_input_channels": 0},
+                {"name": "USB Audio: - (hw:3,0)", "max_input_channels": 2}]
+
+
+def test_audio_check_needs_the_system_sound_devices(capsys):
+    """dictado-diun: `Ecoscribe --audio-check` fails a build whose PortAudio can't reach PipeWire, before it counts
+    as installed."""
+    from ecoscribe.platform.linux import audio
+    assert audio.system_inputs(SD()) == ["pipewire", "default"]
+    assert audio.system_inputs(RawOnlySD()) == []
+    lines = []
+    assert audio.audio_check(SD(), out=lines.append) == 0 and "pipewire" in lines[0]
+    assert audio.audio_check(RawOnlySD(), out=lines.append) == 1 and "no mic can open" in lines[1]
+    from ecoscribe.__main__ import parse
+    assert parse(["--audio-check"]).audio_check
+
+
+def test_the_app_says_when_it_cant_reach_the_system_sound(monkeypatch):
+    from ecoscribe import audio as rec
+    from ecoscribe.config import AudioCfg
+    from ecoscribe.platform.linux import audio
+    monkeypatch.setattr(audio, "sources", lambda run=None: [])
+    monkeypatch.setattr(audio, "_default", lambda kind, run=None: "")
+    said = []
+    r = rec.Recorder(AudioCfg(device="", host="PipeWire"), sd_module=RawOnlySD(), on_warning=said.append)
+    r._resolve(); r._resolve()
+    assert len(said) == 1 and "system's sound" in said[0]
+    said.clear()
+    r = rec.Recorder(AudioCfg(device="", host="PipeWire"), sd_module=SD(), on_warning=said.append)
+    r._resolve()
+    assert said == []

@@ -36,6 +36,8 @@ def parse(argv):
     ap.add_argument("--supervise", action="store_true", help=argparse.SUPPRESS)  # the watchdog (t0u.37)
     ap.add_argument("--after-crash", metavar="REPORT", help=argparse.SUPPRESS)
     ap.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)  # dictado-9zeo.1
+    ap.add_argument("--audio-check", action="store_true", help="Linux: can a mic open through the system's sound? "
+                    "exit 0 yes, 1 no (run after an install, dictado-diun)")
     return ap.parse_args(argv)
 
 
@@ -364,6 +366,12 @@ def main(argv=None) -> int:
     if args.transcribe:  # worker process: no mutex, no hook/tray/tk
         from .transcribe import main as transcribe_main
         winutil.hard_exit(transcribe_main(args.transcribe))
+    if args.audio_check:  # after an install: a build that can't reach the system's sound never counts as installed
+        if not sys.platform.startswith("linux"):
+            print("--audio-check is for Linux"); winutil.hard_exit(0)
+        import sounddevice as sd
+        from .platform.linux.audio import audio_check
+        winutil.hard_exit(audio_check(sd))
     if args.supervise:  # the watchdog: restarts the background app after a crash (t0u.37)
         from .supervise import main as supervise_main
         winutil.hard_exit(supervise_main())
