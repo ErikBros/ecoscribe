@@ -171,6 +171,7 @@ class MeetingsCfg:
     calendar_url: str = ""  # t0u.35: secret iCal link; names meetings from the event happening now
     auto_tags: bool = False  # dictado-ng5i.1: auto tags are opt-in; off until the user turns them on
     not_calls: list = field(default_factory=list)  # dictado-34y0: browser title words that mark a page as not a call
+    not_call_apps: list = field(default_factory=list)  # dictado-p49p.2: call apps never recorded (signal, whatsapp...)
 
 
 @dataclass
