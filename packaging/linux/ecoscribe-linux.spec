@@ -29,6 +29,11 @@ a = Analysis(
               "PyQt5", "PyQt6", "gi"],
     noarchive=False,
 )
+# The system's own libasound (system_libs.txt, dictado-dw8m): the build machine's copy can't load the PipeWire plugin
+# elsewhere, and then no mic opens. tools/build_linux.py fails the build if one is in dist anyway.
+_system = {l.strip() for l in (APP / "packaging" / "linux" / "system_libs.txt").read_text().splitlines()
+           if l.strip() and not l.startswith("#")}
+a.binaries = [b for b in a.binaries if Path(b[0]).name not in _system]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Ecoscribe", console=False, strip=False)
 coll = COLLECT(exe, a.binaries, a.datas, name="Ecoscribe")

@@ -155,3 +155,19 @@ def test_self_update_waits_for_the_old_version_and_ends_its_window(tmp_path):
         for p in (window, background):
             if p.poll() is None:
                 p.kill()
+
+
+def test_build_never_ships_the_systems_alsa(tmp_path):
+    """dictado-dw8m: a libasound built on the CI's Ubuntu can't find the PipeWire plugins on other Linuxes, so no mic
+    opened. The spec drops it and the build fails if it is there anyway."""
+    sys.path.insert(0, str(APP / "tools"))
+    import build_linux
+    assert "libasound.so.2" in build_linux.system_libs()
+    (tmp_path / "_internal" / "av.libs").mkdir(parents=True)
+    (tmp_path / "_internal" / "libasound.so.2").write_bytes(b"")
+    (tmp_path / "_internal" / "av.libs" / "libasound-c7818c60.so.2.0.0").write_bytes(b"")  # a wheel's own copy: fine
+    assert build_linux.stray_system_libs(tmp_path) == ["_internal/libasound.so.2"]
+    toc = [("libasound.so.2", "/x/libasound.so.2", "BINARY"), ("libportaudio.so.2", "/x/libportaudio.so.2", "BINARY")]
+    assert [t[0] for t in build_linux.drop_system_libs(toc)] == ["libportaudio.so.2"]
+    spec = (APP / "packaging" / "linux" / "ecoscribe-linux.spec").read_text()
+    assert "system_libs.txt" in spec
