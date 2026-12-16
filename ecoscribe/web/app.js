@@ -9,6 +9,91 @@ const LANG_LABEL = { en: "English", "en,es": "English and Spanish", es: "Spanish
 // macOS (WKWebView): ?mac=1 forces it for screenshots. Windows wording stays the default everywhere else.
 const MAC = /Mac/.test(navigator.platform || "") || new URLSearchParams(location.search).get("mac") === "1";
 const LINUX = /Linux/.test(navigator.platform || "") || new URLSearchParams(location.search).get("linux") === "1";
+
+/* Linux: every <select> opens a list drawn in the page (dictado-bbjb). Qt WebEngine on Wayland draws the native list as
+   its own pop-up surface: at a scaled screen it came out tiny, light on the dark theme and inside a bigger white box.
+   The <select> stays the real control (value, change events, labels); only its list is ours. Windows and the Mac keep
+   their native lists. */
+const selMenu = { el: null, sel: null, idx: -1 };
+function selMenuClose(refocus = true) {
+  if (!selMenu.el) return;
+  selMenu.el.remove();
+  const sel = selMenu.sel;
+  selMenu.el = selMenu.sel = null; selMenu.idx = -1;
+  if (refocus && sel) sel.focus();
+}
+function selMenuPick(i) {
+  const sel = selMenu.sel;
+  if (!sel || i < 0 || sel.options[i].disabled) return;
+  const changed = sel.selectedIndex !== i;
+  sel.selectedIndex = i;
+  selMenuClose();
+  if (changed) { sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+}
+function selMenuMark(i) {
+  if (!selMenu.el) return;
+  selMenu.idx = i;
+  [...selMenu.el.children].forEach((b, k) => b.classList.toggle("on", k === i));
+  selMenu.el.children[i]?.scrollIntoView?.({ block: "nearest" });
+}
+function selMenuStep(d) {
+  const opts = [...selMenu.sel.options];
+  let i = selMenu.idx;
+  do { i += d; } while (i >= 0 && i < opts.length && opts[i].disabled);
+  if (i >= 0 && i < opts.length) selMenuMark(i);
+}
+function selMenuOpen(sel) {
+  selMenuClose(false);
+  if (sel.disabled || !sel.options.length) return;
+  const m = document.createElement("div");
+  m.className = "sel-menu"; m.setAttribute("role", "listbox");
+  [...sel.options].forEach((o, i) => {
+    const b = document.createElement("div");
+    b.className = "sel-opt" + (i === sel.selectedIndex ? " cur" : "");
+    b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(i === sel.selectedIndex));
+    if (o.disabled) b.setAttribute("aria-disabled", "true");
+    b.textContent = o.textContent;
+    b.onmousedown = (e) => e.preventDefault();  // the select keeps the focus
+    b.onclick = () => selMenuPick(i);
+    b.onmousemove = () => { if (selMenu.idx !== i && !o.disabled) selMenuMark(i); };
+    m.append(b);
+  });
+  document.body.append(m);
+  const r = sel.getBoundingClientRect(), vh = window.innerHeight || 0;
+  m.style.minWidth = `${Math.round(r.width)}px`;
+  m.style.left = `${Math.round(r.left)}px`;
+  const below = vh - r.bottom - 8, above = r.top - 8, h = m.offsetHeight;
+  if (h > below && above > below) { m.style.bottom = `${Math.round(vh - r.top + 4)}px`; m.style.maxHeight = `${Math.round(above)}px`; }
+  else { m.style.top = `${Math.round(r.bottom + 4)}px`; m.style.maxHeight = `${Math.max(120, Math.round(below))}px`; }
+  selMenu.el = m; selMenu.sel = sel;
+  selMenuMark(Math.max(0, sel.selectedIndex));
+}
+if (LINUX) {
+  document.addEventListener("mousedown", (e) => {
+    const sel = e.target.closest?.("select");
+    if (sel && !sel.multiple && !(sel.size > 1)) {
+      e.preventDefault(); sel.focus();
+      if (selMenu.sel === sel) selMenuClose(); else selMenuOpen(sel);
+    } else if (selMenu.el && !selMenu.el.contains(e.target)) selMenuClose(false);
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (selMenu.el) {
+      if (e.key === "ArrowDown") selMenuStep(1);
+      else if (e.key === "ArrowUp") selMenuStep(-1);
+      else if (e.key === "Enter" || e.key === " ") selMenuPick(selMenu.idx);
+      else if (e.key === "Escape" || e.key === "Tab") { selMenuClose(e.key === "Escape"); if (e.key === "Tab") return; }
+      else return;
+      e.preventDefault(); e.stopPropagation();
+      return;
+    }
+    const sel = e.target.closest?.("select");
+    if (sel && !sel.multiple && (e.key === " " || e.key === "Enter" || (e.altKey && e.key === "ArrowDown"))) {
+      e.preventDefault(); selMenuOpen(sel);
+    }
+  }, true);
+  window.addEventListener("resize", () => selMenuClose(false));
+  document.addEventListener("scroll", (e) => { if (selMenu.el && !selMenu.el.contains(e.target)) selMenuClose(false); }, true);
+}
 const HOTKEY_LABEL = { rctrl: MAC ? "Right Control" : "Right Ctrl", scrolllock: "Scroll Lock", pause: "Pause", rcmd: "Right Command", fn: "Fn" };
 const DEFAULT_MIC = MAC ? "System default" : "Windows default";
 const hotkeyLabel = (k) => HOTKEY_LABEL[k] || (k ? k.split("+").map((p) => (p.length > 1 && !/^f\d/.test(p) ? p[0].toUpperCase() + p.slice(1) : p.toUpperCase())).join("+") : (MAC ? "Right Command" : "Right Ctrl"));
