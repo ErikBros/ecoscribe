@@ -118,3 +118,21 @@ def test_call_devices_names_the_calls_mic_and_output():
     assert ("Monitor of HDMI", "pavucontrol", 1) not in audio_route.sessions(1, run=run)  # a level meter isn't a mic
     assert audio_route.call_devices("teams", run=lambda *a, **k: (_ for _ in ()).throw(OSError())) == \
         {"mic": None, "out": None}
+
+
+def test_chrome_app_windows_count_as_chrome(det, monkeypatch):
+    """A Chrome --app window (an installed web app) has its own class, not com.google.Chrome: its title is still
+    chrome's, so a not_calls word in it stops a start (dictado-p49p.1; a Home app window started a recording)."""
+    from ecoscribe.platform.linux import kwin
+
+    class B:
+        ok, reason = True, ""
+    monkeypatch.setattr(kwin, "bridge", lambda *a, **k: B())
+    monkeypatch.setattr(kwin, "window_list", lambda: [
+        {"app": "com.google.Chrome.flextop.chrome-localhost__-Profile_1", "title": "Home"},  # the Flatpak's app window
+        {"app": "chrome-abcdefghijklmnop-Default", "cls": "crx_abcdefghijklmnop", "title": "Pista de voz"},
+        {"app": "", "cls": "crx_qrstuvwxyz", "title": "Some web app"},
+        {"app": "brave-abcdefghijklmnop-Default", "title": "A Brave app"},
+        {"app": "org.kde.konsole", "title": "chrome-ish : bash"}])
+    assert det.window_titles() == [("Home", "chrome"), ("Pista de voz", "chrome"), ("Some web app", "chrome"),
+                                   ("A Brave app", "brave")]
