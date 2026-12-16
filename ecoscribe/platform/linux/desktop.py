@@ -17,9 +17,23 @@ WEBVIEW_GUI = "qt"  # pywebview on QtWebEngine (PySide6), Chromium like WebView2
 DEFAULT_MIC_LABEL = "System default"
 
 
+def system_env(env=None, frozen: bool | None = None) -> dict:
+    """The environment for a system program (dictado-1iks): the frozen app's LD_LIBRARY_PATH points at its own _internal, and
+    a KDE program started with it (kde-open behind xdg-open, kreadconfig6, kdialog) fails on the bundled libstdc++
+    and Qt. PyInstaller keeps the user's own value in LD_LIBRARY_PATH_ORIG."""
+    e = dict(os.environ if env is None else env)
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    orig = e.pop("LD_LIBRARY_PATH_ORIG", None)
+    if orig is not None:
+        e["LD_LIBRARY_PATH"] = orig
+    elif frozen:
+        e.pop("LD_LIBRARY_PATH", None)
+    return e
+
+
 def startfile(path: str) -> None:
     """os.startfile on Windows: the default app for a file, the file manager for a folder."""
-    subprocess.Popen(["xdg-open", str(path)], start_new_session=True,
+    subprocess.Popen(["xdg-open", str(path)], start_new_session=True, env=system_env(),
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -31,14 +45,14 @@ def reveal(path: str, run=subprocess.run, popen=None) -> None:
         r = run(["gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1",
                  "--object-path", "/org/freedesktop/FileManager1",
                  "--method", "org.freedesktop.FileManager1.ShowItems", f"['{_gvariant_str(uri)}']", ""],
-                capture_output=True, text=True, timeout=5)
+                capture_output=True, env=system_env(), text=True, timeout=5)
         if r.returncode == 0:
             return
         log.info("FileManager1 not there (%s): opening the folder", (r.stderr or "").strip()[-200:])
     except Exception:
         log.info("FileManager1 call failed: opening the folder", exc_info=True)
     folder = str(Path(path).parent if Path(path).is_file() or not Path(path).exists() else path)
-    (popen or subprocess.Popen)(["xdg-open", folder], start_new_session=True,
+    (popen or subprocess.Popen)(["xdg-open", folder], start_new_session=True, env=system_env(),
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -60,7 +74,7 @@ def gave_up_notice(text: str, path: str, title: str = "Ecoscribe", which=shutil.
         if not which(cmd[0]):
             continue
         try:
-            r = run(cmd, capture_output=True, text=True)
+            r = run(cmd, capture_output=True, env=system_env(), text=True)
             if r.returncode == 0:
                 return
             log.error("give-up message: %s exit %s: %s", cmd[0], r.returncode, (r.stderr or "")[-300:])
@@ -98,14 +112,14 @@ def system_dark(run=subprocess.run) -> bool:
         out = run(["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
                    "--object-path", "/org/freedesktop/portal/desktop",
                    "--method", "org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme"],
-                  capture_output=True, text=True, timeout=2)
+                  capture_output=True, env=system_env(), text=True, timeout=2)
         m = _SCHEME.search(out.stdout or "")
         if out.returncode == 0 and m:
             return m.group(1) == "1"
     except Exception:
         pass
     try:
-        out = run(["kreadconfig6", "--group", "General", "--key", "ColorScheme"], capture_output=True, text=True, timeout=2)
+        out = run(["kreadconfig6", "--group", "General", "--key", "ColorScheme"], capture_output=True, env=system_env(), text=True, timeout=2)
         if out.returncode == 0 and out.stdout.strip():
             return "dark" in out.stdout.lower()
     except Exception:
@@ -152,7 +166,7 @@ def dark_title_bar(title: str, dark: bool, run=subprocess.run, system=None, inst
         _kwrite(run, "General", "rules", ",".join(rules) if rules else None)
         _kwrite(run, "General", "count", str(len(rules)))
         run(["dbus-send", "--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
-            capture_output=True, timeout=3)
+            capture_output=True, env=system_env(), timeout=3)
         return True
     except Exception:
         log.debug("title bar rule not written", exc_info=True)
@@ -162,7 +176,7 @@ def dark_title_bar(title: str, dark: bool, run=subprocess.run, system=None, inst
 def _rule_list(run) -> list[str]:
     try:
         out = run(["kreadconfig6", "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
-                  capture_output=True, text=True, timeout=3).stdout
+                  capture_output=True, env=system_env(), text=True, timeout=3).stdout
     except Exception:
         return []
     return [r for r in (out or "").strip().split(",") if r]
@@ -170,4 +184,4 @@ def _rule_list(run) -> list[str]:
 
 def _kwrite(run, group: str, key: str, value: str | None) -> None:
     cmd = ["kwriteconfig6", "--file", "kwinrulesrc", "--group", group, "--key", key]
-    run(cmd + (["--delete"] if value is None else [value]), capture_output=True, timeout=3, check=True)
+    run(cmd + (["--delete"] if value is None else [value]), capture_output=True, env=system_env(), timeout=3, check=True)

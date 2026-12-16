@@ -280,3 +280,34 @@ def test_title_bar_rule_only_when_the_pick_differs_from_the_desktop(tmp_path, mo
     assert "ecoscribe-title-bar" not in text and "rules=someone-else" in text and "count=1" in text
     assert "wmclass=other" in text and len(sent) == 2
     assert not desktop.dark_title_bar("Ecoscribe", True, run=run, system=False, installed=lambda n: False)
+
+
+# dictado-1iks: the frozen app's LD_LIBRARY_PATH (its own _internal) broke every KDE program it started: kde-open
+# failed on the bundled libstdc++ and Qt, so "All release notes" and other links did nothing (2026-12-16).
+def test_system_env_gives_back_the_systems_library_path():
+    from ecoscribe.platform.linux import desktop
+    frozen = {"LD_LIBRARY_PATH": "/app/_internal", "LD_LIBRARY_PATH_ORIG": "/opt/lib", "HOME": "/h"}
+    assert desktop.system_env(frozen) == {"LD_LIBRARY_PATH": "/opt/lib", "HOME": "/h"}
+    assert desktop.system_env({"LD_LIBRARY_PATH": "/app/_internal", "HOME": "/h"}, frozen=True) == {"HOME": "/h"}
+    assert desktop.system_env({"LD_LIBRARY_PATH": "/dev/lib", "HOME": "/h"}, frozen=False) == {"LD_LIBRARY_PATH": "/dev/lib", "HOME": "/h"}
+
+
+def test_desktop_programs_start_with_the_system_env(monkeypatch, tmp_path):
+    from ecoscribe.platform.linux import access, desktop
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/app/_internal")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/opt/lib")
+    seen = []
+    monkeypatch.setattr(desktop.subprocess, "Popen", lambda cmd, **k: seen.append((cmd[0], k.get("env"))))
+    desktop.startfile("https://example.com/notes")
+    f = tmp_path / "a.txt"; f.write_text("x")
+    desktop.reveal(str(f), run=lambda cmd, **k: seen.append((cmd[0], k.get("env"))) or subprocess.CompletedProcess(cmd, 1),
+                   popen=lambda cmd, **k: seen.append((cmd[0], k.get("env"))))
+    runs = []
+    def run(cmd, **k):
+        runs.append((cmd[0], k.get("env")))
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+    desktop.system_dark(run=run)
+    monkeypatch.setattr(access.shutil, "which", lambda n: "/usr/bin/" + n)
+    access.fix("someone", run=run)
+    for name, env in seen + runs:
+        assert env is not None and env.get("LD_LIBRARY_PATH") == "/opt/lib", name
