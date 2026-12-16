@@ -587,3 +587,25 @@ def test_kb_whisper_small_download_and_delete_reload_dictation(api, monkeypatch)
             break
         time.sleep(0.01)
     assert api._signals == [1, 1]  # English ticked too: dictation keeps the standard one, nothing to reload
+
+
+def test_never_record_lists_round_trip(api, tmp_path):
+    """Settings > Meetings > Never record (dictado-p49p.3): apps and title words saved to [meetings] and read back,
+    trimmed, without blanks or repeats."""
+    s = api.get_settings()
+    assert s["values"]["not_call_apps"] == [] and s["values"]["not_calls"] == []
+    assert {"value": "signal", "label": "Signal"} in s["options"]["call_apps"]
+    r = api.save_settings({"not_call_apps": ["Signal", " whatsapp ", "signal", ""],
+                           "not_calls": ["Practice  page", "practice page", " "]})
+    assert r["ok"]
+    from ecoscribe import config
+    c = config.load(tmp_path / "cfg" / "config.toml")
+    assert c.meetings.not_call_apps == ["signal", "whatsapp"] and c.meetings.not_calls == ["Practice page"]
+    assert api.get_settings()["values"]["not_call_apps"] == ["signal", "whatsapp"]
+    assert not api.save_settings({"not_calls": "Practice"})["ok"]  # a list or nothing
+
+
+def test_never_record_apps_are_ones_the_detector_knows():
+    from ecoscribe import detect, window
+    assert all(detect.is_call_app(a) for a in window.CALL_APP_LABELS if a != "facetime")  # FaceTime: the Mac only
+    assert "facetime" in detect.CALL_APPS or sys.platform != "darwin"

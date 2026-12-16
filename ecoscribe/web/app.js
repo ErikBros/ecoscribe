@@ -79,7 +79,7 @@ function demoApi() {
       size: 4.84e8, required: false, checked: false, ready: false }] : [])];
   let settings = {
     values: { hotkey: "rctrl", mic: "Anker PowerConf", languages: demoLangs.join(","), extra_languages: demoLangs.filter((c) => !["en", "sv"].includes(c)), sounds: true, overlay: true, live_text: true, insights: params.get("insights") === "1", speech_feedback: false, unmute: true, startup: true,
-      meet_mode: "prompt", meet_end: "10", meet_lang: demoLangs[0], on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
+      meet_mode: "prompt", meet_end: "10", meet_lang: demoLangs[0], on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", not_call_apps: params.get("never") === "0" ? [] : ["signal", "whatsapp"], not_calls: params.get("never") === "0" ? [] : ["Practice"], update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
       export_dir: "C:/x/Downloads", export_default: true,
       snippets: [{ trigger: "my email", text: "alex@example.com" }], replacements: [{ heard: "poll request", write: "pull request" }],
       per_app_styles: params.get("styles") === "1",
@@ -95,6 +95,7 @@ function demoApi() {
       base_languages: ["en", "sv"],
       all_languages: [{ value: "el", label: "Greek" }, { value: "de", label: "German" }, { value: "es", label: "Spanish" }, { value: "fr", label: "French" }],
       meet_modes: [{ value: "prompt", label: "Ask" }, { value: "auto", label: "Start by itself" }, { value: "off", label: "Don't detect" }],
+      call_apps: [["discord", "Discord"], ["facetime", "FaceTime"], ["signal", "Signal"], ["slack", "Slack"], ["teams", "Teams"], ["telegram", "Telegram"], ["webex", "Webex"], ["whatsapp", "WhatsApp"], ["zoom", "Zoom"]].map(([value, label]) => ({ value, label })),
       themes: [{ value: "system", label: MAC ? "Match macOS" : "Match Windows" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
       meet_ends: [{ value: "5", label: "5 seconds" }, { value: "10", label: "10 seconds" }, { value: "15", label: "15 seconds" }, { value: "30", label: "30 seconds" }, { value: "60", label: "1 minute" }, { value: "120", label: "2 minutes" }],
       meet_langs: [...demoLangs.map((c) => ({ value: c, label: DEMO_LANG_NAMES[c] })),  // only the user's (dictado-607)
@@ -2226,6 +2227,40 @@ function meetingHistoryItem(m) {  // a meeting transcript in History: opens in M
 
 /* ---------------------------------------------------------------- ajustes */
 let saved = null;   // values as last loaded/saved
+// Never record (dictado-p49p.3): call apps (by the name the detector knows) and words in a browser window's title
+const nr = { apps: [], words: [], labels: {} };
+function nrChip(text, onRemove) {
+  const chip = document.createElement("span"); chip.className = "vc-chip"; chip.textContent = text;
+  const x = document.createElement("button"); x.type = "button"; x.className = "vc-x"; x.textContent = "×";
+  x.title = `Remove ${text}`; x.setAttribute("aria-label", x.title);
+  x.onclick = () => { onRemove(); nrRender(); dirty(); };
+  chip.append(x);
+  return chip;
+}
+function nrRender() {
+  $("#nr-apps").replaceChildren(...nr.apps.map((a) => nrChip(nr.labels[a] || a, () => { nr.apps = nr.apps.filter((x) => x !== a); })));
+  $("#nr-apps-empty").hidden = nr.apps.length > 0;
+  $("#nr-words").replaceChildren(...nr.words.map((w) => nrChip(w, () => { nr.words = nr.words.filter((x) => x !== w); })));
+  const sel = $("#nr-app-add"), free = Object.keys(nr.labels).filter((a) => !nr.apps.includes(a));
+  sel.replaceChildren(new Option("Add an app…", ""), ...free.map((a) => new Option(nr.labels[a], a)));
+  sel.disabled = free.length === 0;
+}
+function nrAddWord() {
+  const inp = $("#nr-word-in"), w = inp.value.trim().replace(/\s+/g, " ");
+  if (w && !nr.words.some((x) => x.toLowerCase() === w.toLowerCase())) { nr.words = [...nr.words, w]; nrRender(); dirty(); }
+  inp.value = "";
+}
+function nrInit(s) {
+  nr.labels = Object.fromEntries((s.options.call_apps || []).map((o) => [o.value, o.label]));
+  nr.apps = [...(s.values.not_call_apps || [])]; nr.words = [...(s.values.not_calls || [])];
+  const sel = $("#nr-app-add");
+  sel.onchange = (e) => { e.stopPropagation(); if (sel.value && !nr.apps.includes(sel.value)) { nr.apps = [...nr.apps, sel.value]; nrRender(); dirty(); } };
+  const inp = $("#nr-word-in");
+  inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); nrAddWord(); } };
+  inp.oninput = (e) => e.stopPropagation(); inp.onchange = (e) => e.stopPropagation();  // a word counts once it's added
+  $("#nr-word-add").onclick = nrAddWord;
+  nrRender();
+}
 function formValues() {
   return {
     hotkey: $("#f-hotkey").value, mic: $("#f-mic").value,
@@ -2241,6 +2276,7 @@ function formValues() {
     screen_names: $("#f-screen-names").checked, read_inside_windows: LINUX ? $("#f-inside").checked : undefined,  // dbae.16
     hold_to_talk: $("#f-hold").checked, numpad_enter: $("#f-numpad-enter").checked,
     theme: $("#f-theme").value || "system",
+    not_call_apps: [...nr.apps], not_calls: [...nr.words],  // dictado-p49p.3
     voice_memory: $("#f-voice-memory").checked, auto_tags: $("#f-auto-tags").checked, debug_log: $("#f-debug-log").checked, update_check: $("#f-update-check").checked, auto_update: $("#f-auto-update").checked, calendar_url: $("#f-calendar").value.trim(), my_name: $("#f-my-name").value.trim(),
     vocabulary: $("#f-vocabulary").value.split("\n").map((w) => w.trim()).filter(Boolean).join("\n"),
     snippets: $$(".snip").map((r) => ({ trigger: $(".snip-trigger", r).value.trim().toLowerCase().replace(/\s+/g, " "),
@@ -2570,7 +2606,7 @@ async function renderSettings() {
   $("#f-hold").checked = !!s.values.hold_to_talk; $("#f-numpad-enter").checked = !!s.values.numpad_enter;
   holdFits();
   $("#f-auto-tags").checked = s.values.auto_tags === true;  // dictado-ng5i.1: opt-in, a missing value is off
-  claudeRow(); gcalRow(); exportRow(s.values); autotagRows();
+  claudeRow(); gcalRow(); exportRow(s.values); autotagRows(); nrInit(s);
   $("#f-voice-memory").checked = s.values.voice_memory !== false;
   voicesRow();
   $("#f-calendar").value = s.values.calendar_url || "";

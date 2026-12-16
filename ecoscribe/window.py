@@ -29,6 +29,10 @@ if sys.platform == "darwin":  # a MacBook has no Right Ctrl (decision D2: Right 
     HOTKEYS = [("rcmd", "Right Command (recommended)"), ("fn", "Fn / Globe"),
                ("rctrl", "Right Control (external keyboard)")] + [(f"f{n}", f"F{n}") for n in range(13, 20)]
 MEET_MODES = [("prompt", "Ask"), ("auto", "Start by itself"), ("off", "Don't detect")]
+# Settings > Meetings > Never record (dictado-p49p.3): the call apps to pick, by the name detect.py knows (a test keeps
+# them in detect.CALL_APPS; detect itself isn't imported here, it loads the OS readers)
+CALL_APP_LABELS = {"discord": "Discord", "facetime": "FaceTime", "signal": "Signal", "slack": "Slack", "teams": "Teams",
+                   "telegram": "Telegram", "webex": "Webex", "whatsapp": "WhatsApp", "zoom": "Zoom"}
 # seconds the call app is off the mic before its meeting stops; no 20: config.load reads a saved 20 as 10 (dictado-mtc)
 MEET_ENDS = [(5, "5 seconds"), (10, "10 seconds"), (15, "15 seconds"), (30, "30 seconds"), (60, "1 minute"), (120, "2 minutes")]
 
@@ -191,6 +195,20 @@ def _open_url(url: str) -> None:
 GUIDES = ("README", "windows", "mac", "dictation", "meetings", "claude", "insights", "settings", "troubleshooting")
 
 
+
+def _word_list(raw, lower: bool = False, most: int = 40, longest: int = 60) -> list[str]:
+    """A Never record list from the window (dictado-p49p.3): trimmed, no blanks or repeats, capped. ValueError on a
+    value that isn't a list."""
+    if not isinstance(raw, list):
+        raise ValueError("list")
+    out: list[str] = []
+    for x in raw:
+        w = " ".join(str(x or "").split())[:longest]
+        w = w.lower() if lower else w
+        if w and w.lower() not in (o.lower() for o in out):
+            out.append(w)
+    return out[:most]
+
 class Api:
     def __init__(self, data_dir: Path | None = None, config_path: Path | None = None, startup_mod=None,
                  signal_reload=None, list_mic_names=None, copy=None, send_command=None, downloads=None,
@@ -283,6 +301,7 @@ class Api:
                 "screen_names": c.text.screen_names, "read_inside_windows": c.text.read_inside_windows,  # dbae.16
                 "hold_to_talk": c.hotkey.hold_to_talk, "numpad_enter": c.hotkey.numpad_enter, "voice_memory": c.meetings.voice_memory,
                 "auto_tags": c.meetings.auto_tags,  # dictado-ng5i.1
+                "not_call_apps": list(c.meetings.not_call_apps), "not_calls": list(c.meetings.not_calls),  # p49p.3
                 "calendar_url": c.meetings.calendar_url, "my_name": c.meetings.my_name, "debug_log": c.ui.debug_log,
                 "update_check": c.ui.update_check, "auto_update": c.ui.auto_update, "theme": c.ui.theme,
                 "export_dir": str(self._export_dir()), "export_default": not c.ui.export_dir,
@@ -304,6 +323,8 @@ class Api:
                                          if v not in available(c.whisper.extra_languages)), key=lambda o: o["label"]),
                 "base_languages": list(BASE_LANGS),
                 "meet_modes": [{"value": v, "label": l} for v, l in MEET_MODES],
+                "call_apps": [{"value": v, "label": l} for v, l in sorted(CALL_APP_LABELS.items(), key=lambda x: x[1])
+                              if v != "facetime" or sys.platform == "darwin"],  # FaceTime: the Mac only
                 "themes": [{"value": v, "label": l} for v, l in THEMES],
                 "meet_ends": [{"value": str(v), "label": l} for v, l in MEET_ENDS]
                 + ([] if int(c.meetings.grace_s) in dict(MEET_ENDS)  # a value typed into config.toml stays selectable
@@ -435,6 +456,10 @@ class Api:
                     return {"ok": False, "error": "That isn't a calendar link: paste the secret address in iCal format "
                                                   "(it starts with https://)."}
                 c.meetings.calendar_url = url
+            if "not_call_apps" in values:  # dictado-p49p.3: Never record, apps
+                c.meetings.not_call_apps = _word_list(values["not_call_apps"], lower=True)
+            if "not_calls" in values:  # dictado-p49p.3: Never record, words in a browser window's title
+                c.meetings.not_calls = _word_list(values["not_calls"])
             if "my_name" in values:
                 c.meetings.my_name = " ".join(str(values["my_name"] or "").split())[:40]
             if "meet_lang" in values:

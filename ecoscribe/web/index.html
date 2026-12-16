@@ -531,6 +531,19 @@
             <select name="meet_lang" id="f-meet-lang"></select></label>
         </div>
 
+        <div class="card group" data-sec="meetings" id="never" data-card="never">  <!-- dictado-p49p.3: look A, chips -->
+          <div class="group-head"><h3>Never record</h3><p class="muted">These never start a recording or ask. Their calls stay yours.</p></div>
+          <div class="row"><span class="row-text"><span class="row-label" id="nr-apps-label">Apps</span>
+            <span class="nr-chips" id="nr-apps" aria-labelledby="nr-apps-label"></span>
+            <span class="muted small" id="nr-apps-empty">None. Every call app can start one.</span></span>
+            <select id="nr-app-add" aria-label="Add an app"></select></div>
+          <div class="row"><span class="row-text"><span class="row-label" id="nr-words-label">Pages and web apps</span>
+            <span class="muted small">A browser window whose title has one of these words.</span>
+            <span class="nr-chips" id="nr-words" aria-labelledby="nr-words-label"></span></span>
+            <span class="cal-field"><input type="text" class="cal-url nr-in" id="nr-word-in" maxlength="60" placeholder="A word in the title" spellcheck="false" autocomplete="off" aria-label="A word in a browser window's title">
+            <button type="button" class="btn btn-ghost btn-sm" id="nr-word-add">Add</button></span></div>
+        </div>
+
         <div class="card group" data-sec="meetings">
           <div class="group-head"><h3>People</h3></div>
           <label class="row"><span class="row-text"><span class="row-label">Your name</span>
