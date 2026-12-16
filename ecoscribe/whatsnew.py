@@ -24,6 +24,12 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.33.2": [
+        {"title": "Never record some apps", "text": "call apps listed under [meetings] not_call_apps in the settings "
+         "file never start a recording or ask. A list in Settings follows."},
+        {"title": "Web app windows", "text": "a page installed as its own app window counts as the browser's, so "
+         "pages marked as not a call stay that way.", "only": "linux"},
+    ],
     "1.33.1": [
         {"title": "Speaker names finish", "text": "a meeting's speaker names no longer wait again and again for the "
          "graphics card while Ecoscribe's own speaker add-on is the one using it."},
