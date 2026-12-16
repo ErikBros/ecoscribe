@@ -99,5 +99,6 @@ fi
 
 say "installed in $ROOT/$VERSION"
 if [ $START = 1 ]; then
-    nohup "$EXE" $AFTER >/dev/null 2>&1 &
+    # From home, never from this unpacked folder: it is deleted after the install (dictado-531s)
+    (cd "$HOME" && nohup "$EXE" $AFTER >/dev/null 2>&1 &)
 fi
