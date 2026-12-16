@@ -53,7 +53,7 @@ Phase 1, dictation:
 Phase 2, meetings:
 10. Meeting audio (system audio and mic) on PipeWire.
 11. Call detection and which mic and output the call uses.
-12. The game and full-screen check before a GPU transcription (the Linux side of the existing check).
+12. The heavy-program and full-screen check before a GPU transcription (the Linux side of the existing check).
 13. The speakers add-on on Linux.
 
 ## Pre-mortem: the three likeliest ways this fails

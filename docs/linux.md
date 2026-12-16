@@ -15,7 +15,7 @@ dictation key is **Right Ctrl** here too. What isn't on Linux yet is listed at t
 - **PipeWire** for sound (the default on current distributions), with `pactl` and `pw-record`, and `wl-clipboard`
   (`wl-copy`, `wl-paste`) for pasting.
 - **Keyboard access:** Ecoscribe reads the dictation key from `/dev/input` and types the paste keys through
-  `/dev/uinput`. On most gaming-focused distributions your user can already do both. When it can't, setup starts
+  `/dev/uinput`. On many distributions your user can already do both. When it can't, setup starts
   with a **Fix it** button: it asks for your password once, then you log out and back in. The same in a terminal:
   add your user to the `input` group (`sudo usermod -aG input $USER`) and log in again.
 - **An NVIDIA card is optional.** With one (driver for CUDA 12 or newer), the speech models run on it; Ecoscribe

@@ -173,3 +173,11 @@ def test_linux_lines_get_their_own_section_and_skip_the_others(monkeypatch):
 def test_this_platform_names_linux(monkeypatch):
     monkeypatch.setattr(whatsnew.sys, "platform", "linux")
     assert whatsnew.this_platform() == "linux"
+
+
+def test_no_line_names_games():
+    """The owner's rule (2026-12-16): What's new and the release notes never mention games; another program says it."""
+    import re
+    for v, rows in whatsnew.NOTES.items():
+        for n in rows:
+            assert not re.search(r"\bgam(e|es|ing)\b", n["title"] + " " + n.get("text", ""), re.I), (v, n["title"])

@@ -44,7 +44,7 @@ NOTES: dict[str, list[dict]] = {
         {"title": "Ecoscribe on Linux", "text": "a per-user download for Linux on Wayland, made on KDE Plasma: "
          "dictation, meetings with call detection, and updates, on an NVIDIA card or the processor. The Linux guide "
          "has the steps."},
-        {"title": "A busy graphics card", "text": "when a game or another program fills the graphics card's memory, "
+        {"title": "A busy graphics card", "text": "when another program fills the graphics card's memory, "
          "only that transcription runs on the processor; the next one uses the graphics card again."},
         {"title": "Keyboard access in setup", "text": "setup checks the dictation key can be read and fixes it "
          "behind the system password prompt.", "only": "linux"},
@@ -56,7 +56,7 @@ NOTES: dict[str, list[dict]] = {
          "says Saving: the new call records at once and the last transcript finishes after it."},
         {"title": "Finish later", "text": "on the Saving card, it stops the save now. The meeting shows its live text, "
          "and the full transcript is made once nobody has used the computer for 2 minutes."},
-        {"title": "Games get the graphics card", "text": "while a game or another heavy program uses the graphics card, "
+        {"title": "Heavy programs get the graphics card", "text": "while another heavy program uses the graphics card, "
          "a finished call's transcript waits for it and the meeting says so."},
         {"title": "Quit keeps your meeting", "text": "quitting Ecoscribe stops the recording cleanly; an unfinished "
          "meeting is transcribed at the next start."},
