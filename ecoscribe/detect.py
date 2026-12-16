@@ -84,6 +84,11 @@ def meeting_titled(titles) -> bool:
                for t in titles if isinstance(t, str) or t[1] in BROWSERS)
 
 
+def is_never(app: str, never) -> bool:
+    """app is on the user's never-record list ([meetings] not_call_apps, dictado-p49p.2), matched as call apps are."""
+    return any(app == n or app.startswith(n) for n in never)
+
+
 def is_call_app(app: str) -> bool:
     # prefix match: packaged names carry suffixes (whatsappdesktop)
     return app in CALL_APPS or any(app.startswith(c) for c in CALL_APPS)
@@ -150,7 +155,8 @@ else:  # the consent store, EnumWindows, the process list (ecoscribe/platform/wi
 class Detector:
     """Feed it a poll every couple of seconds; it returns start / end events."""
 
-    def __init__(self, grace_s: float = 10.0, own_apps=OWN_APPS, debounce_polls: int = 2, not_calls=()):
+    def __init__(self, grace_s: float = 10.0, own_apps=OWN_APPS, debounce_polls: int = 2, not_calls=(),
+                 not_call_apps=()):
         self.grace_s = grace_s
         # dictado-34y0: words in a browser window title ([meetings] not_calls) that mark a page that talks back
         # (a practice or voice page) as not a call; its mic + sound alone then doesn't start one
@@ -158,6 +164,8 @@ class Detector:
         # python/pythonw are excluded because Ecoscribe runs as Python in development; neither is a
         # call app nor a browser, so this can never hide a real meeting.
         self.own = {a.lower() for a in own_apps}
+        # dictado-p49p.2: apps the user never wants recorded ([meetings] not_call_apps): on the mic, never a call
+        self.never = [a.strip().lower() for a in not_call_apps if a and a.strip()]
         self.debounce = max(1, debounce_polls)
         self.app: str | None = None  # the app whose meeting is running
         self.released_at: float | None = None
@@ -178,7 +186,7 @@ class Detector:
 
     def update(self, uses: list[MicUse], titles: list, now: float, running: set[str] | None = None) -> Event | None:
         """titles: (title, exe) pairs, or bare titles (owner unknown, treated as a browser's)."""
-        in_use = {u.app for u in uses if u.in_use and u.app not in self.own
+        in_use = {u.app for u in uses if u.in_use and u.app not in self.own and not is_never(u.app, self.never)
                   and not (running is not None and u.nonpackaged and u.app not in running)}
         talking = {u.app for u in uses if u.in_use and u.talking}
         titled = meeting_titled(titles)
@@ -213,7 +221,7 @@ def _seen(uses, running, own) -> list:
                    and not (running is not None and u.nonpackaged and u.app not in running)), key=lambda u: u.app)
 
 
-def explain(uses: list[MicUse], titles: list, running: set[str] | None = None, own=OWN_APPS) -> list[str]:
+def explain(uses: list[MicUse], titles: list, running: set[str] | None = None, own=OWN_APPS, never=()) -> list[str]:
     """One line per app on the mic: is it a call to the Detector, and why (app names only, never a title)."""
     titled = meeting_titled(titles)
     lines = []
@@ -221,6 +229,8 @@ def explain(uses: list[MicUse], titles: list, running: set[str] | None = None, o
         a = u.app
         if a in own:
             lines.append(f"{a}: Ecoscribe itself on the mic -> ignored")
+        elif is_never(a, [n.strip().lower() for n in never if n and n.strip()]):
+            lines.append(f"{a}: on the never-record list -> not a call")
         elif running is not None and u.nonpackaged and a not in running:
             lines.append(f"{a}: marked as using the mic but not running (a leftover) -> ignored")
         elif is_call_app(a):

@@ -391,3 +391,15 @@ def test_a_failing_tick_is_written_to_detect_log_once(tmp_path):
     w.run()
     text = (tmp_path / "detect.log").read_text(encoding="utf-8")
     assert text.count("tick failed: ValueError") == 1
+
+
+def test_config_never_apps_reach_the_detector(tmp_path):
+    """[meetings] not_call_apps from the config file (dictado-p49p.2) and the toml round trip."""
+    from ecoscribe import config as config_mod
+    p = tmp_path / "config.toml"
+    p.write_text('[meetings]\nnot_call_apps = ["signal", "whatsapp"]\n', encoding="utf-8")
+    cfg = config_mod.load(p)
+    assert cfg.meetings.not_call_apps == ["signal", "whatsapp"]
+    w = meetwatch.MeetWatch(FakeController(), cfg, lambda *a, **k: None, read=World().read, clock=Clock(),
+                            data_dir=tmp_path)
+    assert w.detector.never == ["signal", "whatsapp"]

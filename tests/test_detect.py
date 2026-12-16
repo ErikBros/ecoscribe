@@ -316,3 +316,25 @@ def test_the_windows_reader_adds_the_sessions_and_survives_without_them(monkeypa
         raise OSError("no audio service")
     monkeypatch.setattr(audio_route, "sessions", broken)
     assert wd.read_consent() == []
+
+
+def test_never_apps_never_start_a_meeting():
+    """[meetings] not_call_apps (dictado-p49p.2): a call app the user never wants recorded, like a personal
+    messenger, never starts one (no auto start, no prompt); other call apps still do."""
+    d = Detector(debounce_polls=1, not_call_apps=["Signal", "whatsapp"])
+    assert d.update([use("signal")], [], 0.0) is None
+    assert d.update([use("signal"), use("whatsapp")], [], 1.0) is None
+    ev = d.update([use("signal"), use("zoom")], [], 2.0)
+    assert ev.kind == "start" and ev.app == "zoom"
+
+
+def test_never_apps_match_like_call_apps():
+    """Names as detect.py knows them, and their variants (teams covers teams-for-linux's alias, msteams...)."""
+    d = Detector(debounce_polls=1, not_call_apps=["discord"])
+    assert d.update([use("discordcanary")], [], 0.0) is None
+
+
+def test_explain_names_a_never_app():
+    from ecoscribe.detect import explain
+    lines = explain([use("signal")], [], never=["signal"])
+    assert lines == ["signal: on the never-record list -> not a call"]
