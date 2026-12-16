@@ -39,6 +39,27 @@ def parse(argv):
     return ap.parse_args(argv)
 
 
+PATH_ARGS = ("test_audio", "log", "config", "selftest", "out", "transcribe", "meeting", "speakers", "summarize",
+             "after_crash")
+
+
+def settle_cwd(args, home: Path | None = None) -> None:
+    """Run from the home folder, never from the folder we were started in (dictado-531s): that folder can be
+    deleted while we run, and every child then inherits a missing working folder (the speech library refuses
+    to load in one). Relative path arguments are made absolute first, while they still resolve."""
+    for name in PATH_ARGS:
+        value = getattr(args, name, None)
+        if value:
+            try:
+                setattr(args, name, os.path.abspath(value))
+            except OSError:  # the start folder is already gone: a relative path can't be found anyway
+                pass
+    try:
+        os.chdir(home or Path.home())
+    except OSError:
+        pass
+
+
 def again_args(argv: list[str]) -> list[str]:
     """The arguments to start this app again with (a Settings restart, a failed install): never the one-off
     --restarted and --after-update (dictado-9zeo.1: only the start right after an Install now opens the window)."""
@@ -361,6 +382,8 @@ def main(argv=None) -> int:
             from .platform.windows.hook import hook_process_main
         winutil.hard_exit(hook_process_main(raw[1:]))
     args = parse(sys.argv[1:] if argv is None else argv)
+    if getattr(sys, "frozen", False):  # the installed app (dev runs keep their folder: -m needs it)
+        settle_cwd(args)
     if args.transcribe:  # worker process: no mutex, no hook/tray/tk
         from .transcribe import main as transcribe_main
         winutil.hard_exit(transcribe_main(args.transcribe))

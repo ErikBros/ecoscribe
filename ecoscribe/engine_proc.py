@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -172,7 +173,8 @@ def fault_log(data, keep: int = 256_000) -> None:
 def spawn_worker(config_path: str | None = None):
     frozen = getattr(sys, "frozen", False)
     argv = [sys.executable] if frozen else [sys.executable, "-m", "ecoscribe"]
-    cwd = None if frozen else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # -m needs the app dir
+    # -m needs the app dir; the installed worker starts in home, never in a folder that may be gone (dictado-531s)
+    cwd = str(Path.home()) if frozen else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     extra = ["--config", str(config_path)] if config_path else []
     return subprocess.Popen(argv + ["--engine-worker", *extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
