@@ -1,0 +1,5 @@
+# Libraries the Linux app never ships: the user's system has them, and a copy from the build machine breaks there
+# (dictado-dw8m). Read by ecoscribe-linux.spec (dropped) and tools/build_linux.py (the build fails if one is in dist).
+# libasound: the CI's Ubuntu copy looks for its plugins in Ubuntu's folder, so on Fedora-based systems PortAudio saw
+# no pipewire or default device and no mic opened. AppImage's exclude list leaves it out for the same reason.
+libasound.so.2

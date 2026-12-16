@@ -25,6 +25,7 @@ sys.path.insert(0, str(APP))
 OUT = APP / "build" / "linux"
 SPEC = APP / "packaging" / "linux" / "ecoscribe-linux.spec"
 CUDA_LIST = APP / "packaging" / "linux" / "cuda_libs.txt"
+SYSTEM_LIST = APP / "packaging" / "linux" / "system_libs.txt"
 
 
 def version() -> str:
@@ -43,6 +44,23 @@ def cuda_libs() -> list[str]:
 def stray_cuda(dist: Path, names: list[str]) -> list[str]:
     """The pack's libraries found in the build: none may ship in the app."""
     return sorted(str(p.relative_to(dist)) for p in dist.rglob("*") if p.name in set(names))
+
+
+def system_libs() -> list[str]:
+    """Libraries the app takes from the user's system, never from the build machine (dictado-dw8m)."""
+    return [line.strip() for line in SYSTEM_LIST.read_text().splitlines() if line.strip() and not line.startswith("#")]
+
+
+def drop_system_libs(toc: list) -> list:
+    """PyInstaller's binaries without the system ones (the spec calls this)."""
+    names = set(system_libs())
+    return [t for t in toc if Path(t[0]).name not in names]
+
+
+def stray_system_libs(dist: Path) -> list[str]:
+    """System libraries found at the app's top level (a wheel's own renamed copy in its .libs folder is fine)."""
+    names = set(system_libs())
+    return sorted(str(p.relative_to(dist)) for p in dist.rglob("*") if p.name in names)
 
 
 def pyinstaller(ver: str) -> Path:
@@ -83,6 +101,11 @@ def main(argv=None) -> int:
     bad = stray_cuda(dist, cuda_libs())
     if bad:
         print("cuBLAS libraries in the app (they belong in the GPU runtime pack):", *bad, sep="\n  ", file=sys.stderr)
+        return 1
+    bad = stray_system_libs(dist)
+    if bad:
+        print("system libraries in the app (they must come from the user's system):", *bad, sep="\n  ",
+              file=sys.stderr)
         return 1
     root = stage(dist, ver)
     out = pack(root, ver)
