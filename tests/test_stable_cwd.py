@@ -7,8 +7,11 @@ ERROR: Cannot load libctranslate2"), so no dictation came out.
 from __future__ import annotations
 
 import os
+import sys
 from argparse import Namespace
 from pathlib import Path
+
+import pytest
 
 from ecoscribe.__main__ import settle_cwd
 
@@ -29,6 +32,7 @@ def test_settle_cwd_moves_to_home_and_keeps_path_arguments(tmp_path, monkeypatch
     assert args.log is None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows can't delete a folder a process stands in")
 def test_settle_cwd_survives_a_deleted_start_folder(tmp_path, monkeypatch):
     gone = tmp_path / "gone"
     home = tmp_path / "home"
