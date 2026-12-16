@@ -1493,5 +1493,30 @@ async function load(query) {
   for (let i = 0; i < 40 && none.doc.querySelector("#nr-apps-empty").hidden; i++) await sleep(25);
   check(!none.doc.querySelector("#nr-apps-empty").hidden && !none.doc.querySelector("#nr-words .vc-chip"), "an empty list says None");
 }
+{ // Linux: a select opens a list drawn in the page (dictado-bbjb); Windows and the Mac keep the native one
+  const { window, doc, errors } = await load("page=ajustes&sec=meetings&linux=1");
+  for (let i = 0; i < 40 && !doc.querySelector("#f-meet-mode option"); i++) await sleep(25);
+  const sel = doc.querySelector("#f-meet-mode");
+  let changed = 0; sel.addEventListener("change", () => changed++);
+  sel.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  const menu = doc.querySelector(".sel-menu");
+  check(menu && [...menu.querySelectorAll(".sel-opt")].map((o) => o.textContent).join("|") === "Ask|Start by itself|Don't detect"
+    && menu.querySelector(".sel-opt.cur").textContent === "Ask", "a click on a select opens the page's own list, the current one marked");
+  menu.querySelectorAll(".sel-opt")[2].click(); await sleep(10);
+  check(!doc.querySelector(".sel-menu") && sel.value === "off" && changed === 1 && !doc.querySelector("#savebar").hidden,
+    "picking an option sets the select, fires change once and closes the list");
+  sel.focus(); sel.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  check(sel.value === "auto" && changed === 2 && !doc.querySelector(".sel-menu"), "the keys work: Enter opens, arrows move, Enter picks");
+  sel.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  doc.body.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  check(!doc.querySelector(".sel-menu") && sel.value === "auto", "a click outside closes it with nothing changed");
+  check(errors.length === 0, "no errors");
+  const win = await load("page=ajustes&sec=meetings");
+  for (let i = 0; i < 40 && !win.doc.querySelector("#f-meet-mode option"); i++) await sleep(25);
+  win.doc.querySelector("#f-meet-mode").dispatchEvent(new win.window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  check(!win.doc.querySelector(".sel-menu"), "not on Linux: the native list, no page list");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);
