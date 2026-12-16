@@ -91,6 +91,22 @@ def foreground_app() -> str:
     return app_name(kwin.app_name(kwin.active_window()))
 
 
+def window_browser(w: dict) -> str | None:
+    """The browser behind an installed web app's window (Chrome --app): its own .desktop name and class, not the
+    browser's. The Flatpak names it com.google.Chrome.flextop.chrome-<site>-<profile>, a native Chrome
+    chrome-<id>-<profile> with the class crx_<id>; Brave and Edge the same with their names (dictado-p49p.1)."""
+    raw = (w.get("app") or "").strip().lower().removesuffix(".desktop")
+    cls = (w.get("cls") or "").strip().lower()
+    if ".flextop." in raw:
+        raw = raw.split(".flextop.", 1)[1]
+    elif cls.startswith("crx_") and not raw:
+        return "chrome"
+    for b in ("chrome", "chromium", "msedge", "brave", "vivaldi"):
+        if raw.startswith(b + "-") and (raw.endswith("-default") or "-profile" in raw):
+            return b
+    return "chrome" if cls.startswith("crx_") else None
+
+
 def window_titles() -> list[tuple[str, str]]:
     """(title, app) of the browsers' windows, from KWin (only they matter to the detector)."""
     from . import kwin
@@ -104,7 +120,7 @@ def window_titles() -> list[tuple[str, str]]:
     _status["window_titles"] = "ok"
     out = []
     for w in kwin.window_list():
-        app = app_name(kwin.app_name(w))
+        app = window_browser(w) or app_name(kwin.app_name(w))
         if app in BROWSER_APPS and w.get("title"):
             out.append((str(w["title"]), app))
     return out
