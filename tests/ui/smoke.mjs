@@ -1469,5 +1469,29 @@ async function load(query) {
   check(lines[0].className === "done" && lines[0].textContent === "CalmShipped in 1.0.0.", "a choice with a done line shows it");
   check(lines[1].className === "open" && lines[1].textContent === "BoldOpen.", "a choice without one shows Open");
 }
+{ // Settings > Meetings > Never record (dictado-p49p.3): apps and title words as chips, saved with the rest
+  const { window, doc, errors } = await load("page=ajustes&sec=meetings");
+  for (let i = 0; i < 40 && !doc.querySelector("#nr-apps .vc-chip"); i++) await sleep(25);
+  const chips = (id) => [...doc.querySelectorAll(`${id} .vc-chip`)].map((c) => c.firstChild.textContent);
+  check(JSON.stringify(chips("#nr-apps")) === '["Signal","WhatsApp"]' && JSON.stringify(chips("#nr-words")) === '["Practice"]',
+    "Never record shows the saved apps by name and the title words");
+  check(doc.querySelector("#nr-apps-empty").hidden, "no 'None' line while apps are listed");
+  const sel = doc.querySelector("#nr-app-add");
+  check(![...sel.options].some((o) => o.value === "signal") && [...sel.options].some((o) => o.value === "zoom"),
+    "Add an app offers only the apps not on the list");
+  sel.value = "zoom"; sel.dispatchEvent(new window.Event("change", { bubbles: true })); await sleep(10);
+  check(chips("#nr-apps").includes("Zoom") && !doc.querySelector("#savebar").hidden, "picking an app adds its chip and shows Save");
+  const inp = doc.querySelector("#nr-word-in");
+  inp.value = "  my   page "; doc.querySelector("#nr-word-add").click(); await sleep(10);
+  inp.value = "PRACTICE"; inp.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" })); await sleep(10);
+  check(JSON.stringify(chips("#nr-words")) === '["Practice","my page"]' && inp.value === "", "Add trims a word and skips a repeat");
+  doc.querySelector('#nr-apps .vc-chip .vc-x[aria-label="Remove Signal"]').click(); await sleep(10);
+  check(JSON.stringify(chips("#nr-apps")) === '["WhatsApp","Zoom"]', "× removes a chip");
+  doc.querySelector("#save").click(); await sleep(50);
+  check(doc.querySelector("#savebar").hidden && errors.length === 0, "Save takes the lists with no errors");
+  const none = await load("page=ajustes&sec=meetings&never=0");
+  for (let i = 0; i < 40 && none.doc.querySelector("#nr-apps-empty").hidden; i++) await sleep(25);
+  check(!none.doc.querySelector("#nr-apps-empty").hidden && !none.doc.querySelector("#nr-words .vc-chip"), "an empty list says None");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

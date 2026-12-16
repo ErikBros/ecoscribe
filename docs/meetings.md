@@ -23,7 +23,13 @@ computer's sound). Everything stays on your computer.
   in a meeting? Take notes?"** with the app's name and a language chip. **Take notes** starts; **Not now** counts down
   10 seconds and is what happens if you ignore it.
 - **Settings > Meetings > When a call starts:** *Ask* (default), *Start by itself*, or *Don't detect*.
-- **A web page that uses the mic and talks back** (a language-practice or voice page) can look like a call in a browser. Add a word from its tab title to `not_calls` under `[meetings]` in `config.toml` (for example `not_calls = ["Practice"]`) and it isn't taken for a call; a Meet, Zoom or Teams tab still is.
+- **Settings > Meetings > Never record:** calls you never want recorded, and no box asking about them.
+  - **Apps:** pick one under **Add an app** (Signal or WhatsApp for personal calls, say), and its calls never
+    start a recording or ask.
+  - **Pages and web apps:** add a word from a browser window's title (a language-practice or voice page, or a page
+    installed as its own app window). With that window open, the browser's mic and sound alone don't count as a
+    call. A Meet, Zoom or Teams tab still does.
+  - **×** on a chip takes it off the list, then **Save**.
 - **By hand:** Home > **Record a meeting**, the Meetings tab > **Record meeting**, or the tray icon > *Transcribe meeting
   now* / *Stop meeting*.
 - **While the last meeting is saving** ("Saving the meeting"), **Record meeting** still works: the new call records

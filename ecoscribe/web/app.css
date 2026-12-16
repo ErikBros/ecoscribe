@@ -942,3 +942,8 @@ kbd { font: inherit; font-size: var(--fs-xs); padding: 1px 6px; border: 1px soli
 /* ---------- ajustes (dictado-6oe.7): short sections ---------- */
 .set-tabs { margin: -6px 0 18px; flex-wrap: wrap; }
 .settings .group[hidden] { display: none !important; }
+
+/* Settings > Meetings > Never record (dictado-p49p.3): apps and title words as chips */
+.nr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.nr-chips:empty { display: none; }
+.nr-in { max-width: 220px; }
