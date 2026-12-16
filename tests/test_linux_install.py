@@ -2,6 +2,7 @@
 link in one step and keeps one older version; the self-update script unpacks a release tarball and runs it. Real
 sh runs in a temporary home; nothing is started (--no-start, no relaunch)."""
 import os
+import time
 import subprocess
 import sys
 import tarfile
@@ -171,3 +172,21 @@ def test_build_never_ships_the_systems_alsa(tmp_path):
     assert [t[0] for t in build_linux.drop_system_libs(toc)] == ["libportaudio.so.2"]
     spec = (APP / "packaging" / "linux" / "ecoscribe-linux.spec").read_text()
     assert "system_libs.txt" in spec
+
+
+def test_install_starts_the_app_in_home_not_in_the_unpacked_folder(tmp_path):
+    """The unpacked tarball is thrown away after the install; an app started inside it inherits a folder that
+    vanishes, and its speech engine can't load there (dictado-531s)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    root = staged(tmp_path / "a", "1.0.0")
+    seen = tmp_path / "cwd.txt"
+    (root / "app" / "Ecoscribe").write_text(f"#!/bin/sh\npwd > {seen}\n")
+    r = subprocess.run(["sh", str(root / "install.sh")], cwd=root, env=env_for(home), capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    for _ in range(100):
+        if seen.exists() and seen.read_text().strip():
+            break
+        time.sleep(0.05)
+    assert seen.read_text().strip() == str(home)
