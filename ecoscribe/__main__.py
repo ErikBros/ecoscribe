@@ -367,11 +367,8 @@ def main(argv=None) -> int:
         from .transcribe import main as transcribe_main
         winutil.hard_exit(transcribe_main(args.transcribe))
     if args.audio_check:  # after an install: a build that can't reach the system's sound never counts as installed
-        if not sys.platform.startswith("linux"):
-            print("--audio-check is for Linux"); winutil.hard_exit(0)
-        import sounddevice as sd
-        from .platform.linux.audio import audio_check
-        winutil.hard_exit(audio_check(sd))
+        from .audio import system_audio_check
+        winutil.hard_exit(system_audio_check())
     if args.supervise:  # the watchdog: restarts the background app after a crash (t0u.37)
         from .supervise import main as supervise_main
         winutil.hard_exit(supervise_main())

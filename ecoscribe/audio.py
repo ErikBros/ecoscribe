@@ -216,6 +216,17 @@ class Recorder:
         return min(1.0, self._level)
 
 
+def system_audio_check() -> int:
+    """`--audio-check` (dictado-diun): 0 when a mic can open through the system's sound, 1 when not. Linux only."""
+    if not sys.platform.startswith("linux"):
+        print("--audio-check is for Linux")
+        return 0
+    import sounddevice as sd
+
+    from .platform.linux.audio import audio_check
+    return audio_check(sd)
+
+
 def read_wav(path: Path) -> np.ndarray:
     with wave.open(str(path), "rb") as f:
         assert f.getframerate() == SR and f.getnchannels() == 1 and f.getsampwidth() == 2, path
