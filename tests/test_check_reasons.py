@@ -2,7 +2,7 @@
 
 .claude/check-reasons.json holds one plain-words reason per kept guard, keyed by the hook's file name. A weekly
 check ledger reads it, so every key must be a hook that exists and is wired in .claude/settings.json, and the
-public gate must keep its reason."""
+public and decision gates must keep their reasons."""
 import json
 from pathlib import Path
 
@@ -25,6 +25,11 @@ def _wired_commands():
 def test_public_gate_has_a_reason():
     reason = _reasons().get("public_gate.py", "")
     assert len(reason.split()) >= 15, "say in plain words why the public gate stays"
+
+
+def test_decision_gate_has_a_reason():
+    reason = _reasons().get("decision_gate.py", "")
+    assert len(reason.split()) >= 15, "say in plain words why the decision gate stays"
 
 
 def test_every_key_is_a_wired_hook():
