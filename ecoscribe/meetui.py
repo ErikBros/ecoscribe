@@ -46,6 +46,23 @@ def app_name(app: str | None) -> str:
     return app.capitalize()
 
 
+def _browser(app: str) -> bool:
+    """A browser on any OS the detector knows: its calls are told apart by window titles, never by the app."""
+    from . import detect
+    from .platform.linux.detect import BROWSER_APPS as LINUX
+    from .platform.macos.detect import BROWSER_APPS as MAC
+    return app in detect.BROWSERS or app in LINUX or app in MAC
+
+
+def never_label(app: str | None) -> str | None:
+    """dictado-p49p.5: "Never for Signal", the button that puts a call's app on the never-record list ([meetings]
+    not_call_apps). None for an unknown app or a browser: blocking Chrome would block every browser meeting (the
+    Settings title words cover those)."""
+    if not app or _browser(app):
+        return None
+    return f"Never for {app_name(app)}"
+
+
 def _elapsed(started: str | None, now: float) -> str:
     try:
         secs = max(0, int(now - datetime.fromisoformat(started).timestamp()))
@@ -297,6 +314,8 @@ class Prompt:
         if kind == "start":
             self.title, self.question = "Are you in a meeting? Take notes?", f"{app_name(app)} is using the mic. Language:"
             self.buttons = [("Take notes", "transcribir"), ("Not now", "ahora_no")]
+            if never := never_label(app):  # dictado-p49p.5: a third button, the app on the never-record list
+                self.buttons.append((never, "nunca"))
         elif kind == "end?":
             self.title, self.question = "Did the meeting end?", "Nothing has been heard for a while."
             self.buttons = [("Stop", "parar"), ("Keep going", "seguir")]
