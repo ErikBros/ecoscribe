@@ -17,7 +17,8 @@ EMPTY = {"meeting": None, "job": None, "queue": []}
 
 def test_view_elapsed_and_live_line():
     v = meetui.meeting_view(st(), now=T0.timestamp() + 12 * 60 + 4, line="hej och välkomna")
-    assert v == {"label": "Taking notes 12:04", "short": "12:04", "line": "hej och välkomna", "busy": False}
+    assert v == {"label": "Taking notes 12:04", "short": "12:04", "line": "hej och välkomna", "busy": False,
+                 "never": "Never for Teams"}
     v = meetui.meeting_view(st(), now=T0.timestamp() + 3600 + 65, line=None)
     assert v["label"] == "Taking notes 1:01:05" and v["line"] == ""
 
