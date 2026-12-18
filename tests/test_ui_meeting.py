@@ -319,6 +319,7 @@ def _browser_names():
     from ecoscribe import detect
     from ecoscribe.platform.linux.detect import BROWSER_APPS as LINUX
     from ecoscribe.platform.macos.detect import BROWSER_APPS as MAC
+    assert LINUX | MAC <= detect.ANY_BROWSER  # a browser a reader names is never offered Never for <App>
     return sorted(set(detect.BROWSERS) | LINUX | MAC)
 
 

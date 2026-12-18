@@ -49,9 +49,7 @@ def app_name(app: str | None) -> str:
 def _browser(app: str) -> bool:
     """A browser on any OS the detector knows: its calls are told apart by window titles, never by the app."""
     from . import detect
-    from .platform.linux.detect import BROWSER_APPS as LINUX
-    from .platform.macos.detect import BROWSER_APPS as MAC
-    return app in detect.BROWSERS or app in LINUX or app in MAC
+    return app in detect.BROWSERS or app in detect.ANY_BROWSER
 
 
 def never_label(app: str | None) -> str | None:
