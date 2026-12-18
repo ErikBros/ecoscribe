@@ -38,6 +38,15 @@ class SD:
         return [{"name": "HDA: hw:0", "max_input_channels": 2}, {"name": "pipewire", "max_input_channels": 64},
                 {"name": "default", "max_input_channels": 64}]
 
+    def check_input_settings(self, device=None, samplerate=None, channels=None):
+        assert device == 1 and samplerate == 16000 and channels == 1  # "pipewire", by index
+
+
+class ListedButMuteSD(SD):
+    """The system devices are listed, but PortAudio can't open an input on them."""
+    def check_input_settings(self, device=None, samplerate=None, channels=None):
+        raise RuntimeError("Error opening InputStream: Invalid sample rate [PaErrorCode -9997]")
+
 
 def test_mic_list_has_no_monitors():
     from ecoscribe.platform.linux import audio
@@ -135,6 +144,7 @@ def test_audio_check_needs_the_system_sound_devices(capsys):
     lines = []
     assert audio.audio_check(SD(), out=lines.append) == 0 and "pipewire" in lines[0]
     assert audio.audio_check(RawOnlySD(), out=lines.append) == 1 and "no mic can open" in lines[1]
+    assert audio.audio_check(ListedButMuteSD(), out=lines.append) == 1 and "can't open" in lines[2]
     from ecoscribe.__main__ import parse
     assert parse(["--audio-check"]).audio_check
 

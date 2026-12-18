@@ -5,8 +5,12 @@
 #   ~/.local/share/applications/ecoscribe.desktop and the icon, so the app menu has Ecoscribe
 #   ~/.config/autostart/ecoscribe.desktop     on a first install only (Settings > Start at login turns it off)
 # The version before stays next to the new one; older ones go. Run it from the unpacked tarball:
-#   ./install.sh [--wait PID] [--no-start] [--after-update]
+#   ./install.sh [--wait PID] [--no-start] [--after-update] [--skip-audio-check]
 # --wait PID: the running app that started this update; waits for it to end (at most 120 s).
+# Before the `current` link moves, the new build must reach the system's sound (`Ecoscribe --audio-check`,
+# dictado-diun): a build that can't open a mic is not installed and the version before stays in use (exit 4).
+# --skip-audio-check (or ECOSCRIBE_SKIP_AUDIO_CHECK=1, which also reaches self-updates): for a computer with no
+# sound server at all.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -17,12 +21,15 @@ ROOT=$DATA/ecoscribe/app
 WAIT_PID=""
 START=1
 AFTER=""
+AUDIO_CHECK=1
+[ "${ECOSCRIBE_SKIP_AUDIO_CHECK:-}" = 1 ] && AUDIO_CHECK=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --wait) WAIT_PID=$2; shift 2 ;;
         --no-start) START=0; shift ;;
         --after-update) AFTER="--after-update"; shift ;;
+        --skip-audio-check) AUDIO_CHECK=0; shift ;;
         *) echo "install.sh: unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -48,6 +55,16 @@ PREVIOUS=""
 mkdir -p "$ROOT"
 rm -rf "$ROOT/$VERSION.new"
 cp -a "$HERE/app" "$ROOT/$VERSION.new"
+if [ $AUDIO_CHECK = 1 ]; then
+    T=""
+    command -v timeout >/dev/null 2>&1 && T="timeout 60"
+    if ! (cd "$HOME" && $T "$ROOT/$VERSION.new/Ecoscribe" --audio-check); then
+        rm -rf "$ROOT/$VERSION.new"
+        say "this build can't open a mic through the system's sound, so it was not installed." >&2
+        [ -n "$PREVIOUS" ] && say "version $PREVIOUS stays in use." >&2
+        exit 4
+    fi
+fi
 if [ "$PREVIOUS" = "$VERSION" ]; then  # the same version again: the running copy moves aside first
     rm -rf "$ROOT/$VERSION.old"
     mv "$ROOT/$VERSION" "$ROOT/$VERSION.old"

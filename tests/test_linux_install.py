@@ -190,3 +190,81 @@ def test_install_starts_the_app_in_home_not_in_the_unpacked_folder(tmp_path):
             break
         time.sleep(0.05)
     assert seen.read_text().strip() == str(home)
+
+
+def mute(root: Path, version: str) -> Path:
+    """A stand-in build whose PortAudio can't reach the system's sound: `--audio-check` exits 1."""
+    (root / "app" / "Ecoscribe").write_text(
+        f'#!/bin/sh\n[ "$1" = --audio-check ] && {{ echo "system sound: none reachable"; exit 1; }}\necho {version}\n')
+    return root
+
+
+def test_install_fails_when_the_new_build_cant_open_a_mic(tmp_path):
+    """dictado-diun: 1.33.0 to 1.34.2 installed fine and opened no mic. The new build's `--audio-check` runs before
+    the `current` link moves; a failing build is never installed and the version before stays in use."""
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    assert install(staged(tmp_path / "a", "1.0.0"), home).returncode == 0
+    r = install(mute(staged(tmp_path / "b", "1.1.0"), "1.1.0"), home)
+    assert r.returncode == 4, r.stdout + r.stderr
+    assert "mic" in r.stderr and "none reachable" in r.stdout + r.stderr
+    assert os.readlink(apps / "current") == "1.0.0"
+    assert sorted(p.name for p in apps.iterdir()) == ["1.0.0", "current"]  # nothing of 1.1.0 left behind
+    assert not (home / "data" / "applications" / "ecoscribe.desktop.tmp").exists()
+
+
+def test_failing_first_install_leaves_nothing_in_use(tmp_path):
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    r = install(mute(staged(tmp_path / "a", "1.0.0"), "1.0.0"), home)
+    assert r.returncode == 4
+    assert not (apps / "current").exists() and not (home / "config" / "autostart" / "ecoscribe.desktop").exists()
+
+
+def test_same_version_failing_keeps_the_running_copy(tmp_path):
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    assert install(staged(tmp_path / "a", "2.0.0"), home).returncode == 0
+    assert install(mute(staged(tmp_path / "b", "2.0.0"), "2.0.0"), home).returncode == 4
+    out = subprocess.run([str(apps / "current" / "Ecoscribe")], capture_output=True, text=True).stdout
+    assert out.strip() == "2.0.0" and "audio-check" not in (apps / "2.0.0" / "Ecoscribe").read_text()
+
+
+def test_skip_audio_check_for_a_computer_without_sound(tmp_path):
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    root = mute(staged(tmp_path / "a", "1.0.0"), "1.0.0")
+    r = subprocess.run(["sh", str(root / "install.sh"), "--no-start", "--skip-audio-check"], env=env_for(home),
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert os.readlink(apps / "current") == "1.0.0"
+
+
+def test_skip_audio_check_from_the_environment_reaches_self_updates(tmp_path):
+    """A computer with no sound server sets ECOSCRIBE_SKIP_AUDIO_CHECK=1 once; the self-update and
+    `build_linux.py --install` run install.sh without flags, so the setting comes through the environment."""
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    root = mute(staged(tmp_path / "a", "1.0.0"), "1.0.0")
+    r = subprocess.run(["sh", str(root / "install.sh"), "--no-start"], env=dict(env_for(home),
+                       ECOSCRIBE_SKIP_AUDIO_CHECK="1"), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert os.readlink(apps / "current") == "1.0.0"
+
+
+def test_self_update_to_a_mute_build_is_not_installed(tmp_path):
+    from ecoscribe.platform.linux import selfinstall
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    assert install(staged(tmp_path / "a", "3.0.0"), home).returncode == 0
+    new = mute(staged(tmp_path / "b", "3.1.0"), "3.1.0")
+    tarball = tmp_path / "Ecoscribe-3.1.0-linux-x86_64.tar.gz"
+    with tarfile.open(tarball, "w:gz") as tar:
+        tar.add(new, arcname=new.name)
+    updates = home / "data" / "ecoscribe" / "updates"
+    updates.mkdir(parents=True)
+    s = updates / "install.sh"
+    s.write_text(selfinstall.script(tarball, apps / "3.0.0", updates, relaunch=False))
+    subprocess.run(["sh", str(s)], env=env_for(home), capture_output=True, text=True, timeout=60)
+    assert "not installed" in (updates / "install.log").read_text()
+    assert os.readlink(apps / "current") == "3.0.0"

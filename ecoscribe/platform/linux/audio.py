@@ -36,10 +36,23 @@ def system_inputs(sd) -> list[str]:
 
 
 def audio_check(sd, out=print) -> int:
-    """`Ecoscribe --audio-check`: 0 when a mic can open through the system's sound, else 1. Run after an install."""
+    """`Ecoscribe --audio-check`: 0 when a mic can open through the system's sound, else 1. Run after an install.
+    Each system device must also take a 16 kHz mono input (PortAudio's check_input_settings, nothing recorded)."""
     names = system_inputs(sd)
-    out("system sound: " + (", ".join(names) if names else "none reachable, so no mic can open"))
-    return 0 if names else 1
+    if not names:
+        out("system sound: none reachable, so no mic can open")
+        return 1
+    errors = []
+    for name in names:
+        try:  # by index: a name is matched as a substring and may name several devices
+            index = next(i for i, d in enumerate(sd.query_devices()) if d["name"] == name)
+            sd.check_input_settings(device=index, samplerate=SR, channels=1)
+            out(f"system sound: {', '.join(names)}; {name} opens at {SR} Hz")
+            return 0
+        except Exception as e:
+            errors.append(f"{name}: {e}")
+    out(f"system sound: {', '.join(names)} listed, but a mic can't open on them at {SR} Hz ({'; '.join(errors)})")
+    return 1
 
 
 def _pactl(what: str, run=subprocess.run) -> list[dict]:
