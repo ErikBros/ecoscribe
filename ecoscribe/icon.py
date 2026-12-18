@@ -40,9 +40,6 @@ def mark_image(size: int, bg: str = P.AEGEAN, fg: str = P.PAPER, shape: str = "s
     return img.resize((size, size), Image.LANCZOS)
 
 
-mic_image = mark_image  # the old name: callers (Mac template, build_mac, make_icon) keep working
-
-
 def save_ico(path) -> None:
     """Every size drawn natively (Pillow would otherwise just downscale the 256 image)."""
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
