@@ -145,6 +145,11 @@
           <button class="btn btn-ghost btn-sm" id="r-now-open">Watch live</button>
           <button class="btn btn-sm r-stop" id="r-now-stop">Stop</button>
         </div>
+        <div class="card r-now r-off" id="r-off" hidden>  <!-- dictado-gb25: the app isn't running, nothing here is live -->
+          <span class="r-off-dot" aria-hidden="true"></span>
+          <div class="r-now-text"><strong id="r-off-title">Ecoscribe isn't running</strong><span class="muted small" id="r-off-line"></span></div>
+          <button class="btn btn-primary btn-sm" id="r-off-start">Start Ecoscribe</button>
+        </div>
         <div class="r-tags" id="r-tags" role="group" aria-label="Show the meetings with a tag" hidden></div>  <!-- dictado-4vms -->
         <ol class="history r-list" id="r-list"></ol>
         <datalist id="r-row-tag-known"></datalist>  <!-- a row's + Tag suggestions (dictado-ng5i.2) -->

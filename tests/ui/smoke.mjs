@@ -1530,5 +1530,31 @@ async function load(query) {
   check(window.__remembered === "ajustes", "Settings at once: " + window.__remembered);
   check(errors.length === 0, "no errors");
 }
+{ // dictado-gb25: the app isn't running: the Meetings page shows no live card from it, and offers Start
+  const { window, doc, errors } = await load("page=reuniones&state=stopped");
+  for (let i = 0; i < 60 && (doc.querySelector("#r-off")?.hidden ?? true); i++) await sleep(25);
+  const off = doc.querySelector("#r-off");
+  check(doc.querySelector("#r-now").hidden && !!off && !off.hidden, "stopped: no Recording card, the stopped card instead");
+  check(doc.querySelector("#r-off-title")?.textContent === "Ecoscribe isn't running"
+    && doc.querySelector("#r-off-line")?.textContent === "Start it to finish saving the meeting.", "the stopped card says it, and that a meeting waits: " + doc.querySelector("#r-off-line")?.textContent);
+  check(!!off && !off.querySelector(".r-now-wave, .r-rec-dot, #r-now-stop, #r-now-open"), "the stopped card has no waveform, red dot, Watch live or Stop");
+  check(doc.querySelector("#r-start").disabled && doc.querySelector("#r-start").title === "Start Ecoscribe first", "Record meeting is off while stopped, and says why");
+  const b = doc.querySelector("#r-off-start");
+  check(b?.textContent === "Start Ecoscribe" && !b.disabled, "the stopped card offers Start Ecoscribe");
+  b?.click(); await sleep(50);
+  check(window.__started === 1 && b.disabled && doc.querySelector("#toast").textContent === "Starting Ecoscribe…", "Start Ecoscribe starts the app, once");
+  check(errors.length === 0, "no errors");
+  const quiet = await load("page=reuniones&state=stopped&rec=0");
+  const api = quiet.window.__ecoscribe.api, list = api.list_sessions;
+  api.list_sessions = async (q, t) => { const o = await list(q, t); return { ...o, state: { ...o.state, left: false } }; };
+  await sleep(1100);
+  check(quiet.doc.querySelector("#r-off-line")?.textContent === "Start it to record meetings. Your meetings are kept.",
+    "nothing mid-way: the card says the meetings are kept: " + quiet.doc.querySelector("#r-off-line")?.textContent);
+  const run = await load("page=reuniones");
+  for (let i = 0; i < 60 && run.doc.querySelector("#r-now").hidden; i++) await sleep(25);
+  check(!run.doc.querySelector("#r-now").hidden && (run.doc.querySelector("#r-off")?.hidden ?? true)
+    && run.doc.querySelector("#r-now-title").textContent === "Recording" && run.doc.querySelector("#r-start").title === "",
+    "running: the Recording card as before, no stopped card");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);
