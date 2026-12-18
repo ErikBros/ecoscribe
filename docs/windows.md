@@ -1,5 +1,9 @@
 # Getting started on Windows
 
+> **Windows is no longer supported.** The last Windows version is
+> [1.32.0](https://github.com/ErikBros/ecoscribe/releases/tag/v1.32.0): it keeps working but gets no updates. This
+> page describes that version. Ecoscribe now runs on [Linux](linux.md) and [macOS](mac.md).
+
 (On a Mac: [mac.md](mac.md). All guides: [README](README.md).) Ecoscribe is a voice dictation and meeting
 transcription app for Windows and macOS. Everything runs on your own PC: no account, no subscription, and no audio
 or text leaves the computer.
@@ -16,11 +20,11 @@ The interface is in English.
 
 ## 1. What to download
 
-From **[Releases](https://github.com/ErikBros/ecoscribe/releases/latest)**:
+From **[the 1.32.0 release](https://github.com/ErikBros/ecoscribe/releases/tag/v1.32.0)**, the last one for Windows:
 
 | File | What it is | Needed? |
 |---|---|---|
-| `Ecoscribe-Setup-<version>.exe` | The app (about 75 MB download) | Yes |
+| `Ecoscribe-Setup-1.32.0.exe` | The app (about 75 MB download) | Yes |
 | `Ecoscribe-Speakers-Setup-<version>.exe` | Speaker add-on: tells the people on a call apart (2.1 GB download, 4.6 GB installed) | Optional: its own release, **[Speaker add-on 1.2.0](https://github.com/ErikBros/ecoscribe/releases/tag/speakers-1.2.0)** |
 
 ## 2. Requirements
@@ -46,7 +50,7 @@ From **[Releases](https://github.com/ErikBros/ecoscribe/releases/latest)**:
 
 ## 3. Install
 
-1. Double-click **`Ecoscribe-Setup-<version>.exe`**.
+1. Double-click **`Ecoscribe-Setup-1.32.0.exe`**.
 2. Windows will probably show **"Windows protected your PC"**. That's because the app isn't signed with a paid
    certificate, not because something is wrong. Click **More info**, then **Run anyway**.
 3. No admin password needed. It installs for your user only, in `%LOCALAPPDATA%\Programs\Ecoscribe`.

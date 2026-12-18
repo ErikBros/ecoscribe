@@ -218,11 +218,13 @@ def test_time_fails_when_the_background_app_runs(tmp_path, monkeypatch):
 WORKFLOW = APP / ".github" / "workflows" / "nogpu-release.yml"
 
 
-def test_workflow_runs_on_every_release_on_a_windows_machine_without_gpu():
+def test_workflow_is_frozen_with_windows_and_runs_only_by_hand():
+    """Decision 0009: Windows is frozen at 1.32.0, so no release or pull request starts this Windows run."""
     wf = WORKFLOW.read_text(encoding="utf-8")
-    assert "release:\n    types: [published]" in wf
+    on = wf[wf.index("\non:"):wf.index("\npermissions:")]
+    assert "workflow_dispatch:" in on
+    assert "release:" not in on and "pull_request:" not in on
     assert "runs-on: windows-latest" in wf
-    assert "workflow_dispatch:" in wf
 
 
 def test_workflow_limit_is_one_named_value():

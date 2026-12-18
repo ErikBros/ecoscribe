@@ -1,6 +1,6 @@
 # The Linux download, built by GitHub on every release (dictado-dbae.8).
 #
-# Windows publishes a release with the installer (tools/release.py); this run builds Ecoscribe for Linux on
+# Linux publishes a release (tools/release.py); this run builds Ecoscribe for Linux on
 # Ubuntu 22.04 (the oldest glibc it should run on: PyInstaller bundles the libraries it finds there) and attaches
 # Ecoscribe-<version>-linux-x86_64.tar.gz to the release. On a pull request that touches the Linux build it
 # builds and starts the result only, uploading nothing, so a broken build shows before it reaches a release.

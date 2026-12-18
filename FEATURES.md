@@ -1,14 +1,15 @@
 # Features by platform
 
-Ecoscribe is one codebase for Windows, macOS and Linux. Most features live in shared code and work on
-Windows and macOS alike; only the OS-specific pieces differ. Linux is the third platform since dictado-hx6s and
+Ecoscribe is one codebase for Linux and macOS. **Windows is frozen at 1.32.0** (decision 0009): its column stays
+as it was, a new row marks it "not needed (Windows frozen, 0009)", and nothing on Windows is tested any more. Most
+features live in shared code; only the OS-specific pieces differ. Linux is the third platform since dictado-hx6s and
 is being built (plan: `docs/plans/linux-port/plan.md`, tickets under dictado-dbae). Rules:
 
 - A pull request that adds or changes a feature updates this file.
 - Something OS-specific goes in `ecoscribe/platform/base.py` **and** the platform table below, with
   each other platform done, a ticket (`dictado-xxx`), or "not needed" with the reason.
 - `tests/test_platform_contract.py` checks the platform table against the code on every test run
-  (and in CI on Windows, macOS and Linux), so it can't drift.
+  (and in CI on macOS and Linux), so it can't drift.
 
 ## Shared features
 

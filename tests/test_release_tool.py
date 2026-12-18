@@ -37,23 +37,25 @@ class FakeShell(release.Shell):
         return 0, ""
 
 
-def _windows_args(tmp_path, *extra):
+def _linux_args(tmp_path, *extra):
     notes = tmp_path / "notes.md"
     notes.write_text("What's new: an invented change.\n", encoding="utf-8")
-    exe = tmp_path / "Ecoscribe-Setup-1.25.2.exe"
-    exe.write_bytes(b"MZ")
-    return ["1.25.2", "--platform", "windows", "--notes", str(notes), "--asset", str(exe), *extra]
+    return ["1.25.2", "--platform", "linux", "--notes", str(notes), *extra]
 
 
-def test_windows_dry_run_prints_guard_then_release_and_nothing_for_the_mac(capsys):
-    assert release.main(["1.25.2", "--platform", "windows", "--asset", "Ecoscribe-Setup-1.25.2.exe", "--dry-run"]) == 0
-    out = capsys.readouterr().out
-    lines = [l for l in out.splitlines() if l.startswith("+ ")]
-    assert "tools/privacy_guard.py text --file" in lines[0]
-    assert lines[1].startswith("+ gh release create v1.25.2 Ecoscribe-Setup-1.25.2.exe -R ErikBros/ecoscribe "
-                               "--target main --latest --title 'Ecoscribe 1.25.2' --notes-file")
-    assert len(lines) == 2  # the Mac download is GitHub's mac-release run, no ticket (dictado-trtz.5)
-    assert "(dry run)" in out and "mac-release" in out
+def test_windows_is_frozen_and_makes_no_release(capsys):
+    """Decision 0009: Windows stays on 1.32.0, so the release step refuses it and runs nothing."""
+    sh = FakeShell()
+    assert release.main(["1.25.2", "--platform", "windows", "--dry-run"], shell=sh) == 1
+    assert "frozen" in capsys.readouterr().out
+    assert sh.cmds == []
+
+
+def test_this_computer_is_linux_or_mac(monkeypatch):
+    monkeypatch.setattr(release.sys, "platform", "linux")
+    assert release.this_computer() == "linux"
+    monkeypatch.setattr(release.sys, "platform", "darwin")
+    assert release.this_computer() == "mac"
 
 
 def test_mac_dry_run_uploads_the_dmg_and_closes_the_ticket(capsys):
@@ -71,22 +73,15 @@ def test_the_download_must_have_the_name_the_apps_look_for(capsys):
     assert "Ecoscribe-1.25.2.dmg" in capsys.readouterr().out
 
 
-def test_windows_release_makes_no_mac_ticket(tmp_path):
-    sh = FakeShell()
-    assert release.main(_windows_args(tmp_path), shell=sh) == 0
-    assert [c[:3] for c in sh.cmds][1] == ["gh", "release", "create"]
-    assert not any(c[0] == "bd" for c in sh.cmds)
-
-
 def test_privacy_guard_failure_stops_the_release(tmp_path):
     sh = FakeShell({("privacy",): (1, "")})
-    assert release.main(_windows_args(tmp_path), shell=sh) == 1
+    assert release.main(_linux_args(tmp_path), shell=sh) == 1
     assert not any(c[:2] == ["gh", "release"] for c in sh.cmds)
 
 
 def test_privacy_guard_usage_error_also_stops_the_release(tmp_path):
     sh = FakeShell({("privacy",): (2, "")})
-    assert release.main(_windows_args(tmp_path), shell=sh) == 1
+    assert release.main(_linux_args(tmp_path), shell=sh) == 1
     assert not any(c[:2] == ["gh", "release"] for c in sh.cmds)
 
 
@@ -109,13 +104,10 @@ def test_mac_closes_the_open_ticket(tmp_path):
     assert [c[2] for c in closes] == ["dictado-x1"]
 
 
-def test_a_real_run_needs_the_file_and_the_notes(tmp_path, capsys):
-    assert release.main(["1.25.2", "--platform", "windows",
-                         "--asset", str(tmp_path / "Ecoscribe-Setup-1.25.2.exe")], shell=FakeShell()) == 1
-    exe = tmp_path / "Ecoscribe-Setup-1.25.2.exe"
-    exe.write_bytes(b"MZ")
-    assert release.main(["1.25.2", "--platform", "windows", "--asset", str(exe)], shell=FakeShell()) == 1
-    assert "--notes" in capsys.readouterr().out
+def test_a_real_mac_run_needs_the_file(tmp_path, capsys):
+    assert release.main(["1.25.2", "--platform", "mac",
+                         "--asset", str(tmp_path / "Ecoscribe-1.25.2.dmg")], shell=FakeShell()) == 1
+    assert "doesn't exist" in capsys.readouterr().out
 
 
 def test_record_install_dry_run(capsys):
@@ -147,29 +139,13 @@ def test_bd_from_windows_python_runs_in_wsl():
     assert record_install.bd_cmd(["dolt", "push"], platform="darwin") == ["bd", "dolt", "push"]
 
 
-def test_build_folder_found_from_wsl_without_cmd_on_path(monkeypatch):
-    """A WSL session whose PATH has no Windows folders (a background job) still finds the build folder."""
-    import subprocess
-    seen = []
-
-    def fake_run(args, **kw):
-        seen.append(args[0])
-        out = "C:\\Users\\someone" if args[0].endswith("cmd.exe") else "/mnt/c/Users/someone"
-        return subprocess.CompletedProcess(args, 0, stdout=out + "\n", stderr="")
-
-    monkeypatch.setattr(release.sys, "platform", "linux")
-    monkeypatch.setattr(release.shutil, "which", lambda name: None)
-    monkeypatch.setattr(release.subprocess, "run", fake_run)
-    assert release.windows_build_dir() == Path("/mnt/c/Users/someone/ecoscribe-build")
-    assert seen[0] == release.WIN_CMD
-
-
 def test_guides_section_links_the_guides_at_the_release_tag():
     text = release.guides_section("1.25.2")
     assert text.startswith("## Guides for this version")
     base = "https://github.com/ErikBros/ecoscribe/blob/v1.25.2/docs/"
-    for page in ("README.md", "windows.md", "mac.md", "linux.md"):
+    for page in ("README.md", "mac.md", "linux.md"):
         assert f"({base}{page})" in text
+    assert "windows.md" not in text  # Windows is frozen (decision 0009)
     assert "/main/" not in text and "—" not in text
 
 
@@ -177,7 +153,7 @@ def test_release_notes_end_with_the_guides_for_this_version(tmp_path, monkeypatc
     monkeypatch.setattr(release.tempfile, "gettempdir", lambda: str(tmp_path / "t"))
     (tmp_path / "t").mkdir()
     sh = FakeShell()
-    assert release.main(_windows_args(tmp_path), shell=sh) == 0
+    assert release.main(_linux_args(tmp_path), shell=sh) == 0
     create = next(c for c in sh.cmds if c[:3] == ["gh", "release", "create"])
     guarded = next(c for c in sh.cmds if "tools/privacy_guard.py" in c)
     sent = Path(create[create.index("--notes-file") + 1])
@@ -197,17 +173,15 @@ def test_notes_that_already_link_the_guides_get_them_once(tmp_path, monkeypatch)
 
 
 
-def test_linux_dry_run_makes_the_release_without_an_asset_and_a_windows_ticket(capsys):
-    """From Linux (dictado-78f0): GitHub builds the Linux and Mac downloads; the Windows .exe follows on the next
-    Windows boot, so a ticket says so. The apps' self-update ignores a release without their own download."""
+def test_linux_dry_run_makes_the_release_without_an_asset_and_no_ticket(capsys):
+    """From Linux (dictado-78f0): GitHub builds the Linux and Mac downloads. No Windows ticket since decision 0009."""
     assert release.main(["1.25.2", "--platform", "linux", "--dry-run"]) == 0
     out = capsys.readouterr().out
     lines = [l for l in out.splitlines() if l.startswith("+ ")]
     assert "tools/privacy_guard.py text --file" in lines[0]
     assert lines[1].startswith("+ gh release create v1.25.2 -R ErikBros/ecoscribe --target main --latest "
                                "--title 'Ecoscribe 1.25.2' --notes-file")
-    assert any(l.startswith("+ bd create") and "Windows download for v1.25.2" in l for l in lines)
-    assert lines[-1] == "+ bd sync"
+    assert len(lines) == 2
     assert "linux-release" in out and "mac-release" in out
 
 
@@ -219,7 +193,6 @@ def test_linux_release_needs_no_asset_but_needs_notes(tmp_path, monkeypatch):
     assert release.main(["1.25.2", "--platform", "linux", "--notes", str(notes)], shell=sh) == 0
     create = next(c for c in sh.cmds if c[:3] == ["gh", "release", "create"])
     assert create[3] == "v1.25.2" and create[4] == "-R"  # no file: the downloads come from GitHub's runs
-    made = next(c for c in sh.cmds if c[:2] == ["bd", "create"])
-    assert "--title=Windows download for v1.25.2" in made
+    assert not any(c[0] == "bd" for c in sh.cmds)
     monkeypatch.setattr(release, "notes_from_whatsnew", lambda v: None)
     assert release.main(["9.9.9", "--platform", "linux"], shell=FakeShell()) == 1

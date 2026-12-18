@@ -24,3 +24,4 @@ The code map and the rules about what never depends on what: [ARCHITECTURE.md](.
 - [0006 Meeting text may travel between the user's own computers; audio and voices never do](0006-meeting-text-syncs-between-own-computers.md) (superseded by 0008, one-way)
 - [0007 Linux is the third platform, shipped as a native per-user install, never a Flatpak](0007-linux-native-per-user-install.md) (accepted, two-way)
 - [0008 Meeting text syncs through the user's own online storage, encrypted on the computer first](0008-meeting-text-syncs-encrypted-online.md) (accepted, one-way)
+- [0009 Windows is frozen at 1.32.0; only Linux and macOS are supported](0009-windows-frozen.md) (accepted, one-way)

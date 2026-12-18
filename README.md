@@ -1,20 +1,25 @@
 # Ecoscribe
 
-Local voice dictation and meeting transcription for **Windows, macOS and Linux**. Tap a key, talk, and the text appears wherever your cursor is. Record calls and get a transcript with who said what. Everything runs on your own computer with Whisper on the GPU: no account, no subscription, and no audio or text leaves the computer.
+Local voice dictation and meeting transcription for **Linux and macOS**. Tap a key, talk, and the text appears wherever your cursor is. Record calls and get a transcript with who said what. Everything runs on your own computer with Whisper on the GPU: no account, no subscription, and no audio or text leaves the computer.
 
 ## Download
 
 Get the latest version from **[Releases](https://github.com/ErikBros/ecoscribe/releases/latest)**:
 
-| | Windows | Mac | Linux |
-|---|---|---|---|
-| File | `Ecoscribe-Setup-<version>.exe` | `Ecoscribe-<version>.dmg` | `Ecoscribe-<version>-linux-x86_64.tar.gz` |
-| Needs | Windows 10 or 11, 64-bit; an NVIDIA GPU with 6 GB+ strongly recommended | Apple Silicon (M1 or newer), macOS 14.4 or newer | x86_64, Wayland with PipeWire (made on KDE Plasma 6); an NVIDIA GPU recommended |
-| Dictation key | Right Ctrl | Right Command | Right Ctrl |
-| First open | SmartScreen: **More info > Run anyway** | System Settings > Privacy & Security: **Open Anyway**, then allow the permissions it asks for | Unpack it and run `./install.sh` (per user, no `sudo`) |
-| Getting started | [docs/windows.md](docs/windows.md) | [docs/mac.md](docs/mac.md) | [docs/linux.md](docs/linux.md) |
+| | Linux | Mac |
+|---|---|---|
+| File | `Ecoscribe-<version>-linux-x86_64.tar.gz` | `Ecoscribe-<version>.dmg` |
+| Needs | x86_64, Wayland with PipeWire (made on KDE Plasma 6); an NVIDIA GPU recommended | Apple Silicon (M1 or newer), macOS 14.4 or newer |
+| Dictation key | Right Ctrl | Right Command |
+| First open | Unpack it and run `./install.sh` (per user, no `sudo`) | System Settings > Privacy & Security: **Open Anyway**, then allow the permissions it asks for |
+| Getting started | [docs/linux.md](docs/linux.md) | [docs/mac.md](docs/mac.md) |
 
-Neither the Windows nor the Mac installer is signed with a paid certificate yet, which is why each OS warns once the first time.
+The Mac app is not signed with a paid certificate yet, which is why macOS warns once the first time.
+
+**Windows is no longer supported.** The last Windows version is
+[1.32.0](https://github.com/ErikBros/ecoscribe/releases/tag/v1.32.0); its installer stays there, and a Windows
+install keeps working on that version but gets no updates. The Windows code stays in this repo, unbuilt and
+untested ([decision 0009](docs/decisions/0009-windows-frozen.md)).
 
 All user guides (dictation, meetings, Claude, Insights, Settings, troubleshooting): **[docs/README.md](docs/README.md)**.
 They follow the newest code, which can be ahead of the latest download. For the guides of the version you have,
@@ -37,46 +42,26 @@ What each platform has, feature by feature: **[FEATURES.md](FEATURES.md)**.
 
 ## How the code is organised
 
-One codebase for Windows, macOS and Linux. Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
+One codebase for Linux and macOS (plus the frozen Windows code). Most of Ecoscribe (speech engine, meetings, the window, history, settings) is shared; only the pieces that talk to the operating system differ, and those live in one folder per OS.
 
 | Path | What |
 |---|---|
 | `ecoscribe/` | **Shared** app code. `__main__.py` starts the background app and its workers |
 | `ecoscribe/web/` | **Shared** window (HTML/CSS/JS, shown with pywebview) |
-| `ecoscribe/platform/windows/` | **Windows only**: keyboard hook, paste, tray and pill, UI Automation, Run key, named mutex |
+| `ecoscribe/platform/windows/` | **Windows only, frozen at 1.32.0**: keyboard hook, paste, tray and pill, UI Automation, Run key, named mutex |
 | `ecoscribe/platform/macos/` | **Mac only**: event tap, paste, menu bar and pill, Accessibility, LaunchAgent, mlx engine, system-audio tap |
 | `ecoscribe/platform/linux/` | **Linux only**: evdev key reader and uinput keyboard, wl-clipboard paste, Qt tray and pill, the KWin bridge, PipeWire audio, XDG autostart |
 | `ecoscribe/platform/base.py` | The list of every OS-specific capability and where each platform has it |
-| `packaging/windows/`, `packaging/macos/`, `packaging/linux/` | Installer builds per OS (Inno Setup `.exe`, PyInstaller `.app` + `.dmg`, PyInstaller tarball + `install.sh`); `packaging/speakers/` the speaker add-on |
+| `packaging/windows/`, `packaging/macos/`, `packaging/linux/` | Installer builds per OS (Inno Setup `.exe`, frozen; PyInstaller `.app` + `.dmg`; PyInstaller tarball + `install.sh`); `packaging/speakers/` the speaker add-on |
 | `docs/` | User guides: getting started per OS, how-to pages, troubleshooting. A PR that changes the window or the pill updates them or says why not (`tools/docs_check.py`, in pr-shape) |
 | `tests/` | pytest suite (`e2e/` real-desktop scenarios, `ui/` the window in jsdom) |
 | `tools/` | Builds, screenshots, benchmarks (`tools/mac_*` and `build_mac.py` are the Mac ones) |
 
-A capability added on one OS needs the other one done, a ticket, or a "not needed" reason; `tests/test_platform_contract.py` checks that against `platform/base.py` and FEATURES.md. GitHub Actions runs the unit tests on Windows, macOS and Linux for every pull request; on Linux the tests that still need Windows or macOS skip.
+A capability added on one OS needs the other one done, a ticket, or a "not needed" reason; `tests/test_platform_contract.py` checks that against `platform/base.py` and FEATURES.md. GitHub Actions runs the unit tests on macOS and Linux for every pull request; on Linux the tests that need Windows or macOS skip. A new capability marks Windows "not needed (Windows frozen, 0009)".
 
 ## Build from source
 
 Python 3.12.
-
-**Windows** (developed from WSL against a Windows Python):
-
-```bash
-. tools/winpy.sh                                   # WINPY (Windows python.exe) and APP_W (this folder)
-wtest "$APP_W\\tests" -q -m "not gpu and not win"   # unit tests
-wtest "$APP_W\\tests" -q -m gpu                     # needs an NVIDIA GPU and the models
-wtest "$APP_W\\tests" -q -m win                     # real desktop: waits for 45 s of nobody touching the PC
-wpy "$APP_W\\tools\\build.py" --installer            # Ecoscribe-Setup-<version>.exe (needs Inno Setup 6)
-```
-
-Packages: `requirements-win.txt`.
-
-**Mac** (Apple Silicon):
-
-```bash
-pip install -r requirements-mac.txt
-tools/mac_check.sh            # the test suite
-python tools/build_mac.py     # Ecoscribe.app + Ecoscribe-<version>.dmg
-```
 
 **Linux** (Python 3.12):
 
@@ -89,6 +74,16 @@ python tools/build_linux.py                    # Ecoscribe-<version>-linux-x86_6
 
 GitHub builds the Linux tarball for every release (`.github/workflows/linux-release.yml`).
 
+**Mac** (Apple Silicon):
+
+```bash
+pip install -r requirements-mac.txt
+tools/mac_check.sh            # the test suite
+python tools/build_mac.py     # Ecoscribe.app + Ecoscribe-<version>.dmg
+```
+
+**Windows** is frozen at 1.32.0: `tools/build.py`, `tools/winpy.sh` and `requirements-win.txt` stay for reference only.
+
 **All:** `npm install && npm run smoke` tests the window's JavaScript. The speaker add-on builds separately (`packaging/speakers/`) and needs the gated `pyannote/speaker-diarization-community-1` weights from Hugging Face.
 
 ## Privacy
@@ -97,6 +92,6 @@ Audio, transcripts, voices and settings stay on your computer. The only network 
 
 ## Credits and license
 
-Speech recognition: OpenAI Whisper models via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) / CTranslate2 (Windows) and [mlx-whisper](https://github.com/ml-explore/mlx-examples) (Mac), all MIT. Speakers: [pyannote.audio](https://github.com/pyannote/pyannote-audio) (MIT) with `pyannote/speaker-diarization-community-1` (CC BY 4.0).
+Speech recognition: OpenAI Whisper models via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) / CTranslate2 (Linux) and [mlx-whisper](https://github.com/ml-explore/mlx-examples) (Mac), all MIT. Speakers: [pyannote.audio](https://github.com/pyannote/pyannote-audio) (MIT) with `pyannote/speaker-diarization-community-1` (CC BY 4.0).
 
 Ecoscribe is released under the [MIT license](LICENSE). Built by ErikBros with Claude.
