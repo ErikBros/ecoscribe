@@ -87,3 +87,52 @@ def test_auto_tags_switch_saves_from_settings_and_survives_a_reload(tmp_path):
     assert Api(data_dir=tmp_path / "data", config_path=p, signal_reload=lambda: True).get_settings()["values"]["auto_tags"] is True
     assert api.save_settings({"auto_tags": False})["ok"]
     assert config.load(p).meetings.auto_tags is False
+
+
+# ---------- dictado-p49p.5: Never for <App> adds the app to [meetings] not_call_apps ----------
+def _saved(path, **meetings):
+    from ecoscribe import tomlw
+    c = config.Config()
+    c.meetings.mode = "auto"
+    c.meetings.default_lang = "sv"
+    c.text.vocabulary = ["Ecoscribe"]
+    for k, v in meetings.items():
+        setattr(c.meetings, k, v)
+    tomlw.save(c, path)
+    return c
+
+
+def test_add_never_app_writes_the_settings_list_once(tmp_path):
+    import tomllib
+    p = tmp_path / "config.toml"
+    _saved(p, not_call_apps=["whatsapp"])
+    before = tomllib.loads(p.read_text(encoding="utf-8"))
+    assert config.add_never_app(p, "Signal") == ["whatsapp", "signal"]
+    assert config.add_never_app(p, "signal") == ["whatsapp", "signal"]  # a second press adds nothing
+    assert config.add_never_app(p, "signaldesktop") == ["whatsapp", "signal"]  # already matched, as the detector does
+    assert config.add_never_app(p, "  ") == ["whatsapp", "signal"]  # a blank is ignored
+    after = tomllib.loads(p.read_text(encoding="utf-8"))
+    assert after["meetings"].pop("not_call_apps") == ["whatsapp", "signal"]
+    before["meetings"].pop("not_call_apps")
+    assert after == before  # every other setting as it was
+    assert config.load(p).meetings.not_call_apps == ["whatsapp", "signal"]
+
+
+def test_add_never_app_to_a_missing_file_starts_one(tmp_path):
+    p = tmp_path / "sub" / "config.toml"
+    assert config.add_never_app(p, "slack") == ["slack"]
+    assert config.load(p).meetings.not_call_apps == ["slack"]
+
+
+def test_add_never_app_that_cannot_write_logs_and_returns_none(tmp_path, caplog):
+    blocker = tmp_path / "file"
+    blocker.write_text("x", encoding="utf-8")
+    with caplog.at_level("ERROR"):
+        assert config.add_never_app(blocker / "config.toml", "signal") is None  # its folder is a file
+    assert any("never" in r.getMessage() for r in caplog.records)
+
+
+def test_settings_and_the_never_button_write_the_same_form():
+    from ecoscribe import window
+    raw = ["Signal", " whatsapp ", "signal", "", "Zoom  Video"]
+    assert window._word_list(raw, lower=True) == config.word_list(raw, lower=True) == ["signal", "whatsapp", "zoom video"]

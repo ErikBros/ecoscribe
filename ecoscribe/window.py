@@ -196,18 +196,9 @@ GUIDES = ("README", "windows", "mac", "dictation", "meetings", "claude", "insigh
 
 
 
-def _word_list(raw, lower: bool = False, most: int = 40, longest: int = 60) -> list[str]:
-    """A Never record list from the window (dictado-p49p.3): trimmed, no blanks or repeats, capped. ValueError on a
-    value that isn't a list."""
-    if not isinstance(raw, list):
-        raise ValueError("list")
-    out: list[str] = []
-    for x in raw:
-        w = " ".join(str(x or "").split())[:longest]
-        w = w.lower() if lower else w
-        if w and w.lower() not in (o.lower() for o in out):
-            out.append(w)
-    return out[:most]
+_word_list = config.word_list  # Never record's lists (dictado-p49p.3); the pill's Never button writes the same form
+
+
 
 class Api:
     def __init__(self, data_dir: Path | None = None, config_path: Path | None = None, startup_mod=None,
