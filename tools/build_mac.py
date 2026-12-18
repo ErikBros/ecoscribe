@@ -3,7 +3,7 @@
     python tools/build_mac.py [--no-dmg] [--identity NAME]
 
 1. ecoscribe-systap (the system-audio helper) with swiftc
-2. Ecoscribe.icns from icon.mic_image
+2. Ecoscribe.icns from icon.mark_image
 3. PyInstaller: packaging/macos/ecoscribe-mac.spec -> build/mac/dist/Ecoscribe.app
 4. the helper into Contents/MacOS (next to the app's executable, where systap.helper_path looks)
 5. signing with a stable identity: macOS ties its permission grants (Accessibility, Input
@@ -67,7 +67,7 @@ def build_helper() -> Path:
 
 
 def build_icon() -> Path:
-    from ecoscribe.icon import mic_image
+    from ecoscribe.icon import mark_image
     icns = APP / "packaging" / "macos" / "Ecoscribe.icns"
     with tempfile.TemporaryDirectory() as tmp:
         iconset = Path(tmp) / "Ecoscribe.iconset"
@@ -76,7 +76,7 @@ def build_icon() -> Path:
             for scale in (1, 2):
                 px = size * scale
                 name = f"icon_{size}x{size}{'@2x' if scale == 2 else ''}.png"
-                mic_image(px).save(iconset / name)
+                mark_image(px).save(iconset / name)
         run(["iconutil", "-c", "icns", "-o", icns, iconset])
     return icns
 
