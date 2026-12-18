@@ -297,7 +297,9 @@ class MeetWatch(threading.Thread):
         with self._lock:
             self._audit(f"answer {choice}" + (f" lang={lang}" if lang else ""))
             if choice == "nunca":
-                app, self.pending = self.pending or app, None
+                app = app or self.pending  # the box's own app first: another call's box may be pending by now
+                if self.pending == app:
+                    self.pending = None
                 self.never(app)
                 return
             if choice == "transcribir":

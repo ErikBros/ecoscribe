@@ -481,3 +481,12 @@ def test_a_failing_never_save_does_not_break_the_watch(tmp_path):
     w.save_never = boom
     w.never("signal")
     assert w.detector.never == ["signal"]
+
+
+def test_never_blocks_the_boxs_own_app_when_another_call_is_pending(tmp_path):
+    """A second call's box can be waiting when the first box's Never is pressed: the first box's app is blocked,
+    and the second call's box stays pending."""
+    w, ctl, world, clock, prompts, saved = make_never(tmp_path)
+    w.pending = "slack"
+    w.answer("nunca", app="signal")
+    assert saved == ["signal"] and w.detector.never == ["signal"] and w.pending == "slack"
