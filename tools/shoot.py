@@ -1,14 +1,17 @@
-"""Screenshot the window pages in headless Edge (demo API) for design review.
+"""Screenshot the window pages in a headless browser (demo API) for design review.
 
     python shoot.py [out_dir]   -> <page>@<scale>x.png for every page at 100% and 150%
-Headless Edge opens no visible window. tools/before_after.py uses SHOTS and shot() too.
+Linux uses Chrome's Flatpak, macOS Chrome, Windows Edge (dictado-9nm8); headless, so no window opens.
+tools/before_after.py uses SHOTS and shot() too.
 """
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 SHOTS = {
     "inicio": "page=inicio", "historial": "page=historial", "historial-largo": "page=historial&longdict=1", "ajustes": "page=ajustes",
     "bienvenida": "page=bienvenida&welcome=1",
@@ -108,13 +111,28 @@ TALL = {"inicio-largo": "page=inicio", "ajustes-largo": "page=ajustes&dirty=1", 
         "ajustes-comandos-largo": "page=ajustes&sec=words&styles=1&vc=1"}  # Words > Voice commands, the list open
 
 
+def shot_cmd(web: Path, query: str, out: Path, size, scale, profile: Path, plat: str = sys.platform) -> list[str]:
+    """The browser command that shoots one page. Linux: Chrome's Flatpak, which sees only the folders it is
+    given (the web folder, the output's, the profile's); Chrome needs a profile of its own per process."""
+    index = (Path(web) / "index.html").as_uri()
+    args = ["--headless=new", "--disable-gpu", "--hide-scrollbars",
+            f"--force-device-scale-factor={scale}", f"--window-size={size[0]},{size[1]}",
+            f"--virtual-time-budget={4500 if 'showme=' in query else 2500}", f"--screenshot={out}"]
+    if plat == "win32":
+        return [EDGE, *args, f"{index}?demo=1&{query}"]
+    args.append(f"--user-data-dir={profile}")
+    if plat == "darwin":
+        return [MAC_CHROME, *args, f"{index}?demo=1&{query}"]
+    return ["flatpak", "run", f"--filesystem={web}:ro", f"--filesystem={Path(out).parent}",
+            f"--filesystem={profile}", "com.google.Chrome", *args, f"{index}?demo=1&{query}"]
+
+
 def shot(web: Path, query: str, out: Path, size=(980, 690), scale=1.0) -> Path:
     """One page of the window in `web` (a folder with index.html) as a PNG."""
-    index = (Path(web) / "index.html").as_uri()
-    subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars",
-                    f"--force-device-scale-factor={scale}", f"--window-size={size[0]},{size[1]}",
-                    f"--virtual-time-budget={4500 if 'showme=' in query else 2500}", f"--screenshot={out}", f"{index}?demo=1&{query}"],
-                   check=True, capture_output=True, timeout=60)
+    web, out = Path(web).resolve(), Path(out).resolve()
+    with tempfile.TemporaryDirectory(prefix="ecoscribe-shot-") as profile:
+        subprocess.run(shot_cmd(web, query, out, size, scale, Path(profile)),
+                       check=True, capture_output=True, timeout=60)
     return out
 
 
