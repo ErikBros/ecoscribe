@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from ecoscribe import crash
 
 APP = Path(__file__).resolve().parent.parent
@@ -155,6 +157,34 @@ def test_freeze_watch_wake_noticed_by_the_beat_still_gives_the_grace(tmp_path):
     fw.beat()
     t[0] += 4.0; w[0] += 4.0
     assert fw.check() is not None
+
+
+def test_freeze_watch_ignores_a_linux_resume(tmp_path):
+    """dictado-db8n, dictado-8poj: on Linux the awake clock went on for 6 s while devices suspended and resumed
+    with every thread stopped; the clock that counts sleep moved 2 h. That is a wake, not a freeze."""
+    fw, t, w = _sleepy_watch(tmp_path)
+    assert _wake(fw, t, w, asleep_s=7200.0, waking_s=6.0) is None
+    assert fw.count == 0 and not fw.frozen and not fw.marker().exists()
+    assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux clocks")
+def test_linux_has_a_clock_that_counts_sleep(tmp_path):
+    """dictado-8poj: sleep_clock() was None off Windows, so every Linux resume read as a freeze."""
+    import time
+    clock = crash.sleep_clock()
+    assert clock is not None
+    assert abs(clock() - time.clock_gettime(time.CLOCK_BOOTTIME)) < 1.0
+    assert crash.FreezeWatch(tmp_path, 7).wall is not None  # the app's own watch tells a wake apart
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS clocks")
+def test_macos_has_a_clock_that_counts_sleep():
+    """macOS: time.monotonic (the awake clock) stops in sleep; CLOCK_MONOTONIC counts it there."""
+    import time
+    clock = crash.sleep_clock()
+    assert clock is not None
+    assert abs(clock() - time.clock_gettime(time.CLOCK_MONOTONIC)) < 1.0
 
 
 def _api(tmp_path, copied):

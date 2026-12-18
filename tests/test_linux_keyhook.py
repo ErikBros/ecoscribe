@@ -139,6 +139,27 @@ def test_client_kills_a_silent_hook_process(monkeypatch):
     assert c.proc.killed
 
 
+def test_client_keeps_the_hook_process_after_a_wake_from_sleep():
+    """dictado-8poj: at every resume the monotonic clock had gone on 6 to 7 s while every process stood still, so
+    the hook read as silent and was killed. When the clock that counts sleep jumped, the silence starts over."""
+    from ecoscribe.platform.linux.keyhook import HookClient
+    t, w = [100.0], [100.0]  # t: the awake clock, w: the clock that keeps counting in sleep
+    c = HookClient(None, 0xA3, 1.0, spawn=lambda a: None)
+    c.clock, c.sleep_clock = (lambda: t[0]), (lambda: w[0])
+    c.proc = FakeProc([])
+    c._last_line = t[0]
+    c._look()
+    t[0] += 7.0; w[0] += 7200.0 + 7.0  # suspended 2 h; suspend and resume took 7 s of awake time
+    c._look()
+    assert not c.proc.killed and c._last_line == t[0]
+    t[0] += 1.0; w[0] += 1.0
+    c.line(b"beat 0 108.0\n")  # the hook beats again
+    c._look()
+    t[0] += 4.0; w[0] += 4.0  # then a real silence: still killed
+    c._look()
+    assert c.proc.killed
+
+
 def test_hook_args_carry_the_settings():
     from ecoscribe.hotkeys import ComboMatcher
     from ecoscribe.platform.linux.keyhook import HookClient
