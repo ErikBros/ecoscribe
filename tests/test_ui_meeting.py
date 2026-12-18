@@ -99,7 +99,7 @@ def test_prompt_texts_and_timeout():
     p = meetui.Prompt("start", "msteams", "sv", opened_at=100.0)
     assert p.title == "Are you in a meeting? Take notes?"
     assert p.question == "Teams is using the mic. Language:"
-    assert p.buttons == [("Take notes", "transcribir"), ("Not now", "ahora_no")]
+    assert p.buttons == [("Take notes", "transcribir"), ("Not now", "ahora_no"), ("Never for Teams", "nunca")]
     assert p.expired(109.9) is None
     assert p.expired(110.0) == "ahora_no"  # no answer in 10 s = Not now (t0u.21)
     assert p.countdown(100.0) == 10 and p.countdown(105.5) == 5 and p.countdown(109.9) == 1
