@@ -338,3 +338,15 @@ def test_explain_names_a_never_app():
     from ecoscribe.detect import explain
     lines = explain([use("signal")], [], never=["signal"])
     assert lines == ["signal: on the never-record list -> not a call"]
+
+
+def test_teams_is_one_app_on_the_never_list():
+    """dictado-p49p.7: Settings saves 'teams'; the Mac and Windows readers name Teams 'msteams', Windows' new Teams
+    'ms-teams', Linux 'teams'. Any of them on the list blocks every one, and other apps still start calls."""
+    from ecoscribe.detect import is_never
+    for saved in ("teams", "msteams", "ms-teams", "MSTeams"):
+        for seen in ("teams", "msteams", "ms-teams", "microsoftteams"):
+            assert is_never(seen, [saved]), (saved, seen)
+    assert not is_never("zoom", ["teams"])
+    d = Detector(debounce_polls=1, not_call_apps=["teams"])
+    assert d.update([use("msteams")], [], 0.0) is None

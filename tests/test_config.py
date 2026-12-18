@@ -136,3 +136,19 @@ def test_settings_and_the_never_button_write_the_same_form():
     from ecoscribe import window
     raw = ["Signal", " whatsapp ", "signal", "", "Zoom  Video"]
     assert window._word_list(raw, lower=True) == config.word_list(raw, lower=True) == ["signal", "whatsapp", "zoom video"]
+
+
+def test_never_apps_have_one_name_each(tmp_path):
+    """dictado-p49p.7: the Mac's start box and pill save Teams by the detector's name ('msteams'); the list keeps
+    the one name Settings shows ('teams'), on save and when an older config is read."""
+    p = tmp_path / "config.toml"
+    assert config.add_never_app(p, "msteams") == ["teams"]
+    assert config.add_never_app(p, "ms-teams") == ["teams"]  # the same app: nothing added
+    _saved(p, not_call_apps=["msteams", "signal", "MS-Teams"])
+    assert config.load(p).meetings.not_call_apps == ["teams", "signal"]
+    assert config.app_list(["msteams", " Signal "]) == ["teams", "signal"]
+
+
+def test_settings_save_keeps_one_name_per_app():
+    from ecoscribe import window
+    assert window._app_list(["msteams", "teams", "Zoom"]) == ["teams", "zoom"]

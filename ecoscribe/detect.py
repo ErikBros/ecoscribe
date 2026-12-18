@@ -88,8 +88,11 @@ def meeting_titled(titles) -> bool:
 
 
 def is_never(app: str, never) -> bool:
-    """app is on the user's never-record list ([meetings] not_call_apps, dictado-p49p.2), matched as call apps are."""
-    return any(app == n or app.startswith(n) for n in never)
+    """app is on the user's never-record list ([meetings] not_call_apps, dictado-p49p.2), matched as call apps are,
+    each name taken as its standard one (msteams is teams, dictado-p49p.7)."""
+    from .config import standard_app
+    a = standard_app(app)
+    return any(a == n or a.startswith(n) for n in (standard_app(x) for x in never) if n)
 
 
 def is_call_app(app: str) -> bool:
