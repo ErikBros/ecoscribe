@@ -34,6 +34,16 @@ def test_bundle_ids_map_to_the_shared_app_names():
     assert detect.known_app("com.example.helper") == ""
 
 
+def test_an_installed_web_apps_shim_counts_as_its_browser():
+    """A Chrome --app window (PWA) on macOS is owned by an app shim, bundle id <browser id>.app.<app id>: the
+    browser's id is its prefix, so window_titles() reads its title as the browser's (dictado-p49p.4)."""
+    assert detect.app_of_bundle("com.google.Chrome.app.ahiigpfcghkbjfcibpojancebdfjmoop") == "chrome"
+    assert detect.app_of_bundle("com.microsoft.edgemac.app.ahiigpfcghkbjfcibpojancebdfjmoop") == "msedge"
+    assert detect.app_of_bundle("com.brave.Browser.app.ahiigpfcghkbjfcibpojancebdfjmoop") == "brave"
+    assert detect.app_of_bundle("org.chromium.Chromium.app.ahiigpfcghkbjfcibpojancebdfjmoop") == "chromium"
+    assert detect.app_of_bundle("com.vivaldi.Vivaldi.app.ahiigpfcghkbjfcibpojancebdfjmoop") == "vivaldi"
+
+
 def test_app_of_path_names_the_outer_app_or_the_daemon():
     chrome = ("/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/1/"
               "Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper")
