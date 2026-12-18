@@ -102,3 +102,6 @@ with a note means rework and a new page. Logic-only PRs skip the gate.
 - Never leave `gh auth switch` on the personal account; never add another remote.
 - No picture files handed to Erik; looks go on the decision page.
 - No em dashes in anything a user or Erik reads.
+
+## Speed
+none: no local page or API server to time: the window loads its pages from disk (`file://`, `ecoscribe/window.py`) and reaches Python through pywebview's in-process bridge, the MCP server runs over stdio (`ecoscribe --mcp`), and the only HTTP server is the one-shot 127.0.0.1 callback of the Google sign-in (`ecoscribe/gcal.py`).
