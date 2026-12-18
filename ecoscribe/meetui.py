@@ -83,7 +83,10 @@ def meeting_view(state: dict, now: float, line: str | None, width: int = 44) -> 
     if len(line) > width:
         line = "…" + line[-(width - 1):].lstrip()
     t = _elapsed(m.get("started"), now)
-    return {"label": f"Taking notes {t}", "short": t, "line": line, "busy": False}
+    view = {"label": f"Taking notes {t}", "short": t, "line": line, "busy": False}
+    if never := never_label(m.get("app")):  # dictado-p49p.5: the open chip's button, while a known app's call records
+        view["never"] = never
+    return view
 
 
 HOVER_MARGIN = 8
