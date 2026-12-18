@@ -39,6 +39,11 @@ computer's sound). Everything stays on your computer.
   at once and the last meeting's transcript finishes after it.
 - **Finish later** on the "Saving the meeting" card stops the save now. The meeting shows the live text, and the full
   transcript is made by itself once nobody has used the computer for 2 minutes.
+- **When Ecoscribe isn't running** (it quit or was closed while the window stayed open), the Meetings tab says
+  *Ecoscribe isn't running* with a **Start Ecoscribe** button, and **Record meeting** waits until it runs. A meeting
+  or file it left halfway reads *Paused* and keeps the text it already has; it goes on by itself once Ecoscribe
+  starts (a recording that stopped in the meantime is transcribed from what was recorded). The sidebar has the same
+  **Start Ecoscribe** button on the other tabs.
 - **While another heavy program or a full-screen app uses the graphics card** (Windows and Mac; a browser never
   counts), a finished call's transcript waits so that program keeps its speed: the meeting shows *Queued: starts
   when the graphics card is free.* and the transcript is made about 2 minutes after it's free. A call still records as usual.
