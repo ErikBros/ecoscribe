@@ -43,16 +43,25 @@ _config_without_after_hook()
 def _linux_folders_elsewhere() -> None:
     """Linux: the data and settings folders (XDG_DATA_HOME, XDG_CONFIG_HOME; paths.py) are temporary for this run and
     every process it starts, so no test writes into ~/.local/share/ecoscribe or ~/.config/ecoscribe. The user's
-    config is copied without its after_transcribe line, as on Windows."""
+    config is copied without its after_transcribe line, as on Windows. /tmp is RAM on many Linux systems: the user's
+    finished speech models are linked in, never copied (a run left a 2.9 GB copy there), and the folder goes when
+    the run ends (pytest_unconfigure; dictado-y76q)."""
     if not LINUX or os.environ.get("ECOSCRIBE_TEST_XDG"):
         return
     import re
     import tempfile
     home = Path.home()
     real = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "ecoscribe" / "config.toml"
+    real_models = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share") / "ecoscribe" / "models"
     root = Path(tempfile.mkdtemp(prefix="ecoscribe-test-xdg-"))
+    _MADE.append(root)
     (root / "config" / "ecoscribe").mkdir(parents=True)
-    (root / "data").mkdir()
+    models = root / "data" / "ecoscribe" / "models"
+    models.mkdir(parents=True)
+    if real_models.is_dir():
+        for m in real_models.iterdir():  # only finished mirrors (models.is_local), linked read-only by intent
+            if (m / ".complete").exists() and (m / "model.bin").exists():
+                (models / m.name).symlink_to(m, target_is_directory=True)
     if real.exists():
         text = real.read_text(encoding="utf-8")
         (root / "config" / "ecoscribe" / "config.toml").write_text(
@@ -62,6 +71,7 @@ def _linux_folders_elsewhere() -> None:
     os.environ["ECOSCRIBE_TEST_XDG"] = str(root)
 
 
+_MADE: list[Path] = []  # temporary folders this process made (a child run inherits them and makes none)
 _linux_folders_elsewhere()
 
 
@@ -71,9 +81,17 @@ def _downloads_elsewhere() -> None:
     if not os.environ.get("ECOSCRIBE_DOWNLOADS"):
         import tempfile
         os.environ["ECOSCRIBE_DOWNLOADS"] = tempfile.mkdtemp(prefix="ecoscribe-test-downloads-")
+        _MADE.append(Path(os.environ["ECOSCRIBE_DOWNLOADS"]))
 
 
 _downloads_elsewhere()
+
+
+def pytest_unconfigure(config):
+    """The run's temporary folders go when it ends; rmtree removes the model links, never what they point to."""
+    import shutil
+    for d in _MADE:
+        shutil.rmtree(d, ignore_errors=True)
 
 # Windows-only modules (SendInput, the LL hook): run on the PC; macOS has its own tests for its versions, Linux
 # gets them with dictado-dbae.3 and dictado-dbae.5
