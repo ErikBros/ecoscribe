@@ -289,7 +289,31 @@ def _cpu_model_wait(ui):
     return wait
 
 
-def _start_meetings(cfg, data, ui, root, log, app=None):
+def _thread(fn) -> None:
+    threading.Thread(target=fn, name="ecoscribe-never", daemon=True).start()
+
+
+def never_action(ctl, watch, flash, shown: dict, start=_thread):
+    """dictado-p49p.5: the open meeting chip's Never for <App>, clicked on the UI thread. `shown` is the meeting the
+    chip showed (its folder and app, kept by the poll). Off the UI thread: that recording is thrown away (only if it
+    still records), the app joins the never-record list and the rest of the call records nothing; a short notice."""
+    from . import meetui
+
+    def on_never(_view=None):
+        d, app = shown.get("dir"), shown.get("app")
+        if not app:
+            return
+
+        def work():
+            if d:
+                ctl.discard_meeting(d)
+            watch.never(app)
+            flash(f"{meetui.app_name(app)} won't be recorded again", 4.0)
+        start(work)
+    return on_never
+
+
+def _start_meetings(cfg, data, ui, root, log, app=None, config_path=None):
     """Controller (one worker at a time), detector thread, prompt box, 1 s poll on the tk thread."""
     from . import ipc, meetui
     from .meetings import Controller
@@ -311,7 +335,10 @@ def _start_meetings(cfg, data, ui, root, log, app=None):
         if kind == "start" and feed is not None:  # a call: fetch the calendar now, for its name
             threading.Thread(target=feed.refresh, kwargs={"force": True}, name="ecoscribe-calendar", daemon=True).start()
         ui.prompt(kind, app, lang)
-    watch = MeetWatch(ctl, cfg, ui_prompt=ui_prompt, data_dir=data)
+    from .config import add_never_app
+    cfg_path = Path(config_path) if config_path else paths.config_path()
+    watch = MeetWatch(ctl, cfg, ui_prompt=ui_prompt, data_dir=data,
+                      save_never=lambda a: add_never_app(cfg_path, a))  # the config this app runs with (dictado-p49p.5)
     ctl.name_now = watch.meet_name  # no calendar event: the Meet tab's name (dictado-4ar)
 
     def on_answer(prompt, choice, lang):
@@ -327,9 +354,14 @@ def _start_meetings(cfg, data, ui, root, log, app=None):
             m = ctl.state().get("meeting")
             if m and m["dir"] == prompt.app and prompt.lang and ctl.set_lang(prompt.lang):
                 watch.remember(m.get("app"), prompt.lang)
+        elif choice == "nunca":  # dictado-p49p.5: Never for <App> on the start box
+            watch.answer(choice, lang, app=prompt.app)
         else:
             watch.answer(choice, lang)
     ui.prompts = PromptWindow(root, on_answer)
+    shown: dict = {"dir": None, "app": None}  # the meeting the pill's chip shows (dictado-p49p.5)
+    if ui.overlay is not None and hasattr(ui.overlay, "on_never"):  # Linux; the Mac chip: dictado-p49p.7
+        ui.overlay.on_never = never_action(ctl, watch, ui.flash, shown)
     if cfg.meetings.mode != "off":
         watch.start()
     from . import commands
@@ -356,7 +388,10 @@ def _start_meetings(cfg, data, ui, root, log, app=None):
             if week:  # dictado-xuu: Sunday evening, once
                 ui.prompt("todos", todos.count_line(week), None)
             line = meetui.last_live_line(st["meeting"]["dir"]) if st["meeting"] else None
-            ui.set_meeting(st, meetui.meeting_view(st, time.time(), line))
+            view = meetui.meeting_view(st, time.time(), line)
+            m = st["meeting"] or {}
+            shown.update(dir=m.get("dir"), app=m.get("app"))
+            ui.set_meeting(st, view)
             for kind, d in tracker.update(st):
                 ui.prompt(kind, d, None)
             offer = lang_offer.update(st)
@@ -563,7 +598,8 @@ def main(argv=None) -> int:
             log.exception("CPU speech model check failed")
     app.start()
 
-    meet_ctl, watch = _start_meetings(cfg, data, ui, root, log, app=app) if not args.test else (None, None)
+    meet_ctl, watch = _start_meetings(cfg, data, ui, root, log, app=app, config_path=args.config) \
+        if not args.test else (None, None)
     if not args.test:
         try:
             _start_gpu_runtime(cfg, data, status_path, ui, engine, log)
