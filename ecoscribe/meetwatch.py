@@ -3,7 +3,8 @@
 Every 2 s it reads who holds the mic (ConsentStore), the window titles and the
 running exes, and feeds detect.Detector. A call start either asks near the pill
 ("prompt") or starts recording ("auto"); "Not now" ignores that call until its
-end. A call end stops the meeting the detector started for that app, and one started
+end; "Never for <App>" puts the app on the never-record list, so its calls never ask or
+record again. A call end stops the meeting the detector started for that app, and one started
 by hand during that call (it records the call's app, dictado-2s7), or shortly before it (it
 joins the call when the detector sees it start); a meeting started by hand with no call is
 the user's to stop. Backup for a missed end: both tracks
@@ -70,9 +71,14 @@ def _health() -> dict:
     return h
 
 
+def _save_never(path: Path, app: str) -> None:
+    from .config import add_never_app
+    add_never_app(path, app)
+
+
 class MeetWatch(threading.Thread):
     def __init__(self, controller, cfg, ui_prompt, read=_read_world, clock=time.monotonic,
-                 data_dir: Path | None = None, interval_s: float = 2.0, health=_health):
+                 data_dir: Path | None = None, interval_s: float = 2.0, health=_health, save_never=None):
         super().__init__(name="ecoscribe-meetwatch", daemon=True)
         self.ctl, self.cfg, self.ui_prompt = controller, cfg.meetings, ui_prompt
         self.read, self.clock, self.interval, self.health = read, clock, interval_s, health
@@ -89,6 +95,9 @@ class MeetWatch(threading.Thread):
         self._halt = threading.Event()
         self._signal: str | None = None  # the last signal line written to detect.log
         self._tick_error: str | None = None
+        # dictado-p49p.5: Never for <App> saves the app to [meetings] not_call_apps (config.add_never_app on the
+        # config file the app runs with; __main__ passes it in)
+        self.save_never = save_never or (lambda app: _save_never(paths.config_path(), app))
 
     # -- language memory ------------------------------------------------------------------
     def _langs(self) -> dict:
@@ -259,11 +268,38 @@ class MeetWatch(threading.Thread):
             self.end_asked_at = now
             self.ui_prompt("end?", None, None)
 
+    # -- Never for <App> (dictado-p49p.5) ---------------------------------------------------
+    def never(self, app: str | None) -> None:
+        """The user never wants this app's calls recorded: the running detector learns it now (no restart), the
+        rest of this call counts as Not now (no new start), and the app is saved to the never-record list."""
+        name = " ".join(str(app or "").split()).lower()
+        if not name:
+            return
+        with self._lock:
+            if not detect.is_never(name, self.detector.never):
+                self.detector.never.append(name)
+            if self.pending is not None and self.pending.lower() == name:
+                self.pending = None
+            if self.auto_app is not None and self.auto_app.lower() == name:
+                self.auto_app = None
+            if self.call is not None and self.call.lower() == name:
+                self.suppressed = self.call
+            self._audit(f"never {name}")  # the app's name only
+        try:
+            self.save_never(name)  # a file write: outside the lock
+        except Exception:
+            log.exception("never-record list not saved")
+
     # -- answers from the prompt (tk thread) ---------------------------------------------
-    def answer(self, choice: str, lang: str | None = None) -> None:
-        """transcribir | ahora_no (also the prompt timeout) | seguir | parar."""
+    def answer(self, choice: str, lang: str | None = None, app: str | None = None) -> None:
+        """transcribir | ahora_no (also the prompt timeout) | seguir | parar | nunca (Never for <App>: `app` is the
+        box's app, for a click that comes after the call ended)."""
         with self._lock:
             self._audit(f"answer {choice}" + (f" lang={lang}" if lang else ""))
+            if choice == "nunca":
+                app, self.pending = self.pending or app, None
+                self.never(app)
+                return
             if choice == "transcribir":
                 app, self.pending = self.pending, None
                 if app is None or app != self.call:

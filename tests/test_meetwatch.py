@@ -403,3 +403,81 @@ def test_config_never_apps_reach_the_detector(tmp_path):
     w = meetwatch.MeetWatch(FakeController(), cfg, lambda *a, **k: None, read=World().read, clock=Clock(),
                             data_dir=tmp_path)
     assert w.detector.never == ["signal", "whatsapp"]
+
+
+# ---------- dictado-p49p.5: Never for <App> ----------
+def make_never(tmp_path, mode="prompt"):
+    cfg = Config()
+    cfg.meetings.mode = mode
+    cfg.meetings.default_lang = "sv"
+    ctl, world, clock, prompts, saved = FakeController(), World(), Clock(), [], []
+    world.running |= {"signal"}
+    w = meetwatch.MeetWatch(ctl, cfg, lambda kind, app=None, lang=None: prompts.append((kind, app, lang)),
+                            read=world.read, clock=clock, data_dir=tmp_path, save_never=saved.append)
+    return w, ctl, world, clock, prompts, saved
+
+
+def test_never_answer_stops_that_apps_calls_for_good(tmp_path):
+    """The real Detector inside MeetWatch decides: after Never for Signal, a new Signal call neither asks nor records;
+    a Slack call still asks."""
+    w, ctl, world, clock, prompts, saved = make_never(tmp_path)
+    world.mic = {"signal"}
+    run(w, clock, 6)
+    assert prompts == [("start", "signal", "sv")]
+    w.answer("nunca")
+    assert saved == ["signal"] and "signal" in w.detector.never
+    assert (tmp_path / "detect.log").read_text(encoding="utf-8").splitlines()[-1].endswith(" never signal")
+    run(w, clock, 120)  # the rest of this call: nothing
+    world.mic = set()
+    run(w, clock, 30)
+    world.mic = {"signal"}  # a fresh Signal call
+    run(w, clock, 30)
+    assert [p for p in prompts if p[0] == "start"] == [("start", "signal", "sv")] and ctl.started == []
+    world.mic = set()
+    run(w, clock, 30)
+    world.mic = {"slack"}
+    run(w, clock, 6)
+    assert prompts[-1] == ("start", "slack", "sv")
+    assert saved == ["signal"]
+
+
+def test_never_after_the_call_ended_still_adds_the_app(tmp_path):
+    w, ctl, world, clock, prompts, saved = make_never(tmp_path)
+    world.mic = {"signal"}
+    run(w, clock, 6)
+    world.mic = set()
+    run(w, clock, 30)  # the box was dismissed; a late click on it
+    w.answer("nunca", app="signal")
+    assert saved == ["signal"] and w.detector.never == ["signal"]
+
+
+def test_never_while_it_records_by_itself_ends_that_calls_auto_start(tmp_path):
+    w, ctl, world, clock, prompts, saved = make_never(tmp_path, mode="auto")
+    world.mic = {"signal"}
+    run(w, clock, 6)
+    assert ctl.started == [("sv", "signal")] and w.auto_app == "signal"
+    ctl.meeting = None  # the chip's button threw the recording away
+    w.never("Signal")
+    w.never("signal")  # twice: still once on the list
+    assert w.auto_app is None and w.suppressed == "signal" and w.detector.never == ["signal"]
+    run(w, clock, 120)
+    world.mic = set()
+    run(w, clock, 30)
+    world.mic = {"signal"}
+    run(w, clock, 30)
+    assert ctl.started == [("sv", "signal")] and ctl.stopped == 0  # no new recording, nothing else stopped
+    world.mic = set()
+    run(w, clock, 30)
+    world.mic = {"slack"}
+    run(w, clock, 6)
+    assert ctl.started[-1] == ("sv", "slack")
+
+
+def test_a_failing_never_save_does_not_break_the_watch(tmp_path):
+    w, ctl, world, clock, prompts, saved = make_never(tmp_path)
+
+    def boom(app):
+        raise OSError("read-only")
+    w.save_never = boom
+    w.never("signal")
+    assert w.detector.never == ["signal"]
