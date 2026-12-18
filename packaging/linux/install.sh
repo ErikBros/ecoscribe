@@ -12,7 +12,9 @@
 # --skip-audio-check (or ECOSCRIBE_SKIP_AUDIO_CHECK=1, which also reaches self-updates): for a computer with no
 # sound server at all.
 # An open window keeps running the code it started with (dictado-uwga): each window (`--ui`) of another copy is ended
-# and opens again on this version, on the page it showed. A closed window stays closed. ECOSCRIBE_LEAVE_WINDOW=1 leaves
+# and opens again on this version, on the page it showed, on the desktop that window ran on (its own display variables:
+# the shell running this may have none). A closed window stays closed; a window whose desktop can't be told is left
+# open. ECOSCRIBE_LEAVE_WINDOW=1 leaves
 # the window alone: Install now's script (selfinstall.py) ends it itself and opens the new version on Home.
 set -eu
 
@@ -92,9 +94,24 @@ old_windows() {
     done
     return 0
 }
+# The desktop the window runs on, from its own process: Claude and other background shells that run this install have
+# no display, and a window started without one can't open (Qt exits).
+window_display() {
+    tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null | grep -E \
+        '^(WAYLAND_DISPLAY|DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP|DBUS_SESSION_BUS_ADDRESS|QT_QPA_PLATFORM)=' \
+        || true
+}
 WINDOWS=""
 [ "${ECOSCRIBE_LEAVE_WINDOW:-}" = 1 ] || WINDOWS=$(old_windows)
 PAGE=""
+SHOWN=""
+if [ -n "$WINDOWS" ]; then
+    SHOWN=$(window_display "$(echo "$WINDOWS" | head -n 1)")
+    if ! echo "$SHOWN" | grep -qE '^(WAYLAND_DISPLAY|DISPLAY)=.'; then
+        say "the open window was left as it is: its desktop can't be told. To see this version, close it and open Ecoscribe again."
+        WINDOWS=""
+    fi
+fi
 if [ -n "$WINDOWS" ]; then
     PAGE=$(head -n 1 "${ECOSCRIBE_DATA_DIR:-$DATA/ecoscribe}/window_page.txt" 2>/dev/null || true)  # the window keeps it
     case "$PAGE" in [a-z]*) ;; *) PAGE="" ;; esac
@@ -150,9 +167,13 @@ if [ $START = 1 ]; then
     (cd "$HOME" && nohup "$EXE" $AFTER >/dev/null 2>&1 &)
 fi
 if [ -n "$WINDOWS" ]; then  # from home too, in its own session so it outlives the shell that ran this
-    if [ -n "$PAGE" ]; then set -- --ui --page "$PAGE"; else set -- --ui; fi
-    S=""
-    command -v setsid >/dev/null 2>&1 && S=setsid
-    (cd "$HOME" && $S nohup "$EXE" "$@" >/dev/null 2>&1 &)
-    say "the open window opened again on this version"
+    set -- env -u WAYLAND_DISPLAY -u DISPLAY  # the old window's desktop, never this shell's
+    while IFS= read -r v; do if [ -n "$v" ]; then set -- "$@" "$v"; fi; done <<EOF
+$SHOWN
+EOF
+    if command -v setsid >/dev/null 2>&1; then set -- "$@" setsid; fi
+    set -- "$@" nohup "$EXE" --ui
+    if [ -n "$PAGE" ]; then set -- "$@" --page "$PAGE"; fi
+    (cd "$HOME" && "$@" >/dev/null 2>&1 &)
+    say "the open window was started again on this version${PAGE:+, on the page it showed}"
 fi
