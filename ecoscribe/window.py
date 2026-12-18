@@ -175,6 +175,8 @@ SLACK_APP, SLACK_WEB = "slack://open", "https://app.slack.com/client"
 REPLACE_BACKUP = "transcript.before-replace.json"  # dictado-9lo: the transcript before the Replace list, for Undo
 STALE_INSTALL_S = 5 * 60  # dictado-9zeo.1: Setup started this long ago, the app is gone and nothing came back: it failed
 BUSY = "It's still being written: try again when it has finished."
+# dictado-gb25: a meeting or file left at one of these while the app isn't running is paused, not live
+MID_WAY = frozenset({"recording", "stopping", "finalizing", "running", "downloading"})
 AUTOTAGS_OFF = "Auto tags are off. Turn them on in Settings > Meetings."  # dictado-ng5i.1: a page opened before
 
 GCAL_DAY = "https://calendar.google.com/calendar/r/day"  # dictado-qxr: /yyyy/m/d, the day view
@@ -259,6 +261,15 @@ class Api:
         s["alive"] = alive
         s["version"] = __version__
         return s
+
+    def _app_running(self) -> bool:
+        """dictado-gb25: is the background app there to carry on a meeting? Home's check: status.json's pid alive
+        and its state not `stopped` (stopped with a live pid: the app is quitting). No status.json at all means the
+        app never ran with this folder (it writes one on every start and never removes it): nothing to call stale."""
+        s = status.read(self._data_dir / "status.json")
+        if s is None:
+            return True
+        return _pid_alive(s.get("pid")) and s.get("state") != "stopped"
 
     def start_app(self) -> dict:
         if self.get_status()["alive"]:
@@ -706,14 +717,15 @@ class Api:
         return self._load().meetings.my_name
 
     @staticmethod
-    def _row(m: dict, me: str = "") -> dict:
+    def _row(m: dict, me: str = "", running: bool = True) -> dict:
+        """`running` False (the app isn't running): a meeting or file left mid-way gets `paused` (dictado-gb25)."""
         d = Path(m["dir"])
         prog = {}
         try:
             prog = json.loads((d / "progress.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        return {"name": d.name, "title": m.get("title", ""), "lang": m.get("lang"),
+        row = {"name": d.name, "title": m.get("title", ""), "lang": m.get("lang"),
                 "lang_name": LANG_NAMES.get(m.get("lang_used") or m.get("lang"), m.get("lang") or ""),
                 "duration_s": m.get("duration_s") or m.get("recorded_s"), "status": m.get("status"),
                 "source": m.get("source"), "created": m.get("created"), "error": m.get("error"),
@@ -724,6 +736,9 @@ class Api:
                 "people": list((m.get("calendar") or {}).get("attendees") or []), "app": m.get("app"),  # dictado-6oe.4
                 "summary": m.get("summary"),  # dictado-nl5: running / done / failed, or None
                 "tags": sessions.tags_of(m)}  # dictado-4vms
+        if not running and m.get("status") in MID_WAY:
+            row["paused"] = True
+        return row
 
     def list_sessions(self, query: str = "", tag: str = "") -> dict:
         """The search box finds a title, a tag or anything said in the call, accents and case ignored (dictado-8h8).
@@ -735,7 +750,9 @@ class Api:
         tags = sessions.tag_counts(metas)
         if str(tag or "").strip():
             metas = [m for m in metas if sessions.has_tag(m, tag)]
-        rows = [self._row(m, me) for m in metas]
+        state = self.meetings_state()
+        running = state["app"] == "running"
+        rows = [self._row(m, me, running) for m in metas]
         if q:
             said = set()
             try:
@@ -749,7 +766,7 @@ class Api:
             fq = search.fold(q)
             rows = [r for r in rows if fq in search.fold(r["title"]) or r["name"] in said
                     or any(fq in search.fold(t) for t in r["tags"])]
-        return {"items": rows, "state": self.meetings_state(), "tags": tags}
+        return {"items": rows, "state": state, "tags": tags}
 
     def set_tags(self, name: str, tags: list) -> dict:
         """The meeting's own tags, replaced (dictado-4vms). A tag another meeting has in another case keeps
@@ -885,7 +902,7 @@ class Api:
             summ = json.loads((d / JSON).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        return {"session": self._row(m, self._me()), "segments": export.turns(segs),  # read in turns, like the .md
+        return {"session": self._row(m, self._me(), self._app_running()), "segments": export.turns(segs),  # read in turns, like the .md
                 "notes": export.read_notes(d), "summary": summ, "autotag": self._autotag_suggestion(m),
                 "exports": [p.name for p in d.glob("transcript.*") if p.suffix in (".txt", ".md", ".srt")],
                 "live_only": live_only}
@@ -939,7 +956,7 @@ class Api:
             pass
         m = sessions.read_meta(d)
         m["dir"] = str(d)
-        return {"lines": lines, "next": int(since) + len(lines), "session": self._row(m, self._me()),
+        return {"lines": lines, "next": int(since) + len(lines), "session": self._row(m, self._me(), self._app_running()),
                 "notes": export.read_notes(d), "autotag": self._autotag_suggestion(m)}
 
     # ---------------- Google Calendar (dictado-k19) ----------------
@@ -1042,8 +1059,13 @@ class Api:
         return {"ok": True}
 
     def meetings_state(self) -> dict:
+        """meetings.json for the Meetings page. dictado-gb25: while the app isn't running nothing is live, so its
+        meeting and job are left out (`app: stopped`); `left` says one of them was mid-way, to carry on at start."""
         st = meetings.read_state(self._data_dir)
         out = {"meeting": None, "job": None, "queue": [Path(q).name for q in st.get("queue", [])]}
+        if not self._app_running():
+            return {**out, "app": "stopped", "left": bool(st.get("meeting") or st.get("job"))}
+        out["app"] = "running"
         if st.get("meeting"):
             out["meeting"] = {**st["meeting"], "name": Path(st["meeting"]["dir"]).name}
         if st.get("job"):
