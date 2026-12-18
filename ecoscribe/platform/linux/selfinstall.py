@@ -7,7 +7,9 @@ quits, the script:
 1. waits for this version's processes to end, at most WAIT_S: after an Install now (relaunch) every one but the
    window (`--ui`), which shows the Installing screen meanwhile; at Quit every one;
 2. unpacks the tarball into the updates folder and runs its install.sh, which copies the new version beside this
-   one and swaps the `current` link in one rename (this version stays as the one before);
+   one and swaps the `current` link in one rename (this version stays as the one before); with
+   ECOSCRIBE_LEAVE_WINDOW=1, so it leaves the window to step 3 (a hand-run install.sh reopens an open window on its
+   page instead, dictado-uwga);
 3. unless it ran at Quit, ends the old window and starts the new version with --after-update, so it opens on Home
    (installed or not: the user is never left without the app).
 
@@ -75,7 +77,8 @@ i=0
 while busy && [ $i -lt {WAIT_S} ]; do sleep 1; i=$((i+1)); done
 if busy; then echo "Ecoscribe still running after {WAIT_S} s: not installed"; else
   rm -rf "$dest" && mkdir -p "$dest" && tar -xzf "$tarball" -C "$dest" && \\
-    sh "$dest"/Ecoscribe-*-linux-x86_64/install.sh --no-start && echo "installed" || echo "not installed"
+    ECOSCRIBE_LEAVE_WINDOW=1 sh "$dest"/Ecoscribe-*-linux-x86_64/install.sh --no-start && echo "installed" || \\
+    echo "not installed"
   rm -rf "$dest"
 fi
 {end}

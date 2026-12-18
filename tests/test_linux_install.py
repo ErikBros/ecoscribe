@@ -372,3 +372,12 @@ def test_install_leaves_the_window_to_the_self_update_when_asked(tmp_path):
         assert window.poll() is None and lines(seen, wait_s=1) == []
     finally:
         window.kill()
+
+
+def test_install_now_keeps_its_own_window_handling(tmp_path):
+    """dictado-uwga: the self-update script ends the window and opens the new version on Home (dictado-9zeo.1), so
+    the install.sh it runs leaves the window alone (an environment variable: an older install.sh just ignores it)."""
+    from ecoscribe.platform.linux import selfinstall
+    for relaunch in (True, False):
+        s = selfinstall.script(tmp_path / "x.tar.gz", tmp_path / "app" / "1.0.0", tmp_path, relaunch)
+        assert 'ECOSCRIBE_LEAVE_WINDOW=1 sh "$dest"/Ecoscribe-*-linux-x86_64/install.sh --no-start' in s
