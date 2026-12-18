@@ -43,7 +43,8 @@ dictation key is **Right Ctrl** here too. What isn't on Linux yet is listed at t
 
 **Updating:** when Home says a new version is out, press **Install now**: Ecoscribe downloads it, installs it next to
 this one while an Installing screen shows, and opens again by itself. The version before stays on disk, and your
-settings, history and transcripts stay. Running a newer `install.sh` by hand does the same.
+settings, history and transcripts stay. Running a newer `install.sh` by hand does the same: if the Ecoscribe window
+is open, it closes and opens again on the new version, on the page it showed.
 
 **Start at login** is a switch in Settings > General.
 

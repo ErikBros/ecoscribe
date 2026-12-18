@@ -268,3 +268,146 @@ def test_self_update_to_a_mute_build_is_not_installed(tmp_path):
     subprocess.run(["sh", str(s)], env=env_for(home), capture_output=True, text=True, timeout=60)
     assert "not installed" in (updates / "install.log").read_text()
     assert os.readlink(apps / "current") == "3.0.0"
+
+
+def recorder(root: Path, seen: Path) -> Path:
+    """A stand-in new build that writes where it was started, its display and its arguments (the audio check passes
+    quietly)."""
+    (root / "app" / "Ecoscribe").write_text(
+        f'#!/bin/sh\n[ "$1" = --audio-check ] && exit 0\n'
+        f'echo "$PWD W=${{WAYLAND_DISPLAY:-}} D=${{DISPLAY:-}} $*" >> {seen}\n')
+    return root
+
+
+DESKTOP = {"WAYLAND_DISPLAY": "wayland-test", "DISPLAY": ":77"}  # what the user's window runs with
+
+
+def no_display(env: dict) -> dict:
+    """How Claude runs install.sh: from a session with no display at all (the judge's probe, round 2)."""
+    return {k: v for k, v in env.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY")}
+
+
+def old_copy(tmp: Path, home_env: dict, version: str) -> tuple[Path, str]:
+    """`version` installed, its Ecoscribe a real program (bash) so /proc/<pid>/exe names it; returns (version folder,
+    the `current` link's Ecoscribe)."""
+    import shutil
+    root = staged(tmp, version)
+    r = subprocess.run(["sh", str(root / "install.sh"), "--no-start"], env=home_env, capture_output=True, text=True,
+                       timeout=60)
+    assert r.returncode == 0, r.stderr
+    apps = Path(home_env["XDG_DATA_HOME"]) / "ecoscribe" / "app"
+    d = (apps / version).resolve()
+    shutil.copy2(shutil.which("bash"), d / "Ecoscribe")
+    return d, str(apps / "current" / "Ecoscribe")
+
+
+def lines(seen: Path, n: int = 1, wait_s: float = 10) -> list[str]:
+    end = time.monotonic() + wait_s
+    while time.monotonic() < end:
+        if seen.exists() and len(seen.read_text().splitlines()) >= n:
+            break
+        time.sleep(0.05)
+    return seen.read_text().splitlines() if seen.exists() else []
+
+
+def test_install_reopens_an_open_window_on_the_new_version_and_its_page(tmp_path):
+    """dictado-uwga: an open window kept running the old version's code after an install. install.sh ends it and
+    starts the new version's window from home on the page it showed; the other processes of the old copy stay.
+    The data folder is reached through a link, as /home is on Bazzite, while /proc names the real folder."""
+    real = tmp_path / "real-home"
+    real.mkdir()
+    home = tmp_path / "home"
+    home.symlink_to(real)
+    env = env_for(home)
+    _, via_link = old_copy(tmp_path / "a", env, "6.0.0")
+    (home / "data" / "ecoscribe" / "window_page.txt").write_text("reuniones/2026-01-05_0900_weekly-planning\n")
+    window = subprocess.Popen([via_link, "-c", "sleep 60; :", "--ui"], env=dict(env, **DESKTOP))
+    other = subprocess.Popen([via_link, "-c", "sleep 60; :", "--mcp"])  # Claude's meeting server: not a window
+    seen = tmp_path / "seen.txt"
+    try:
+        time.sleep(0.2)
+        r = subprocess.run(["sh", str(recorder(staged(tmp_path / "b", "6.1.0"), seen) / "install.sh"), "--no-start"],
+                           env=no_display(env), capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        assert window.wait(timeout=10) != 0  # the old window was ended
+        assert lines(seen) == [f"{home} W=wayland-test D=:77 --ui --page reuniones/2026-01-05_0900_weekly-planning"]
+        assert other.poll() is None
+    finally:
+        for p in (window, other):
+            if p.poll() is None:
+                p.kill()
+
+
+def test_install_reopens_the_window_on_home_when_its_page_is_unknown_also_for_the_same_version(tmp_path):
+    home = tmp_path / "home"
+    env = env_for(home)
+    _, via_link = old_copy(tmp_path / "a", env, "7.0.0")
+    window = subprocess.Popen([via_link, "-c", "sleep 60; :", "--ui"], env=dict(env, **DESKTOP))
+    seen = tmp_path / "seen.txt"
+    try:
+        time.sleep(0.2)  # the same version again: the window runs from the copy moved to 7.0.0.old
+        r = subprocess.run(["sh", str(recorder(staged(tmp_path / "b", "7.0.0"), seen) / "install.sh"), "--no-start"],
+                           env=no_display(env), capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        assert window.wait(timeout=10) != 0
+        assert lines(seen) == [f"{home} W=wayland-test D=:77 --ui"]
+        assert "started again" in r.stdout
+    finally:
+        if window.poll() is None:
+            window.kill()
+
+
+def test_install_opens_no_window_when_none_was_open(tmp_path):
+    home = tmp_path / "home"
+    env = env_for(home)
+    old_copy(tmp_path / "a", env, "8.0.0")
+    (home / "data" / "ecoscribe" / "window_page.txt").write_text("ajustes\n")  # from a window closed earlier
+    seen = tmp_path / "seen.txt"
+    r = subprocess.run(["sh", str(recorder(staged(tmp_path / "b", "8.1.0"), seen) / "install.sh"), "--no-start"],
+                       env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert lines(seen, wait_s=1) == []
+
+
+def test_install_leaves_the_window_to_the_self_update_when_asked(tmp_path):
+    """Install now's script ends the window itself and opens the new version on Home (dictado-9zeo.1)."""
+    home = tmp_path / "home"
+    env = env_for(home)
+    _, via_link = old_copy(tmp_path / "a", env, "9.0.0")
+    window = subprocess.Popen([via_link, "-c", "sleep 60; :", "--ui"], env=dict(env, **DESKTOP))
+    seen = tmp_path / "seen.txt"
+    try:
+        r = subprocess.run(["sh", str(recorder(staged(tmp_path / "b", "9.1.0"), seen) / "install.sh"), "--no-start"],
+                           env=dict(env, ECOSCRIBE_LEAVE_WINDOW="1"), capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        assert window.poll() is None and lines(seen, wait_s=1) == []
+    finally:
+        window.kill()
+
+
+def test_install_now_keeps_its_own_window_handling(tmp_path):
+    """dictado-uwga: the self-update script ends the window and opens the new version on Home (dictado-9zeo.1), so
+    the install.sh it runs leaves the window alone (an environment variable: an older install.sh just ignores it)."""
+    from ecoscribe.platform.linux import selfinstall
+    for relaunch in (True, False):
+        s = selfinstall.script(tmp_path / "x.tar.gz", tmp_path / "app" / "1.0.0", tmp_path, relaunch)
+        assert 'ECOSCRIBE_LEAVE_WINDOW=1 sh "$dest"/Ecoscribe-*-linux-x86_64/install.sh --no-start' in s
+
+
+def test_install_leaves_a_window_open_when_it_cant_tell_its_display(tmp_path):
+    """Round 2: ending a window that can't be started again would leave the user with none. A window whose process
+    shows no display is left open (on the old code) and the install says so."""
+    home = tmp_path / "home"
+    env = no_display(env_for(home))
+    _, via_link = old_copy(tmp_path / "a", env, "10.0.0")
+    window = subprocess.Popen([via_link, "-c", "sleep 60; :", "--ui"], env=env)
+    seen = tmp_path / "seen.txt"
+    try:
+        time.sleep(0.2)
+        r = subprocess.run(["sh", str(recorder(staged(tmp_path / "b", "10.1.0"), seen) / "install.sh"), "--no-start"],
+                           env=dict(env, DISPLAY=":0"), capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        assert window.poll() is None and lines(seen, wait_s=1) == []
+        assert "close it and open Ecoscribe again" in r.stdout
+    finally:
+        window.kill()

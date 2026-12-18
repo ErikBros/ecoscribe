@@ -480,6 +480,7 @@ function demoApi() {
           ...(params.get("gpurt") === "downloading" ? { device: "cpu", gpu_runtime: { state: "downloading", version: 1, done: 214e6, total: 476e6 } }
             : params.get("gpurt") === "failed" ? { device: "cpu", gpu_runtime: { state: "failed", version: 1, error: "no connection", retry_s: 300 } } : {}) }),
     start_app: async () => ({ ok: true }),
+    remember_page: async (p) => { window.__remembered = p; return true; },
     restart_app: async () => ({ ok: true }),
     get_settings: async () => {
       const out = JSON.parse(JSON.stringify(settings));
@@ -656,6 +657,13 @@ async function copy(text, btn) {
 /* ---------------------------------------------------------------- navigation */
 const PAGES = ["inicio", "reuniones", "historial", "insights", "ajustes"];
 let current = null;
+let remembered = null;
+function rememberPage() {  // dictado-uwga: Python keeps it, so a Linux install reopens the window here
+  const here = current === "reuniones" && r.open ? `reuniones/${r.open}` : current;
+  if (!here || here === remembered || !api.remember_page) return;
+  remembered = here;
+  api.remember_page(here).catch(() => {});
+}
 async function show(page) {
   let card = null;  // "ajustes/claude": Settings, scrolled to that card, which lights up (dictado-1b7)
   if (page && page.startsWith("ajustes/")) { card = page.slice("ajustes/".length); page = "ajustes"; }
@@ -678,6 +686,7 @@ async function show(page) {
     el.scrollIntoView?.({ block: "start" });
     el.classList.remove("card-lit"); void el.offsetWidth; el.classList.add("card-lit");
   }
+  rememberPage();
 }
 
 /* ---------------------------------------------------------------- insights (dictado-3je) */
@@ -3421,6 +3430,7 @@ async function boot() {
     const p = api.take_page ? await api.take_page().catch(() => null) : null;
     if (p && !upd.installing) show(p);
   }, 1000);
+  setInterval(rememberPage, 1000);  // a meeting opened or closed inside Meetings
   if (current !== "inicio") updSync();  // dictado-9zeo.1: the pop-up shows over any page (Home asks in renderInicio)
   setInterval(updSync, 3000);
   if (params.get("demo") === "1" && params.get("tried") === "1") setTimeout(() => $("#update-now")?.click(), 300);  // screenshot: Finish the call first (dictado-9zeo.1)

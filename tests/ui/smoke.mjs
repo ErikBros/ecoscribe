@@ -1518,5 +1518,17 @@ async function load(query) {
   win.doc.querySelector("#f-meet-mode").dispatchEvent(new win.window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   check(!win.doc.querySelector(".sel-menu"), "not on Linux: the native list, no page list");
 }
+{ // dictado-uwga: the window tells Python the page it shows, so a Linux install reopens it there
+  const { window, errors } = await load("page=reuniones");
+  for (let i = 0; i < 60 && !window.__remembered; i++) await sleep(25);
+  check(window.__remembered === "reuniones", "remembers Meetings: " + window.__remembered);
+  await window.__ecoscribe.openSession("2026-10-05_1130_podcast"); await sleep(1100);
+  check(window.__remembered === "reuniones/2026-10-05_1130_podcast", "an open meeting is remembered as that meeting: " + window.__remembered);
+  window.document.querySelector("#r-back").click(); await sleep(1100);
+  check(window.__remembered === "reuniones", "back to the list: Meetings again: " + window.__remembered);
+  await window.__ecoscribe.show("ajustes");
+  check(window.__remembered === "ajustes", "Settings at once: " + window.__remembered);
+  check(errors.length === 0, "no errors");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);
