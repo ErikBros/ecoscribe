@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Start check (dictado-trtz.3): are the Windows and the Mac computers in step?
+"""Start check (dictado-trtz.3): are the Linux and the Mac computers in step?
+Windows is frozen at 1.32.0 (decision 0009, dictado-my5a) and no longer counted.
 
     python3 tools/in_step.py
 
-Runs first thing in every Claude session (the SessionStart hook in .claude/settings.json), on Windows
-(from WSL) and on the Mac. It prints at most 5 short lines; when everything is fine, one line:
-"Windows and Mac in step: 1.25.2 on both, tickets synced, nothing waiting."
+Runs first thing in every Claude session (the SessionStart hook in .claude/settings.json), on Linux and on
+the Mac. It prints at most 5 short lines; when everything is fine, one line:
+"Linux and Mac in step: 1.25.2 on both, tickets synced, nothing waiting."
 
 What it checks:
 1. Tickets: `bd dolt pull` works (else: run `bd sync` before any ticket work).
 2. Work waiting: open PRs with every check green, and PRs open more than a day.
-3. Downloads: recent releases without the Mac .dmg or the Windows .exe.
-4. Versions: the bd key-value pairs installed-windows and installed-mac ("1.25.2 2026-11-03T08:02", written by
+3. Downloads: recent releases without the Mac .dmg or the Linux tarball.
+4. Versions: the bd key-value pairs installed-linux and installed-mac ("1.25.2 2026-11-03T08:02", written by
    tools/record_install.py after an install, read with `bd kv list --json`) against the newest release. Until the
    old bd memories are forgotten, their copy memory.installed-<platform> counts when the plain key is missing.
 5. Tickets left open: an open ticket named in a merged PR's title, with nothing done on it since the merge
@@ -43,8 +44,8 @@ GH_USER = "ErikBros"
 LOCAL_RULES = Path(os.environ.get("ECOSCRIBE_PRIVACY_RULES")
                    or Path.home() / ".config" / "ecoscribe" / "privacy-rules.toml")
 MASS_DELETE_KEY = "sync.require_confirmation_on_mass_delete"
-PLATFORMS = ("windows", "mac")
-NAMES = {"windows": "Windows", "mac": "Mac"}
+PLATFORMS = ("linux", "mac")
+NAMES = {"linux": "Linux", "mac": "Mac"}
 MAX_LINES = 5
 RELEASES_LOOKED_AT = 10
 VTAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
@@ -97,7 +98,7 @@ class Facts:
     pull_error: str | None = None  # None: tickets pulled fine
     prs: list[dict] | None = None  # gh pr list --json rows; None: couldn't check
     releases: list[dict] | None = None  # [{"tag", "assets": [names], "draft", "prerelease"}]; None: couldn't check
-    installed: dict | None = None  # bd kv list: {"installed-windows": "1.25.2 2026-...", ...}; None: couldn't check
+    installed: dict | None = None  # bd kv list: {"installed-linux": "1.25.2 2026-...", ...}; None: couldn't check
     tickets: list[dict] | None = None  # open + in-progress tickets (bd list --json rows); None: couldn't check
     merged: list[dict] | None = None  # recently merged PRs: {"number", "title", "mergedAt"}; None: couldn't check
     stop: list[str] = field(default_factory=list)  # safety problems, each naming its fix
@@ -135,7 +136,7 @@ def app_releases(releases: list[dict]) -> list[dict]:
 
 
 def download_name(platform: str, version: str) -> str:
-    return f"Ecoscribe-Setup-{version}.exe" if platform == "windows" else f"Ecoscribe-{version}.dmg"
+    return f"Ecoscribe-{version}-linux-x86_64.tar.gz" if platform == "linux" else f"Ecoscribe-{version}.dmg"
 
 
 def missing_downloads(releases: list[dict]) -> dict[str, list[str]]:
@@ -197,14 +198,15 @@ def pr_line(prs: list[dict], now: datetime) -> str | None:
 def downloads_line(releases: list[dict]) -> str | None:
     miss = missing_downloads(releases)
     parts = []
-    for p in ("mac", "windows"):
+    for p in ("mac", "linux"):
         if miss[p]:
             has = "has" if len(miss[p]) == 1 else "have"
             parts.append(f"{plural(len(miss[p]), 'release', 'releases')} {has} no {NAMES[p]} download: "
                          + ", ".join(miss[p]))
     if not parts:
         return None
-    hint = " GitHub builds the Mac one: re-run Actions > mac-release if it failed." if miss["mac"] else ""
+    runs = [f"{p}-release" for p in ("mac", "linux") if miss[p]]
+    hint = f" GitHub builds them: re-run Actions > {' and '.join(runs)} if it failed." if runs else ""
     return "; ".join(parts) + "." + hint
 
 
@@ -299,7 +301,7 @@ def lines(f: Facts) -> list[str]:
         out.append("Couldn't check " + ", ".join(f.unchecked) + ".")
     if not out:
         newest = newest_version(f.releases or []) or "?"
-        return [f"Windows and Mac in step: {newest} on both, tickets synced, nothing waiting."]
+        return [f"Linux and Mac in step: {newest} on both, tickets synced, nothing waiting."]
     if len(out) > MAX_LINES:
         out = out[:MAX_LINES - 1] + [" | ".join(out[MAX_LINES - 1:])]
     return out

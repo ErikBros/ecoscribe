@@ -1,6 +1,6 @@
 # Ecoscribe user guides
 
-Ecoscribe types what you say into any app and takes notes in your calls, on Windows and macOS. Everything runs on
+Ecoscribe types what you say into any app and takes notes in your calls, on Linux and macOS. Everything runs on
 your own computer: no account, no subscription, and no audio or text leaves it (the only exceptions are the ones
 you switch on yourself, listed in each guide).
 
@@ -12,9 +12,9 @@ this version** at the end of your version's [release notes](https://github.com/E
 
 Download, install, first-run setup, where your files are.
 
-- [On Windows](windows.md)
-- [On a Mac](mac.md)
 - [On Linux](linux.md)
+- [On a Mac](mac.md)
+- [On Windows](windows.md) (no longer supported: the last Windows version is 1.32.0)
 
 ## The window
 
@@ -26,7 +26,7 @@ tabs.
 
 ## How-to
 
-One page per thing you do with Ecoscribe. Keys are written for Windows (Right Ctrl); on a Mac read Right Command.
+One page per thing you do with Ecoscribe. Keys are written for Linux (Right Ctrl); on a Mac read Right Command.
 
 | Page | What's in it |
 |---|---|

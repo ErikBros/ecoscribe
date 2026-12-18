@@ -1,7 +1,8 @@
-# Ecoscribe: instructions for every Claude session (Windows and Mac)
+# Ecoscribe: instructions for every Claude session (Linux and Mac)
 
-Ecoscribe is one codebase for Windows and macOS. Two Claude sessions work on it: one on Windows
-(merges and runs the Windows desktop/GPU tests), one on the Mac. Erik isn't a programmer: he gets
+Ecoscribe is one codebase for Linux and macOS. Two Claude sessions work on it: one on Linux (Bazzite; merges,
+releases and runs the desktop/GPU tests), one on the Mac. **Windows is frozen at 1.32.0** (decision 0009, owner
+2026-12-18): no Windows builds, tests, releases or tickets; the Windows code stays in the repo untouched. Erik isn't a programmer: he gets
 outcomes in plain words and only real choices (money, publishing, his desktop, what the app does).
 
 **Decisions this app lives by** (one note each in `docs/decisions/`; read a note before changing what it governs,
@@ -17,9 +18,9 @@ and write a new note for a new real decision with the shared `decision-log` skil
 2. **Never stack.** Never branch from another open branch. A follow-up waits until the first PR
    is merged, then starts from the updated main. The `pr-shape` check fails stacked PRs.
 3. **Open the PR as soon as the branch is pushed** (`gh pr create --base main`), even if small.
-4. **Merge only when green:** `unit (windows-latest)`, `unit (macos-15)`, `unit (ubuntu-latest)` and `pr-shape` must pass
-   (GitHub enforces it on `main`, for everyone). The Windows session also runs the local desktop
-   and GPU suites when a PR touches shared code. Merge commits, no squash.
+4. **Merge only when green:** `unit (macos-15)`, `unit (ubuntu-latest)` and `pr-shape` must pass
+   (GitHub enforces it on `main`, for everyone). The Linux session also runs the local desktop
+   and GPU suites when a PR touches shared code (only while the owner is away). Merge commits, no squash.
 5. **Short-lived branches:** merge within the day; branches are deleted on merge. If main moves,
    rebase your one branch, never a pile.
 6. **Nothing goes straight to main.** Tickets are not in this repo: they live in the private ticket store
@@ -35,8 +36,8 @@ and write a new note for a new real decision with the shared `decision-log` skil
    `gh` PR, release and issue text through the Claude Code check), which also refuses pieces copied from a
    ticket. PR bodies follow the outline in AGENTS.md (Public text).
 8. **Parity:** OS-specific work updates `ecoscribe/platform/base.py` + `FEATURES.md` in the same PR
-   (`tests/test_platform_contract.py` checks it); each other platform (Windows, macOS, Linux) gets done,
-   a ticket, or "not needed" with a reason.
+   (`tests/test_platform_contract.py` checks it); the other platform (Linux or macOS) gets done, a ticket, or
+   "not needed" with a reason. Windows always gets "not needed (Windows frozen, 0009)" and no work.
 9. **gh account:** the repo belongs to ErikBros. Use `GH_TOKEN=$(gh auth token --user ErikBros) gh ...`
    per command; never leave `gh auth switch` on the personal account (other sessions are work).
 10. **Design gate.** Any change to how a screen, the pill, a pop-up or a page looks or reads: render
@@ -49,27 +50,24 @@ and write a new note for a new real decision with the shared `decision-log` skil
 11. **User guides.** A PR that changes the window, the pill, the tray or the prompt box updates the guides in
     `docs/` (index: `docs/README.md`) or has a line in its body: `docs: not needed, because <reason>`.
     pr-shape checks it (`tools/docs_check.py`).
-12. **Installs on Erik's PC.** Check `%LOCALAPPDATA%\ecoscribe\meetings.json` before installing or
-    restarting; never during a live meeting (the installer also waits). Builds leave ~0.5 GB installers
-    in the build folder (not in Downloads since dictado-38z): check C: free space before a build, and after an install delete every older Setup without asking
-    (the owner's standing yes, 2026-10-23; the delete goes through the guard's queue).
+12. **Installs on Erik's PC.** Check `~/.local/share/ecoscribe/meetings.json` before installing or
+    restarting; never during a live meeting. Install from the release tarball with `install.sh --no-start`, then
+    start the app with the home folder as its working directory (`systemd-run --user --working-directory=$HOME`), and record it with
+    `python3 tools/record_install.py linux`.
 
 ## Build & test
 
 ```bash
-. tools/winpy.sh                                   # Windows (from WSL): WINPY + APP_W
-wtest "$APP_W\\tests" -q -m "not gpu and not win"   # unit
-wtest "$APP_W\\tests" -q -m gpu                     # GPU (NVIDIA)
-wtest "$APP_W\\tests" -q -m win                     # real desktop, waits for 45 s idle
+python -m pytest -q -m "not gpu and not win"       # unit (Linux)
+python -m pytest -q -m gpu                         # GPU (NVIDIA), only while the owner is away
 npm install && npm run smoke                       # the window's JavaScript (jsdom)
-wpy "$APP_W\\tools\\build.py" --installer          # Windows installer
-wpy "$APP_W\\tools\\build.py" --installer --install  # installer, release gate, install only on all PASS
+python tools/build_linux.py                        # Linux tarball (releases: GitHub linux-release)
 python tools/build_mac.py                          # macOS .app + .dmg (on the Mac; releases: GitHub mac-release)
 tools/mac_check.sh                                 # macOS test suite (on the Mac)
-wpy "$APP_W\\tools\\model_check_bench.py" prep     # speech model check: FLEURS clips into %USERPROFILE%\ecoscribe-bench
-wpy "$APP_W\\tools\\model_check_bench.py" fetch    # its models (no GPU); bench-only Pythons in ecoscribe-bench\venv*
-wpy "$APP_W\\tools\\model_check_bench.py" loop --page <page.html>  # newer models vs large-v3, idle PC only; results stay local
+python3 tools/release.py                           # the release, made from Linux (tools/release.py has the steps)
 ```
+
+Windows (`tools/winpy.sh`, `tools/build.py`, `-m win`) is frozen with decision 0009: don't run or fix it.
 
 **Heavy runs wait until Erik is away.** GPU tests, model comparisons and benches (`tools/*_bench.py`), batch
 jobs: anything that loads the GPU or runs for minutes starts only after 45 s of idle and stops the moment he
@@ -107,7 +105,7 @@ ignored and never tracked here (`tests/test_repo_hygiene.py` checks it). A fresh
 `bd init` (it would push an empty database; the mass-delete guard asks first). See
 https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
 
-## Session start (Windows and Mac)
+## Session start (Linux and Mac)
 
 The first lines of a session are the in-step check (`tools/in_step.py`). Act on them before anything else:
 `bd sync` when tickets aren't synced; merge green PRs (any platform's); on the Mac, build and attach the missing Mac

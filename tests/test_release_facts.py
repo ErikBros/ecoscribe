@@ -65,9 +65,10 @@ def test_offline_means_no_release(monkeypatch):
 
 
 def test_todays_guides_match_v1_31_0():
+    """Since decision 0009 the Windows guide names the frozen 1.32.0 installer, not the latest release's."""
     found = facts.promises(REPO)
-    assert {p.platform for p in found} == {"windows", "mac"}
-    assert any(p.sizes for p in found if p.platform == "windows") and any(p.sizes for p in found if p.platform == "mac")
+    assert {p.platform for p in found} == {"mac"}
+    assert any(p.sizes for p in found if p.platform == "mac")
     assert facts.problems(found, ASSETS) == []
 
 

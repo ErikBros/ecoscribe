@@ -1,3 +1,6 @@
+# FROZEN with Windows at 1.32.0 (docs/decisions/0009-windows-frozen.md): runs only by hand, for a release that
+# has a Windows installer. The notes below describe how it ran while Windows was supported.
+#
 # Speed without a GPU, checked for each new release (dictado-4w7f.3).
 #
 # A GitHub windows-latest machine (4 CPUs, 16 GB, no GPU; free on a public repo) downloads the release's
@@ -11,17 +14,11 @@
 # before a release. By hand: Actions, nogpu-release, Run workflow, with a tag.
 name: nogpu-release
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
         description: "Release tag to install and time (vX.Y.Z)"
         required: true
-  pull_request:
-    paths:
-      - .github/workflows/nogpu-release.yml
-      - tools/nogpu_check.py
 permissions:
   contents: write
 concurrency:

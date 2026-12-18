@@ -14,8 +14,8 @@ spec.loader.exec_module(in_step)
 NOW = datetime(2026, 11, 3, 9, 0, tzinfo=timezone.utc)
 
 
-def rel(version, exe=True, dmg=True, tag=None):
-    assets = ([f"Ecoscribe-Setup-{version}.exe"] if exe else []) + ([f"Ecoscribe-{version}.dmg"] if dmg else [])
+def rel(version, tgz=True, dmg=True, tag=None):
+    assets = ([f"Ecoscribe-{version}-linux-x86_64.tar.gz"] if tgz else []) + ([f"Ecoscribe-{version}.dmg"] if dmg else [])
     return {"tag": tag or f"v{version}", "assets": assets, "draft": False, "prerelease": False}
 
 
@@ -33,40 +33,48 @@ def pr(number, hours_old=2, checks=None, draft=False):
 
 
 def facts(**kw):
-    base = dict(computer="windows", now=NOW, pull_error=None, prs=[], releases=releases(),
-                installed={"installed-windows": "1.25.2 2026-11-03T08:02", "installed-mac": "1.25.2 2026-11-03T08:40",
+    base = dict(computer="linux", now=NOW, pull_error=None, prs=[], releases=releases(),
+                installed={"installed-linux": "1.25.2 2026-11-03T08:02", "installed-mac": "1.25.2 2026-11-03T08:40",
                            "some-other-memory": "unrelated"})
     base.update(kw)
     return in_step.Facts(**base)
 
 
 def test_all_green_is_one_line():
-    assert in_step.lines(facts()) == ["Windows and Mac in step: 1.25.2 on both, tickets synced, nothing waiting."]
+    assert in_step.lines(facts()) == ["Linux and Mac in step: 1.25.2 on both, tickets synced, nothing waiting."]
 
 
 def test_missing_mac_download_names_the_releases_since_the_last_one_that_had_it():
     rs = [rel("1.25.2", dmg=False), rel("1.25.1", dmg=False), rel("1.25.0"), rel("1.24.4", dmg=False)]
     out = in_step.lines(facts(releases=rs))
-    assert "2 releases have no Mac download: v1.25.1, v1.25.2. GitHub builds the Mac one: re-run Actions > mac-release" \
+    assert "2 releases have no Mac download: v1.25.1, v1.25.2. GitHub builds them: re-run Actions > mac-release" \
         " if it failed." in out
     assert not any("1.24.4" in line for line in out)  # older gaps don't matter: updates go to the newest
 
 
-def test_missing_windows_download_and_one_release_wording():
-    out = in_step.lines(facts(releases=[rel("1.25.2", exe=False), rel("1.25.1")]))
-    assert "1 release has no Windows download: v1.25.2." in out
+def test_missing_linux_download_and_one_release_wording():
+    out = in_step.lines(facts(releases=[rel("1.25.2", tgz=False), rel("1.25.1")]))
+    assert "1 release has no Linux download: v1.25.2. GitHub builds them: re-run Actions > linux-release if it failed." in out
+
+
+def test_windows_is_frozen_and_not_counted():
+    """Decision 0009: no Windows .exe since 1.33.0 is expected; Windows installs are not compared."""
+    out = in_step.lines(facts(installed={"installed-linux": "1.25.2 x", "installed-mac": "1.25.2 y",
+                                         "installed-windows": "1.20.0 z"}))
+    assert out == ["Linux and Mac in step: 1.25.2 on both, tickets synced, nothing waiting."]
+    assert not any("Windows" in line for line in out)
 
 
 def test_a_computer_behind_the_newest_release():
-    inst = {"installed-windows": "1.25.2 2026-11-03T08:02", "installed-mac": "1.25.0 2026-10-30T10:00"}
+    inst = {"installed-linux": "1.25.2 2026-11-03T08:02", "installed-mac": "1.25.0 2026-10-30T10:00"}
     out = in_step.lines(facts(installed=inst, computer="mac"))
     assert out == ["Mac (this computer): 1.25.0; newest release 1.25.2."]
 
 
 def test_unrecorded_and_unreleased_versions():
-    out = in_step.lines(facts(installed={"installed-windows": "1.25.3 2026-11-03T08:02"}))
+    out = in_step.lines(facts(installed={"installed-linux": "1.25.3 2026-11-03T08:02"}))
     assert len(out) == 1
-    assert "Windows (this computer): 1.25.3, not released" in out[0]
+    assert "Linux (this computer): 1.25.3, not released" in out[0]
     assert "Mac: no install recorded" in out[0] and "record_install.py" in out[0]
 
 
@@ -108,7 +116,7 @@ def test_never_more_than_five_lines():
     out = in_step.lines(facts(
         stop=["gitleaks is not installed"], pull_error="timed out",
         installed={"installed-mac": "1.25.0 x"},
-        releases=[rel("1.25.2", dmg=False, exe=False), rel("1.25.1")],
+        releases=[rel("1.25.2", dmg=False, tgz=False), rel("1.25.1")],
         prs=[pr(5, checks=[green_check()])], unchecked=["the mass-delete guard (timed out)"]))
     assert len(out) == 5
     assert out[0].startswith("STOP:")
@@ -243,7 +251,7 @@ def test_a_ticket_worked_on_after_the_merge_is_left_alone():
     merged = [merged_pr(244, "Desktop check: paste again, command mode (dictado-cp1, dictado-abc)", "2026-11-03T08:45:00Z")]
     assert in_step.done_tickets(tickets, merged) == []
     assert in_step.lines(facts(tickets=tickets, merged=merged)) == [
-        "Windows and Mac in step: 1.25.2 on both, tickets synced, nothing waiting."]
+        "Linux and Mac in step: 1.25.2 on both, tickets synced, nothing waiting."]
 
 
 def test_several_tickets_and_the_newest_pr_naming_one():

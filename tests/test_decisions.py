@@ -40,8 +40,10 @@ def tracked():
     return out or [p.relative_to(REPO).as_posix() for p in REPO.rglob("*") if p.is_file()]
 
 
-def test_there_are_three_to_eight_notes():
-    assert 3 <= len(notes()) <= 8, [p.name for p in notes()]
+def test_there_are_three_to_twelve_live_notes():
+    """The index loads in every session, so it stays short: superseded notes don't count."""
+    live = [p for p in notes() if "status: superseded" not in p.read_text(encoding="utf-8")]
+    assert 3 <= len(live) <= 12, [p.name for p in live]
 
 
 @pytest.mark.parametrize("path", notes(), ids=lambda p: p.name)

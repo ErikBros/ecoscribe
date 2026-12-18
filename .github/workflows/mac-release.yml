@@ -1,6 +1,6 @@
 # The Mac download, built and signed by GitHub on every release (dictado-trtz.5).
 #
-# Windows publishes a release with the installer (tools/release.py); this run builds Ecoscribe.app on a
+# Linux publishes a release (tools/release.py); this run builds Ecoscribe.app on a
 # GitHub Mac, signs it with the same self-signed "Dictado Local Signing" certificate the Mac uses (macOS
 # ties its permission grants to that certificate, so an update keeps them) and attaches
 # Ecoscribe-<version>.dmg to the release. On a pull request that touches the Mac build it builds and signs
