@@ -9,7 +9,8 @@ Python.
 
 Safety, because a grabbed keyboard depends on this code:
 - Only the separate `--hook` process grabs (HookClient). It writes a heartbeat every second; the app kills a hook
-  that stops beating (BEAT_STALE_S), and the kernel drops the grab and the virtual keyboard with the process.
+  that stops beating (BEAT_STALE_S), and the kernel drops the grab and the virtual keyboard with the process. A wake
+  from sleep starts the silence over: the monotonic clock goes on while the PC suspends and resumes (dictado-8poj).
 - In the app's own process (the fallback when the hook process keeps dying) nothing is grabbed: keys are read only,
   so a frozen app never takes the keyboard with it.
 - A keyboard is grabbed only when none of its keys is down, checked again just before the grab. The desktop counts
@@ -461,7 +462,10 @@ class HookClient(HookThread):
         self.proc = None
         self.mode = "process"
         self._stopping = False
-        self._last_line = time.monotonic()
+        from ...crash import sleep_clock  # here: only the app runs a HookClient; the --hook process stays light
+        self.clock, self.sleep_clock = time.monotonic, sleep_clock()  # sleep_clock: counts sleep too (or None)
+        self._seen: tuple[float, float] | None = None  # (clock, sleep_clock) at the watch's last look
+        self._last_line = self.clock()
 
     def _hook_args(self) -> list[str]:
         a = ["--hook", str(self.toggle_vk), f"{self.keys.max_tap_s}", f"{self.reinstall_s}"]
@@ -493,18 +497,32 @@ class HookClient(HookThread):
         """Kill a hook process that stopped beating: it may hold the keyboard."""
         while not self._stopping:
             time.sleep(0.5)
-            p = self.proc
-            if p is not None and p.poll() is None and time.monotonic() - self._last_line > self.BEAT_STALE_S:
-                log.error("hook process pid=%s silent for %.0f s: killing it (it may hold the keyboard)",
-                          getattr(p, "pid", None), time.monotonic() - self._last_line)
-                try:
-                    p.kill()
-                except Exception:
-                    pass
-                self._last_line = time.monotonic()
+            self._look()
+
+    def _look(self) -> None:
+        """One look of the watch. A stretch in which the PC slept (the sleep clock moved more than BEAT_STALE_S
+        past the awake clock) is no silence: every process stood still and the monotonic clock still went on 6 to
+        7 s while devices suspended and resumed, so the hook was killed at every wake (dictado-8poj)."""
+        now = self.clock()
+        if self.sleep_clock is not None:
+            slept = self.sleep_clock()
+            if self._seen is not None and (slept - self._seen[1]) - (now - self._seen[0]) > self.BEAT_STALE_S:
+                log.info("woke from sleep (%.0f s asleep): the hook process's silence starts over",
+                         (slept - self._seen[1]) - (now - self._seen[0]))
+                self._last_line = now
+            self._seen = (now, slept)
+        p = self.proc
+        if p is not None and p.poll() is None and now - self._last_line > self.BEAT_STALE_S:
+            log.error("hook process pid=%s silent for %.0f s: killing it (it may hold the keyboard)",
+                      getattr(p, "pid", None), now - self._last_line)
+            try:
+                p.kill()
+            except Exception:
+                pass
+            self._last_line = self.clock()
 
     def line(self, raw: bytes) -> None:
-        self._last_line = time.monotonic()
+        self._last_line = self.clock()
         parts = raw.split()
         if len(parts) == 3:
             try:
@@ -530,7 +548,7 @@ class HookClient(HookThread):
             except Exception:
                 log.exception("hook process did not start; keys are read in the app instead")
                 break
-            self._last_line = time.monotonic()
+            self._last_line = self.clock()
             spawned += 1
             log.info("hook process started pid=%s", getattr(self.proc, "pid", None))
             for raw in self.proc.stdout:

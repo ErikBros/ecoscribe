@@ -1,14 +1,15 @@
 # Features by platform
 
-Ecoscribe is one codebase for Windows, macOS and Linux. Most features live in shared code and work on
-Windows and macOS alike; only the OS-specific pieces differ. Linux is the third platform since dictado-hx6s and
+Ecoscribe is one codebase for Linux and macOS. **Windows is frozen at 1.32.0** (decision 0009): its column stays
+as it was, a new row marks it "not needed (Windows frozen, 0009)", and nothing on Windows is tested any more. Most
+features live in shared code; only the OS-specific pieces differ. Linux is the third platform since dictado-hx6s and
 is being built (plan: `docs/plans/linux-port/plan.md`, tickets under dictado-dbae). Rules:
 
 - A pull request that adds or changes a feature updates this file.
 - Something OS-specific goes in `ecoscribe/platform/base.py` **and** the platform table below, with
   each other platform done, a ticket (`dictado-xxx`), or "not needed" with the reason.
 - `tests/test_platform_contract.py` checks the platform table against the code on every test run
-  (and in CI on Windows, macOS and Linux), so it can't drift.
+  (and in CI on macOS and Linux), so it can't drift.
 
 ## Shared features
 
@@ -57,7 +58,7 @@ has a ticket for every Linux piece that isn't done.
 | First-run setup: languages, speech models (both recommended, with download progress), mic test, dictation key, a first dictation, summary; Settings > Run setup again | done | done (checked with a fresh data folder: both models downloaded with a moving bar, the first dictation pasted into the box) |
 | Crash reports, freeze traces, watchdog restart | done | done |
 | Last snapshot before a frozen app is restarted (every thread's stack, log tail, versions, state; reports kept to the newest 20, 50 MB), and a counts-only health check by version in crashes/health.md (starts, crashes, freezes, restarts; no text) (dictado-dhr) | done | check on Mac (shared code; the last snapshot also sends SIGUSR1 for the native dump) |
-| Waking from sleep is no freeze: a stretch in which the PC slept resets the freeze watch with no trace or count, and for 120 s after a wake only stalls over 10 s count (dictado-xuow) | done | not needed yet (no wake freezes seen on the Mac; would compare mach_continuous_time with mach_absolute_time) |
+| Waking from sleep is no freeze: a stretch in which the PC slept resets the freeze watch with no trace or count, and for 120 s after a wake only stalls over 10 s count (dictado-xuow; Linux since dictado-8poj: CLOCK_BOOTTIME next to the monotonic clock, which went on 6 to 7 s during each suspend and resume) | done | check on Mac (dictado-8poj: CLOCK_MONOTONIC, which counts sleep on macOS, next to time.monotonic, which doesn't) |
 | A newer version is out: once a day the app asks GitHub for the latest release (no account, errors silent), Home shows it with Download (the release page: .exe and .dmg) and ×; Settings > Check for new versions (updates.py) | done (dictado-cjk) | done (shared code; only releases with a .dmg are announced, dictado-6gr) |
 | Dictation recovered after a crash | done | done (real crash mid-dictation: back in History, not pasted) |
 | Home crash card, Settings > Troubleshooting | done | done (real SIGSEGV of the installed app: report, restart, card) |
@@ -105,7 +106,7 @@ has a ticket for every Linux piece that isn't done.
 | Settings saved -> restart signal | done | done | done (a Unix socket, like macOS) |
 | Window buttons -> background app (commands) | done | done | done (a Unix socket, like macOS) |
 | Watchdog: watch, restart, kill a frozen app | done | done | done (pids, SIGKILL, a SIGUSR1 stack snapshot first, like macOS) |
-| A frozen app can't lag the computer's input | done (hooks in their own process) | not needed: macOS times out a stuck event tap by itself | done (dictado-dbae.3: the grab lives in its own --hook process that beats every second; the app kills it after 3 s of silence, which ends the grab, and starts a new one) |
+| A frozen app can't lag the computer's input | done (hooks in their own process) | not needed: macOS times out a stuck event tap by itself | done (dictado-dbae.3: the grab lives in its own --hook process that beats every second; the app kills it after 3 s of silence, which ends the grab, and starts a new one; a wake from sleep starts the silence over, dictado-8poj) |
 | Speakers + Remember voices (add-on) | done (Ecoscribe Speakers; the old Dictado Speakers still found) | done (Ecoscribe Speakers.app, the old Dictado Speakers.app still found; pyannote on the Apple GPU, same results as CPU, 2x faster) | done (Ecoscribe Speakers for Linux: a tarball whose install.sh copies it to ~/.local/share/ecoscribe-speakers; pyannote on CUDA, NVIDIA driver 580 or newer, else the CPU) |
 | Speakers pass during a call (when the GPU has room) | done (runs next to a recording call when the NVIDIA GPU has 3 GB free; else after the call) | done (dictado-692: runs next to a recording call when 6 GB of memory are free, which the Apple GPU shares; else after the call. Measured: live chunks stay far ahead of the call) | done (nvidia-smi free memory >= 3 GB, as Windows; dictado-dbae.12) |
 | Claude app connection (MCP) | done | done (~/Library/Application Support/Claude) | done (~/.config/Claude) |

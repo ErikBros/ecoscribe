@@ -6,7 +6,7 @@ never depends on what. It names only things that rarely change. The why behind e
 
 ## What it is
 
-A tray app for Windows and macOS. A dictation key records the microphone, a local Whisper model turns speech into
+A tray app for Linux and macOS (Windows frozen at 1.32.0, note 0009). A dictation key records the microphone, a local Whisper model turns speech into
 text, and the text is pasted into whatever window has focus. It also records calls (the mic and the computer's
 audio) and writes a transcript per meeting. Everything runs on the user's computer (note 0002).
 

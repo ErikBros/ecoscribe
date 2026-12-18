@@ -105,17 +105,19 @@ bd close <id>         # Complete work
 
 > **Standard process:** see CLAUDE.md, "How we work". One ticket = one branch from main = one PR, never stacked; main only changes through green PRs.
 
-## Windows and Mac in step
+## Linux and Mac in step
 
 - `python3 tools/in_step.py` runs at every session start (SessionStart hook): tickets pulled, green or
-  day-old PRs, releases missing the `.dmg` or `.exe`, installed versions on both computers, safety
+  day-old PRs, releases missing the `.dmg` or the Linux tarball, installed versions on both computers, safety
   (git hooks, gitleaks, local names file, mass-delete guard, private tickets repo). A `STOP:` line comes first: fix it.
-- `python3 tools/release.py X.Y.Z --notes FILE` is the release step on both computers (`--dry-run` shows the commands).
+- Windows is frozen at 1.32.0 ([decision 0009](docs/decisions/0009-windows-frozen.md)): no Windows build, test or
+  release, and no "Windows download" tickets. The Windows code stays, untested.
+- `python3 tools/release.py X.Y.Z` is the release step on both computers (`--dry-run` shows the commands).
   It closes the notes with a **Guides for this version** section pinned to that release (the pages the app's Help opens).
-  Windows creates the release with the installer; GitHub's `mac-release` run (`.github/workflows/mac-release.yml`)
-  then builds, signs and attaches the `.dmg` (about 20 minutes). If that run fails, re-run it in Actions, or build on
+  Linux creates the release with no file; GitHub's `linux-release` run attaches the tarball (about 15 minutes) and
+  its `mac-release` run (`.github/workflows/mac-release.yml`) builds, signs and attaches the `.dmg` (about 20 minutes). If that run fails, re-run it in Actions, or build on
   the Mac and upload with `tools/release.py --platform mac`.
-- Speed without a GPU, per release: GitHub's `nogpu-release` run (`.github/workflows/nogpu-release.yml`,
+- Speed without a GPU (frozen with Windows, runs only by hand): GitHub's `nogpu-release` run (`.github/workflows/nogpu-release.yml`,
   `tools/nogpu_check.py`) puts each new release's installer on a windows-latest machine (4 CPUs, no GPU),
   times the installed `Ecoscribe.exe --transcribe` on the invented 5 s clip `tests/fixtures/en_fox.wav` (the
   first run, which fetches the model, apart), adds that time to the notes just above the guides, and fails over
@@ -123,8 +125,7 @@ bd close <id>         # Complete work
 - The guides promise only what is downloadable: `python3 tools/release_facts.py` (and
   `tests/test_release_facts.py`, so the release gate's unit tests) checks each download README.md and `docs/` name,
   and each size they state, against the latest GitHub release (skipped in CI and offline).
-- After an install: Windows records it itself (`tools/build.py --installer --install`); on the Mac run
-  `python3 tools/record_install.py mac` (`build_mac.py` builds but doesn't install).
+- After an install: `python3 tools/record_install.py linux` (or `mac`; `build_mac.py` builds but doesn't install).
 
 ## Words on screen
 
