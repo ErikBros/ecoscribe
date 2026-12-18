@@ -17,7 +17,8 @@ EMPTY = {"meeting": None, "job": None, "queue": []}
 
 def test_view_elapsed_and_live_line():
     v = meetui.meeting_view(st(), now=T0.timestamp() + 12 * 60 + 4, line="hej och välkomna")
-    assert v == {"label": "Taking notes 12:04", "short": "12:04", "line": "hej och välkomna", "busy": False}
+    assert v == {"label": "Taking notes 12:04", "short": "12:04", "line": "hej och välkomna", "busy": False,
+                 "never": "Never for Teams"}
     v = meetui.meeting_view(st(), now=T0.timestamp() + 3600 + 65, line=None)
     assert v["label"] == "Taking notes 1:01:05" and v["line"] == ""
 
@@ -99,7 +100,7 @@ def test_prompt_texts_and_timeout():
     p = meetui.Prompt("start", "msteams", "sv", opened_at=100.0)
     assert p.title == "Are you in a meeting? Take notes?"
     assert p.question == "Teams is using the mic. Language:"
-    assert p.buttons == [("Take notes", "transcribir"), ("Not now", "ahora_no")]
+    assert p.buttons == [("Take notes", "transcribir"), ("Not now", "ahora_no"), ("Never for Teams", "nunca")]
     assert p.expired(109.9) is None
     assert p.expired(110.0) == "ahora_no"  # no answer in 10 s = Not now (t0u.21)
     assert p.countdown(100.0) == 10 and p.countdown(105.5) == 5 and p.countdown(109.9) == 1
@@ -311,3 +312,36 @@ def test_every_box_counts_down_on_what_its_timeout_does():
     assert d.button_text("hide", 3.2) == "Close (12)" and d.button_text("abrir", 3.2) == "Open"
     n = meetui.Prompt("nomic", "Zone Vibe 100", None, opened_at=0.0)
     assert n.button_text("hide", 0.0) == "Close (15)" and n.button_text("mic", 0.0) == "Check the mic"
+
+
+# ---------- dictado-p49p.5: Never for <App> ----------
+def _browser_names():
+    from ecoscribe import detect
+    from ecoscribe.platform.linux.detect import BROWSER_APPS as LINUX
+    from ecoscribe.platform.macos.detect import BROWSER_APPS as MAC
+    assert LINUX | MAC <= detect.ANY_BROWSER  # a browser a reader names is never offered Never for <App>
+    return sorted(set(detect.BROWSERS) | LINUX | MAC)
+
+
+def test_start_box_has_never_for_the_app_as_a_third_button():
+    p = meetui.Prompt("start", "signal", "sv", opened_at=100.0)
+    assert p.buttons == [("Take notes", "transcribir"), ("Not now", "ahora_no"), ("Never for Signal", "nunca")]
+    assert p.timeout_choice == "ahora_no" and p.expired(110.0) == "ahora_no"  # no answer is still Not now
+    assert p.button_text("ahora_no", 103.2) == "Not now (7)"
+    assert p.button_text("nunca", 103.2) == "Never for Signal"  # the countdown stays on Not now
+    assert meetui.Prompt("start", "whatsappdesktop", "sv", 0.0).buttons[2] == ("Never for WhatsApp", "nunca")
+
+
+def test_start_box_without_a_known_app_or_from_a_browser_has_two_buttons():
+    two = [("Take notes", "transcribir"), ("Not now", "ahora_no")]
+    assert meetui.Prompt("start", None, "sv", 0.0).buttons == two
+    for b in _browser_names():
+        assert meetui.Prompt("start", b, "sv", 0.0).buttons == two, b
+        assert meetui.never_label(b) is None, b
+    assert meetui.never_label(None) is None and meetui.never_label("") is None
+    assert meetui.never_label("slack") == "Never for Slack"
+
+
+def test_only_the_start_box_gets_the_never_button():
+    for kind in ("end?", "done", "failed", "summary", "todos", "nomic", "cmdoff"):
+        assert "nunca" not in [c for _l, c in meetui.Prompt(kind, "signal", None, 0.0).buttons], kind

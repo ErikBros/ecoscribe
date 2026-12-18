@@ -20,8 +20,10 @@ computer's sound). Everything stays on your computer.
 ## Taking notes in a call
 
 - When a call app takes the mic (Teams, Slack, Zoom, Meet, Discord, Signal, Telegram, Webex...), a box asks **"Are you
-  in a meeting? Take notes?"** with the app's name and a language chip. **Take notes** starts; **Not now** counts down
-  10 seconds and is what happens if you ignore it.
+  in a meeting? Take notes?"** with the app's name and a language chip, and three buttons. **Take notes** starts;
+  **Not now** counts down 10 seconds and is what happens if you ignore it; **Never for <App>** (Never for Signal, say)
+  records nothing and puts the app on Never record (below), so its calls never ask again. A call in a browser has no
+  third button: use a word from its window title instead.
 - **Settings > Meetings > When a call starts:** *Ask* (default), *Start by itself*, or *Don't detect*.
 - **Settings > Meetings > Never record:** calls you never want recorded, and no box asking about them.
   - **Apps:** pick one under **Add an app** (Signal or WhatsApp for personal calls, say), and its calls never
@@ -30,6 +32,7 @@ computer's sound). Everything stays on your computer.
     installed as its own app window). With that window open, the browser's mic and sound alone don't count as a
     call. A Meet, Zoom or Teams tab still does.
   - **×** on a chip takes it off the list, then **Save**.
+  - An app you blocked with **Never for <App>** (on the box or on the meeting pill) shows here too.
 - **By hand:** Home > **Record a meeting**, the Meetings tab > **Record meeting**, or the tray icon > *Transcribe meeting
   now* / *Stop meeting*.
 - **While the last meeting is saving** ("Saving the meeting"), **Record meeting** still works: the new call records
@@ -45,7 +48,11 @@ computer's sound). Everything stays on your computer.
 
 ### While it records
 
-- **The meeting pill:** a small chip with a recording dot and the timer. Put the mouse on it to see the latest line.
+- **The meeting pill:** a small chip with a recording dot and the timer. Put the mouse on it to open it: the timer, the
+  latest line and, for a call from an app (not a browser), a **Never for <App>** button on the right (on Linux; the Mac
+  gets it later). That button stops the recording at once and throws it away (no transcript), and the app's calls
+  never record again: handy with *Start by itself*, when no box asks first. Settings > Meetings > Never record lists
+  the app, and × there takes it off.
 - **Move it:** drag the chip where you want it; it stays there next time, for the dictating pill too. Double-click puts
   it back.
 - **The Meetings tab** shows the live transcript (**Watch live**), the language, and **Stop**.

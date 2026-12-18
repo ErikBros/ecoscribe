@@ -227,6 +227,8 @@ class Overlay:
         self._hover = False
         self._left_at: float | None = None  # when a leave came that hasn't counted yet (LEAVE_GRACE)
         self._down = False
+        self.on_never = None  # (view) -> None: the open chip's Never for <App> button (dictado-p49p.5), set by __main__
+        self._never_press = False  # the button is down on that button
 
     def remember_at(self, path) -> None:
         self._spot_path = path
@@ -284,9 +286,32 @@ class Overlay:
             return
         elif kind == "press":
             self._down = True
+            self._never_press = self._on_never_button(self._cursor())
         elif kind == "release":
             self._down = False
+            pressed, self._never_press = self._never_press, False
+            if pressed and not self._drag.moving and self._on_never_button(self._cursor()):
+                self._drag.cancel()  # a button click: no drop, and never half of the double-click that resets the spot
+                self._step(time.monotonic())
+                self._never(dict(self.meeting))
+                return
         self._step(time.monotonic())
+
+    def _on_never_button(self, cursor) -> bool:
+        """Is the mouse on the open chip's Never for <App> button? The same logical-px box the picture drew."""
+        box = art.never_box(self.meeting) if self.open and self.mode == "hidden" else None
+        if box is None or not self._anchor or not cursor:
+            return False
+        x, y = self._origin()
+        x0, y0, x1, y1 = box
+        return x + art.M + x0 <= cursor[0] <= x + art.M + x1 and y + art.M + y0 <= cursor[1] <= y + art.M + y1
+
+    def _never(self, view: dict) -> None:
+        if self.on_never is not None:
+            try:
+                self.on_never(view)
+            except Exception:
+                log.exception("Never for this app failed")
 
     def _cursor(self) -> tuple[int, int]:
         p = qt()[1].QCursor.pos()
@@ -322,7 +347,7 @@ class Overlay:
 
     # --- the meeting layer ---
     def _meeting_pill(self, view: dict) -> None:
-        key = (view["label"], view["line"], view["busy"], self.open)
+        key = (view["label"], view["line"], view["busy"], view.get("never"), self.open)
         if key == self._drawn:
             return
         self._present(art.meeting_open(view) if self.open else art.meeting_chip(view))

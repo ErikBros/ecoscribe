@@ -835,3 +835,59 @@ def test_quit_keeps_a_put_off_save_waiting_for_an_idle_pc(tmp_path):
     assert sp.alive() == []
     st = meetings.read_state(tmp_path / "data")
     assert st["queue"] == [] and st["later"] == [str(d)]
+
+
+# ---------- dictado-p49p.5: Never for <App> on the meeting chip throws the recording away ----------
+def test_discard_meeting_throws_the_recording_away(tmp_path):
+    c, sp, ev, _ = make(tmp_path)
+    d = c.start_meeting("sv", app="signal")
+    proc = sp.procs[-1]
+    (d / "audio").mkdir(exist_ok=True)
+    (d / "audio" / "mix.flac").write_bytes(b"x" * 10)  # something recorded already
+    assert c.discard_meeting(d) is True
+    assert proc.killed and proc.poll() is not None  # ended and reaped
+    assert not d.exists()
+    st = c.state()
+    assert st["meeting"] is None and st["job"] is None and st["queue"] == [] and st["next_meeting"] is None
+    for _ in range(3):
+        c.poll()
+    assert not d.exists() and len(sp.procs) == 1  # no transcript job, nothing came back
+    again = meetings.Controller(tmp_path / "data", c_cfg(tmp_path), spawn=sp, stop_event=Event(),
+                                attach=lambda pid: None, speakers_ok=lambda: False, gpu_taken=lambda pids=(): None)
+    assert again.state()["meeting"] is None and again.state()["queue"] == [] and len(sp.procs) == 1
+
+
+def c_cfg(tmp_path):
+    cfg = Config()
+    cfg.transcribe.root = str(tmp_path / "tr")
+    return cfg
+
+
+def test_discard_meeting_leaves_a_saving_meeting_alone(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    d = c.start_meeting("sv", app="signal")
+    c.stop_meeting()
+    assert c.discard_meeting(d) is False
+    assert d.exists() and not sp.procs[-1].killed and c.state()["meeting"]["status"] == "stopping"
+
+
+def test_discard_meeting_only_the_one_the_chip_showed(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    d = c.start_meeting("sv", app="slack")
+    assert c.discard_meeting(tmp_path / "tr" / "another-meeting") is False
+    assert d.exists() and not sp.procs[-1].killed and c.state()["meeting"]["status"] == "recording"
+    c.stop_meeting()
+    finish(sp.procs[-1], d)
+    c.poll()
+    assert c.discard_meeting(d) is False  # nothing records now
+
+
+def test_discard_meeting_keeps_the_queue_as_it_was(tmp_path):
+    c, sp, _, _ = make(tmp_path)
+    a = c.enqueue_file(audio(tmp_path, "a.m4a"), "sv")  # a file job runs ...
+    d = c.start_meeting("sv", app="signal")  # ... the call kills it and puts it back at the front
+    assert c.state()["queue"] == [str(a)]
+    assert c.discard_meeting(d) is True
+    assert c.state()["queue"] == [str(a)] and a.exists()
+    c.poll()  # the job runs again, as after any meeting
+    assert c.state()["job"]["dir"] == str(a) and not d.exists()

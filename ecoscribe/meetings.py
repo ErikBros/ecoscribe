@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import threading
 import time
 from datetime import datetime
@@ -276,6 +277,31 @@ class Controller:
             self.meeting["stopping"] = True
             log.info("meeting stop requested %s", d)
             self._publish()
+
+    def discard_meeting(self, expected: Path | str | None = None) -> bool:
+        """Never for <App> on the meeting chip (dictado-p49p.5): the recording meeting ends now and is thrown away,
+        its worker killed, its session folder removed, no transcript. Only while it records, and only the meeting in
+        `expected` (the one the chip showed) when given; a saving one keeps its save. The queue stays as it was.
+        True when something was thrown away."""
+        with self._lock:
+            m = self.meeting
+            if m is None or m["stopping"] or (expected is not None and Path(expected) != Path(m["dir"])):
+                return False
+            d = m["dir"]
+            log.info("meeting thrown away by the user %s", d)
+            self._kill(m["proc"])
+            self.meeting = None
+            self._stop_ev.reset()
+            try:
+                sessions.delete(d)
+            except OSError:
+                log.exception("could not remove %s", d)
+                shutil.rmtree(d, ignore_errors=True)
+            if self.next_meeting is not None:  # never while one records; kept as stop_meeting's reap would
+                nm, self.next_meeting = self.next_meeting, None
+                self._spawn_meeting(nm["dir"], nm["lang"], nm["app"])
+            self._publish()
+            return True
 
     def save_later(self) -> bool:
         """The user stops a meeting's save (dictado-gzc3): its final pass ends now and runs again on its own

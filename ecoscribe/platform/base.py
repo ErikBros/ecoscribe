@@ -90,6 +90,16 @@ CAPABILITIES: dict[str, dict] = {
         "macos": "ecoscribe.platform.macos.shell:Overlay",  # Overlay.remember_at, _pill_mouse; meetui.Drag (dictado-8dy)
         "linux": "ecoscribe.platform.linux.shell:Overlay",
     },
+    "Never for <App> on the call start box (Ask mode): a third button puts the app on Settings > Meetings > Never record": {  # dictado-p49p.5
+        "windows": ("not_needed", "Windows frozen, 0009"),
+        "macos": "ecoscribe.platform.macos.shell:PromptWindow",  # draws every button of meetui.Prompt; width from all labels
+        "linux": "ecoscribe.platform.linux.shell:PromptWindow,_PromptBox",
+    },
+    "Never for <App> on the open meeting chip (Start by itself): stops the recording, throws it away, the app never records again": {  # dictado-p49p.5
+        "windows": ("not_needed", "Windows frozen, 0009"),
+        "macos": ("ticket", "dictado-p49p.7"),  # the Mac draws its chip natively
+        "linux": "ecoscribe.platform.linux.shell:Overlay",  # Overlay.on_never, pillart.never_box; __main__.never_action
+    },
     "Which mic and output a call app uses (the meeting follows the call, the page shows it)": {  # dictado-s1a, 297, c7v
         "windows": "ecoscribe.platform.windows.audio_route:call_devices,sessions",  # each app's audio session per device
         "macos": "ecoscribe.platform.macos.audio_route:call_devices,sessions",  # each process object's devices (dictado-7bw)

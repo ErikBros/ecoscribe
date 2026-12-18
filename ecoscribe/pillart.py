@@ -276,14 +276,47 @@ def meeting_chip(view: dict) -> Image.Image:
     return a.done()
 
 
+NEVER_SIZE, NEVER_PAD, NEVER_H, NEVER_END = 12.5, 14, 30, 10  # the open chip's Never for <App> button (dictado-p49p.5)
+LINE_GAP = 8  # the live line stops this far left of the button
+
+
+def never_box(view: dict | None) -> tuple[float, float, float, float] | None:
+    """The open chip's "Never for <App>" button as (left, top, right, bottom) in logical px within the pill (0, 0 is
+    the pill's top left, not the shadow's): what meeting_open draws and what a click is tested against. None when the
+    view has no button (no app, a browser, Saving...)."""
+    if not view or not view.get("never") or view.get("busy"):
+        return None
+    bw = measure(view["never"], NEVER_SIZE, 700) + 2 * NEVER_PAD
+    w = MW + round(bw) + 12
+    x1, mid = w - NEVER_END, MH / 2
+    return x1 - bw, mid - NEVER_H / 2, x1, mid + NEVER_H / 2
+
+
+def _fit_left(text: str, size: float, room: float) -> str:
+    """The newest words of `text` that fit `room` px, cut on the left with an ellipsis."""
+    if measure(text, size) <= room:
+        return text
+    text = text.lstrip("…")
+    while text and measure("…" + text, size) > room:
+        text = text.split(" ", 1)[1] if " " in text else text[1:]
+    return "…" + text
+
+
 def meeting_open(view: dict) -> Image.Image:
-    """The chip opened by the mouse: the label and the latest live line."""
-    a = Art(MW, MH, MH / 2)
+    """The chip opened by the mouse: the label and the latest live line; while a call from a known app records, a
+    "Never for <App>" button on the right (dictado-p49p.5), the pill wider by the button."""
+    box = never_box(view)
     r = MH / 2
+    a = Art(MW if box is None else round(box[2]) + NEVER_END, MH, r)
     a.dot(24, r, 6, P.AEGEAN_SOFT if view["busy"] else P.TILE)
     if view["line"]:
+        line = view["line"] if box is None else _fit_left(view["line"], 13, box[0] - LINE_GAP - 42)
         a.text(42, 18, view["label"], P.PAPER, 13.5, 700)
-        a.text(42, 38, view["line"], P.LINE, 13)
+        a.text(42, 38, line, P.LINE, 13)
     else:
         a.text(42, r, view["label"], P.PAPER, 14.5)
+    if box is not None:
+        x0, y0, x1, y1 = box
+        a.rrect(x0, y0, x1, y1, NEVER_H / 2, fill=P.PILL_OFF)  # the start box's quiet button grey
+        a.text((x0 + x1) / 2, r, view["never"], P.PAPER, NEVER_SIZE, 700, anchor="mm")
     return a.done()

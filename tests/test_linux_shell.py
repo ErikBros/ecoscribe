@@ -175,3 +175,113 @@ def test_pill_window_is_logical_size_at_125_percent(root):
     assert all(abs(a - b) <= 3 for a, b in zip(shell.logical(big), img.size))  # text measures a hair wider when drawn larger
     q = shell.qimage(big)
     assert q.devicePixelRatio() == 1.25 and q.width() == big.width
+
+
+# ---------- dictado-p49p.5: the open chip's Never for <App> button ----------
+NEVER_VIEW = {"label": "Taking notes 2:14", "short": "2:14", "line": "…so the release can wait until Monday",
+              "busy": False, "never": "Never for Signal"}
+
+
+def _open_chip(root, monkeypatch, tmp_path, view=NEVER_VIEW):
+    from ecoscribe.platform.linux import shell
+    o = shell.Overlay(root)
+    o.remember_at(tmp_path / "pill.json")
+    o._spot = (700, 700)  # a spot the user picked: a double-click would put the pill back
+    fired = []
+    o.on_never = fired.append
+    o.set_meeting(dict(view))
+    pump(root)
+    pos = {"p": None}
+    x, y = o._origin()
+    pos["p"] = (x + shell.art.M + 12, y + shell.art.M + 12)
+    monkeypatch.setattr(o, "_cursor", lambda: pos["p"])
+    o._on_mouse("enter", None)
+    o.tick()
+    assert o.open
+    return o, pos, fired
+
+
+def _button_centre(o):
+    from ecoscribe.platform.linux import shell
+    x, y = o._origin()
+    x0, y0, x1, y1 = shell.art.never_box(o.meeting)
+    return round(x + shell.art.M + (x0 + x1) / 2), round(y + shell.art.M + (y0 + y1) / 2)
+
+
+def _click(o, pos, at):
+    pos["p"] = at
+    o._on_mouse("move", None)
+    o._on_mouse("press", None)
+    o._on_mouse("release", None)
+
+
+def test_a_click_on_the_never_button_runs_it_once(root, monkeypatch, tmp_path):
+    o, pos, fired = _open_chip(root, monkeypatch, tmp_path)
+    _click(o, pos, _button_centre(o))
+    assert len(fired) == 1 and fired[0]["never"] == "Never for Signal"
+
+
+def test_a_click_elsewhere_on_the_open_chip_does_not(root, monkeypatch, tmp_path):
+    from ecoscribe.platform.linux import shell
+    o, pos, fired = _open_chip(root, monkeypatch, tmp_path)
+    x, y = o._origin()
+    _click(o, pos, (x + shell.art.M + 60, y + shell.art.M + 20))  # on the label
+    bx, by = _button_centre(o)
+    x0 = x + shell.art.M + shell.art.never_box(o.meeting)[0]
+    _click(o, pos, (round(x0) - 4, by))  # just left of the button
+    assert fired == []
+
+
+def test_a_drag_that_starts_on_the_button_moves_the_pill_and_does_not_run_it(root, monkeypatch, tmp_path):
+    o, pos, fired = _open_chip(root, monkeypatch, tmp_path)
+    bx, by = _button_centre(o)
+    pos["p"] = (bx, by)
+    o._on_mouse("move", None)
+    o._on_mouse("press", None)
+    pos["p"] = (bx - 150, by - 80)
+    o._on_mouse("move", None)
+    o._on_mouse("release", None)
+    assert fired == [] and o._spot not in (None, (700, 700))
+    assert (tmp_path / "pill.json").exists()
+
+
+def test_button_clicks_never_count_toward_the_double_click(root, monkeypatch, tmp_path):
+    from ecoscribe.platform.linux import shell
+    o, pos, fired = _open_chip(root, monkeypatch, tmp_path)
+    x, y = o._origin()
+    chip = (x + shell.art.M + 60, y + shell.art.M + 20)
+    _click(o, pos, chip)
+    _click(o, pos, _button_centre(o))  # chip, then button, fast: no reset
+    _click(o, pos, _button_centre(o))  # button, button
+    _click(o, pos, chip)  # button, then chip
+    assert o._spot == (700, 700) and len(fired) == 2
+    _click(o, pos, chip)  # two clicks on the chip itself still reset it
+    assert o._spot is None
+
+
+def test_the_never_button_click_at_125_percent(root, monkeypatch, tmp_path):
+    from ecoscribe.platform.linux import shell
+    shell.art.set_scale(1.25)
+    try:
+        o, pos, fired = _open_chip(root, monkeypatch, tmp_path)
+        assert o.win.image.devicePixelRatio() == 1.25
+        _click(o, pos, _button_centre(o))
+        x, y = o._origin()
+        x0, y0, x1, y1 = shell.art.never_box(o.meeting)
+        _click(o, pos, (round(x + shell.art.M + x1) + 4, round(y + shell.art.M + (y0 + y1) / 2)))  # right of it
+        assert len(fired) == 1
+    finally:
+        shell.art.set_scale(1)
+
+
+def test_no_never_button_no_click(root, monkeypatch, tmp_path):
+    view = {k: v for k, v in NEVER_VIEW.items() if k != "never"}
+    o, pos, fired = _open_chip(root, monkeypatch, tmp_path, view=view)
+    x, y = o._origin()
+    _click(o, pos, (x + shell_m() + o.w - 40, y + shell_m() + 28))
+    assert fired == []
+
+
+def shell_m():
+    from ecoscribe.platform.linux import shell
+    return shell.art.M

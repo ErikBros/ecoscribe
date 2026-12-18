@@ -243,3 +243,38 @@ def load(path: Path | None) -> Config:
     from . import hotkeys  # lone keys (KEYS) or combos like "ctrl+l"
     cfg.hotkey.key = hotkeys.normalize(cfg.hotkey.key)  # raises ValueError with the reason
     return cfg
+
+
+def word_list(raw, lower: bool = False, most: int = 40, longest: int = 60) -> list[str]:
+    """A Never record list (dictado-p49p.3): trimmed, no blanks or repeats, capped. ValueError on a value that isn't
+    a list. Settings' Save and the Never for <App> button (dictado-p49p.5) both write it in this form."""
+    if not isinstance(raw, list):
+        raise ValueError("list")
+    out: list[str] = []
+    for x in raw:
+        w = " ".join(str(x or "").split())[:longest]
+        w = w.lower() if lower else w
+        if w and w.lower() not in (o.lower() for o in out):
+            out.append(w)
+    return out[:most]
+
+
+def add_never_app(path: Path, app: str) -> list[str] | None:
+    """dictado-p49p.5: put one app on [meetings] not_call_apps in the config file at `path` (the list Settings >
+    Meetings > Never record shows), lower case and once; an app the list already matches (as the detector matches
+    it) or a blank adds nothing. Returns the list as saved, or None when the file couldn't be read or written
+    (logged, never raised: a button press must not crash the app)."""
+    from . import detect, tomlw
+    try:
+        cfg = load(path)
+        apps = word_list(list(cfg.meetings.not_call_apps), lower=True)
+        name = " ".join(str(app or "").split()).lower()
+        if name and not detect.is_never(name, apps):
+            apps = word_list(apps + [name], lower=True)
+        if apps != cfg.meetings.not_call_apps:
+            cfg.meetings.not_call_apps = apps
+            tomlw.save(cfg, Path(path))
+        return apps
+    except Exception:
+        log.exception("never-record list not saved")
+        return None

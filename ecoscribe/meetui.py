@@ -46,6 +46,21 @@ def app_name(app: str | None) -> str:
     return app.capitalize()
 
 
+def _browser(app: str) -> bool:
+    """A browser on any OS the detector knows: its calls are told apart by window titles, never by the app."""
+    from . import detect
+    return app in detect.BROWSERS or app in detect.ANY_BROWSER
+
+
+def never_label(app: str | None) -> str | None:
+    """dictado-p49p.5: "Never for Signal", the button that puts a call's app on the never-record list ([meetings]
+    not_call_apps). None for an unknown app or a browser: blocking Chrome would block every browser meeting (the
+    Settings title words cover those)."""
+    if not app or _browser(app):
+        return None
+    return f"Never for {app_name(app)}"
+
+
 def _elapsed(started: str | None, now: float) -> str:
     try:
         secs = max(0, int(now - datetime.fromisoformat(started).timestamp()))
@@ -66,7 +81,10 @@ def meeting_view(state: dict, now: float, line: str | None, width: int = 44) -> 
     if len(line) > width:
         line = "…" + line[-(width - 1):].lstrip()
     t = _elapsed(m.get("started"), now)
-    return {"label": f"Taking notes {t}", "short": t, "line": line, "busy": False}
+    view = {"label": f"Taking notes {t}", "short": t, "line": line, "busy": False}
+    if never := never_label(m.get("app")):  # dictado-p49p.5: the open chip's button, while a known app's call records
+        view["never"] = never
+    return view
 
 
 HOVER_MARGIN = 8
@@ -128,6 +146,10 @@ class Drag:
     @property
     def held(self) -> bool:
         return self.press is not None
+
+    def cancel(self) -> None:
+        """The press was a click on a button inside the pill (dictado-p49p.5): neither a drag nor half a double-click."""
+        self.press, self.moving, self._click = None, False, -1.0
 
     def step(self, now: float, cursor, down: bool, over: bool, spot):
         pressed, released = down and not self._down, self._down and not down
@@ -297,6 +319,8 @@ class Prompt:
         if kind == "start":
             self.title, self.question = "Are you in a meeting? Take notes?", f"{app_name(app)} is using the mic. Language:"
             self.buttons = [("Take notes", "transcribir"), ("Not now", "ahora_no")]
+            if never := never_label(app):  # dictado-p49p.5: a third button, the app on the never-record list
+                self.buttons.append((never, "nunca"))
         elif kind == "end?":
             self.title, self.question = "Did the meeting end?", "Nothing has been heard for a while."
             self.buttons = [("Stop", "parar"), ("Keep going", "seguir")]

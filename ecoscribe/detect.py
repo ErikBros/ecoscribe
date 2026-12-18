@@ -20,6 +20,9 @@ from dataclasses import dataclass
 CALL_APPS = {"msteams", "ms-teams", "teams", "slack", "zoom", "discord", "signal", "telegram", "webex",
              "ciscocollabhost", "whatsapp"}
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera"}
+# Every browser any OS's reader names (platform/*/detect.py BROWSER_APPS; tests/test_ui_meeting.py keeps it complete):
+# Never for <App> is never offered for one (dictado-p49p.5), on any OS
+ANY_BROWSER = BROWSERS | {"chromium", "vivaldi", "zen", "librewolf", "safari", "arc"}
 MEETING_TITLE = re.compile(r"\bMeet\b|Zoom|Microsoft Teams|Whereby|Jitsi|Google Meet|Huddle", re.I)
 # dictado-4ar: a Google Meet tab is titled "Meet - <event> - <browser>"; an instant meeting shows only its code
 MEET_TAB = re.compile(r"^(?:\(\d+\)\s*)?Meet\s+[-\u2013\u2014]\s+(.+)$")
