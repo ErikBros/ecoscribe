@@ -251,6 +251,22 @@ def test_freeze_watch_main_thread_still_stuck_after_a_pc_stall_is_a_freeze(tmp_p
     assert crash.health(tmp_path)["2.0.0"]["freezes"] == 1
 
 
+def test_freeze_watch_looks_a_few_ms_late_still_report_a_freeze(tmp_path):
+    """On a real PC every look comes a few ms late. With the main thread stuck and the app idle, that is a freeze;
+    only a look more than the limit late counts as the whole app pausing."""
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.005)] * 5)
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+
+
+def test_freeze_watch_look_just_under_the_limit_late_still_reports_a_freeze(tmp_path):
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.0), _move(t, 3.9)])  # the second look 2.9 s late: not a pause of the whole app
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+
+
 def test_freeze_watch_late_look_while_the_app_burns_cpu_is_a_freeze(tmp_path):
     """A main thread holding the GIL in a long native call also keeps the watch thread from looking, but the app
     used the CPU the whole time: that is the app's own freeze."""
