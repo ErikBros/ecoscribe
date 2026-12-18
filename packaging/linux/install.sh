@@ -9,7 +9,8 @@
 # --wait PID: the running app that started this update; waits for it to end (at most 120 s).
 # Before the `current` link moves, the new build must reach the system's sound (`Ecoscribe --audio-check`,
 # dictado-diun): a build that can't open a mic is not installed and the version before stays in use (exit 4).
-# --skip-audio-check: for a computer with no sound server at all.
+# --skip-audio-check (or ECOSCRIBE_SKIP_AUDIO_CHECK=1, which also reaches self-updates): for a computer with no
+# sound server at all.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -21,6 +22,7 @@ WAIT_PID=""
 START=1
 AFTER=""
 AUDIO_CHECK=1
+[ "${ECOSCRIBE_SKIP_AUDIO_CHECK:-}" = 1 ] && AUDIO_CHECK=0
 
 while [ $# -gt 0 ]; do
     case "$1" in

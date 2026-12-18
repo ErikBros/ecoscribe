@@ -240,6 +240,18 @@ def test_skip_audio_check_for_a_computer_without_sound(tmp_path):
     assert os.readlink(apps / "current") == "1.0.0"
 
 
+def test_skip_audio_check_from_the_environment_reaches_self_updates(tmp_path):
+    """A computer with no sound server sets ECOSCRIBE_SKIP_AUDIO_CHECK=1 once; the self-update and
+    `build_linux.py --install` run install.sh without flags, so the setting comes through the environment."""
+    home = tmp_path / "home"
+    apps = home / "data" / "ecoscribe" / "app"
+    root = mute(staged(tmp_path / "a", "1.0.0"), "1.0.0")
+    r = subprocess.run(["sh", str(root / "install.sh"), "--no-start"], env=dict(env_for(home),
+                       ECOSCRIBE_SKIP_AUDIO_CHECK="1"), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert os.readlink(apps / "current") == "1.0.0"
+
+
 def test_self_update_to_a_mute_build_is_not_installed(tmp_path):
     from ecoscribe.platform.linux import selfinstall
     home = tmp_path / "home"
