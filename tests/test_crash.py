@@ -209,17 +209,38 @@ def _move(t, dt, c=None, busy=False):
     return step
 
 
-def test_freeze_watch_ignores_a_stall_of_the_whole_pc(tmp_path):
-    """dictado-d736, 2026-12-16 10:11:14: the desktop stood still (KWin hanging, every audio client underrunning,
-    no sleep). The watch thread, which looks every second, looked only 11 s late and reported the main thread
-    'not answering for 14.3 s' while every thread had stood still with it. A look that comes far too late with
-    the app using next to no CPU meanwhile is the PC, not a freeze: the watch starts over from there."""
+def test_freeze_watch_ignores_a_pause_of_the_whole_app(tmp_path):
+    """dictado-d736: a look of the watch thread that comes far too late while the app used next to no CPU means
+    every thread stood still together (the PC was busy). The watch can't tell what the main thread did meanwhile,
+    so the pause itself is not counted: the watch starts over, and a main thread that answers soon after is fine."""
     t = [0.0]
     fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
     _run_watch(fw, [_move(t, 1.0), _move(t, 1.0), _move(t, 12.3), lambda: (_move(t, 0.5)(), fw.beat())])
     assert _freezes(tmp_path) == []
     assert fw.count == 0 and not fw.frozen and not fw.marker().exists()
     assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
+
+
+def test_freeze_watch_on_the_real_desktop_hang_of_12_16(tmp_path):
+    """dictado-d736, the real timeline of freeze-<pid>-2 on 2026-12-16: the main thread answered at 10:10:59.8, the
+    desktop hung, the watch's next look came only at 10:11:14 (11 s late, 'not answering for 14.3 s'), and the main
+    thread answered again at 10:11:20.5, 20.7 s after its last beat. The main thread really didn't answer, so one
+    freeze is still written, but from the first look after the pause, about 3 s later, with a stale time near 3 s:
+    the 14.3 s the late watch made up is gone."""
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+
+    def answer_at_20_7():
+        t[0] = 20.7
+        fw.beat()
+
+    _run_watch(fw, [_move(t, 1.0), _move(t, 1.0), _move(t, 12.3)] + [_move(t, 1.0)] * 6 + [answer_at_20_7])
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+    head = (tmp_path / "crashes" / "live" / "freeze-7-1.log").read_text(encoding="utf-8").splitlines()[0]
+    stale = float(head.split("not answering for ")[1].split(" s")[0])
+    assert 3.0 <= stale < 4.1, head  # counted from the pause's end, never the 14.3 s
+    assert crash.health(tmp_path)["2.0.0"]["freezes"] == 1
+    assert not fw.frozen and not fw.marker().exists()  # answering again at 20.7 s
 
 
 def test_freeze_watch_main_thread_still_stuck_after_a_pc_stall_is_a_freeze(tmp_path):

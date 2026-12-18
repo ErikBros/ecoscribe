@@ -445,9 +445,11 @@ class FreezeWatch:
     since the PC is still busy waking (dictado-xuow).
     A stretch in which the whole app stood still is no freeze either (dictado-d736): the watch thread looks every
     LOOK_S; a look that came more than `limit_s` late while the app used under half that time on the CPU means
-    every thread stood still with the main one (on 2026-12-16 the desktop hung for half a minute, no sleep, and the
-    watch, itself 11 s late, reported "not answering for 14.3 s"). The watch starts over from that look and logs
-    it; a main thread still stuck afterwards is reported `limit_s` later. A late look while the app kept the CPU
+    every thread stood still with the main one, so the watch can't say what the main thread did in that time (on
+    2026-12-16 the desktop hung for half a minute, no sleep; the watch, itself 11 s late, reported "not answering
+    for 14.3 s"). The watch starts over from that look and logs it; a main thread still stuck afterwards is
+    reported `limit_s` later (12-16: it really answered only after 20.7 s, so one freeze of about 3 s is still
+    written). A late look while the app kept the CPU
     busy (a main thread holding the GIL in a long native call) is still a freeze."""
 
     WAKE_GRACE_S = 120.0
