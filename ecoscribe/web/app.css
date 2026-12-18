@@ -189,6 +189,7 @@ svg .tf { stroke: none; }
 .side-facts { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--ink-soft); min-width: 0; }
 .side-facts > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-off { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-soft); }
+.side-start { align-self: flex-start; }  /* dictado-gb25: Start Ecoscribe under Stopped, on every page but Home */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); flex: none; }
 [data-state="ready"] .dot { background: var(--aegean); box-shadow: 0 0 0 3px var(--aegean-soft); }

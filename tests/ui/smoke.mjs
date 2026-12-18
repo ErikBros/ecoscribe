@@ -1581,5 +1581,24 @@ async function load(query) {
   check(!(file2.doc.querySelector("#r-d-paused")?.hidden ?? true) && file2.doc.querySelector("#r-d-progress").hidden, "a paused file shows the paused line, no moving percentage");
   check(page.errors.length === 0 && file2.errors.length === 0, "no errors");
 }
+{ // dictado-gb25: the sidebar's Stopped card offers Start on History, Settings and Insights; Home keeps its hero button
+  const shownBtn = (d) => { const x = d.querySelector("#side-start"); return !!x && !x.hidden && x.textContent === "Start Ecoscribe"; };
+  for (const q of ["page=historial", "page=ajustes", "page=insights&insights=1"]) {
+    const { window, doc, errors } = await load(q + "&state=stopped");
+    for (let i = 0; i < 60 && !shownBtn(doc); i++) await sleep(25);
+    check(shownBtn(doc), `${q} stopped: the sidebar offers Start Ecoscribe`);
+    doc.querySelector("#side-start")?.click(); await sleep(50);
+    check(window.__started === 1 && doc.querySelector("#side-start")?.disabled === true, `${q}: the sidebar's Start starts the app`);
+    const run = await load(q);
+    await sleep(200);
+    check(!shownBtn(run.doc), `${q} running: no Start button in the sidebar`);
+    check(errors.length === 0 && run.errors.length === 0, "no errors");
+  }
+  const { window: hw, doc: home } = await load("page=inicio&state=stopped");
+  await sleep(200);
+  check(!shownBtn(home) && home.querySelector("#hero-actions button")?.textContent === "Start Ecoscribe", "Home: the hero's Start only, as before");
+  await hw.__ecoscribe.show("historial");
+  check(shownBtn(home), "leaving Home for History shows the sidebar's Start at once");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

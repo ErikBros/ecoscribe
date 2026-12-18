@@ -680,6 +680,7 @@ async function show(page) {
   if (current === "ajustes" && page !== "ajustes") await stopMicTest();
   current = page;
   $("#side-status").hidden = page === "inicio";  // Home's hero says it (dictado-9jf)
+  paintSideStart();
   for (const p of PAGES) $(`#page-${p}`).hidden = p !== page;
   for (const b of $$(".nav-item")) b.classList.toggle("active", b.dataset.page === page);
   if (page === "inicio") await renderInicio();
@@ -983,6 +984,7 @@ async function refreshStatus() {
   side.hidden = current === "inicio";  // Home's hero says it: status once per screen (dictado-9jf)
   $("#ver").textContent = `v${s.version || ""}`;
   paintFacts(s, state);  // the sidebar card, on every page (dictado-6oe.3)
+  paintSideStart();
   if (current === "inicio") paintHero(s, state, short, long);
 }
 function paintFacts(s, state) {
@@ -1013,6 +1015,12 @@ function engineTitle(rt) {
   if (rt.state === "downloading") return `Downloading the GPU part once: ${mb(rt.done)} of ${mb(rt.total)}`;
   if (rt.state === "failed") return `GPU part not downloaded: ${rt.error || "unknown error"}. Ecoscribe tries again by itself.`;
   return "";
+}
+// dictado-gb25: the sidebar's Stopped card offers Start on every page but Home, whose hero has the button
+function paintSideStart() {
+  const b = $("#side-start"), off = lastStatus?.state === "stopped";
+  if (off && b.hidden) b.disabled = false;  // a fresh stop: the last Start press is over
+  b.hidden = !off || current === "inicio";
 }
 // Every Start Ecoscribe button: Home's hero, the sidebar, the Meetings card and a paused meeting (dictado-gb25)
 async function startApp(b) { b.disabled = true; await api.start_app(); toast("Starting Ecoscribe…"); }
@@ -2061,6 +2069,7 @@ function rWire() {
   $("#recent-all").onclick = (e) => { e.preventDefault(); show("historial"); };
   $("#r-now-stop").onclick = rStop;
   $("#r-off-start").onclick = () => startApp($("#r-off-start"));
+  $("#side-start").onclick = () => startApp($("#side-start"));
   $("#r-d-paused-start").onclick = () => startApp($("#r-d-paused-start"));
   document.addEventListener("click", (e) => {  // the Copy and ··· menus: close after a choice or a click elsewhere
     for (const m of $$("details.menu[open]")) if (!m.contains(e.target) || e.target.closest(".menu-item")) m.open = false;
