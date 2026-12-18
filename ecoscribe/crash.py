@@ -442,10 +442,19 @@ class FreezeWatch:
     stack goes to crashes/live/freeze-<pid>-<n>.log and the log says so. Once per freeze.
     A stretch in which the PC slept (the `wall` clock moved more than `limit_s` past the awake clock) is
     no freeze: the watch starts over, and for WAKE_GRACE_S after it only stalls over WAKE_LIMIT_S count,
-    since the PC is still busy waking (dictado-xuow)."""
+    since the PC is still busy waking (dictado-xuow).
+    A stretch in which the whole app stood still is no freeze either (dictado-d736): the watch thread looks every
+    LOOK_S; a look that came more than `limit_s` late while the app used under half that time on the CPU means
+    every thread stood still with the main one, so the watch can't say what the main thread did in that time (on
+    2026-12-16 the desktop hung for half a minute, no sleep; the watch, itself 11 s late, reported "not answering
+    for 14.3 s"). The watch starts over from that look and logs it; a main thread still stuck afterwards is
+    reported `limit_s` later (12-16: it really answered only after 20.7 s, so one freeze of about 3 s is still
+    written). A late look while the app kept the CPU
+    busy (a main thread holding the GIL in a long native call) is still a freeze."""
 
     WAKE_GRACE_S = 120.0
     WAKE_LIMIT_S = 10.0
+    LOOK_S = 1.0  # the watch thread looks this often
     _AUTO = object()
 
     def __init__(self, data: Path, pid: int, limit_s: float = 3.0, clock=None, version: str | None = None,
@@ -459,6 +468,8 @@ class FreezeWatch:
         self.woke: float | None = None  # awake-clock time of the last wake from sleep
         self.frozen = False
         self.count = 0
+        self.cpu = time.process_time  # the whole app's CPU time: tells a PC stall from a busy main thread
+        self.pressure_dir = Path("/proc/pressure")  # Linux PSI: copied into each dump (none on macOS)
         self._lock = threading.Lock()  # beat() and check() run on different threads
         self._stop = threading.Event()
 
@@ -504,14 +515,30 @@ class FreezeWatch:
     def final(self) -> Path:
         return self.dir / f"freeze-{self.pid}-final.log"
 
+    def _pressure(self) -> str:
+        """The PC's CPU, memory and disk pressure (Linux PSI) as lines for a dump's head, or "" (dictado-d736:
+        the 12-16 dumps could not tell a PC short of memory or disk from the app's own stall)."""
+        lines = []
+        for kind in ("cpu", "memory", "io"):
+            try:
+                text = (self.pressure_dir / kind).read_text(encoding="utf-8")
+            except OSError:
+                continue
+            lines += [f"  {kind} {line.strip()}" for line in text.splitlines() if line.strip()]
+        if not lines:
+            return ""
+        return ("PC pressure (Linux PSI: % of the last 10, 60, 300 s some or all tasks waited; total in us):\n"
+                + "\n".join(lines) + "\n\n")
+
     def _dump(self, p: Path, head: str) -> None:
         with open(p, "w", encoding="utf-8") as f:
-            f.write(head + "\n\n")
+            f.write(head + "\n\n" + self._pressure())
             f.flush()
             faulthandler.dump_traceback(f, all_threads=True)
 
-    def check(self) -> Path | None:
-        """One look; returns the dump file when it just wrote one."""
+    def check(self, stood_still: float = 0.0) -> Path | None:
+        """One look; returns the dump file when it just wrote one. `stood_still`: seconds this look came late
+        while the whole app stood still (the loop measures it): the watch starts over instead."""
         stale = self.clock() - self.last
         if self.frozen and self.request().exists():  # the watchdog is about to restart us
             p = self.final()
@@ -525,6 +552,13 @@ class FreezeWatch:
         with self._lock:
             now = self.clock()
             if self.frozen or self._slept(now):
+                return None
+            if stood_still > 0:
+                log.warning("the whole app stood still for %.1f s, this watch too (the PC was busy): "
+                            "not counted as a freeze, the watch starts over", stood_still)
+                self.last = now
+                if self.wall:
+                    self.last_wall = self.wall()
                 return None
             stale = now - self.last
             if stale < self._limit(now):
@@ -546,9 +580,14 @@ class FreezeWatch:
 
     def start(self) -> "FreezeWatch":
         def loop():
-            while not self._stop.wait(1.0):
+            prev, prev_cpu = self.clock(), self.cpu()
+            while not self._stop.wait(self.LOOK_S):
                 try:
-                    self.check()
+                    now, cpu = self.clock(), self.cpu()
+                    gap, used = now - prev, cpu - prev_cpu
+                    prev, prev_cpu = now, cpu
+                    late = gap - self.LOOK_S
+                    self.check(stood_still=late if late > self.limit and used < gap / 2 else 0.0)
                 except Exception:
                     log.exception("freeze check failed")
         threading.Thread(target=loop, name="ecoscribe-freezewatch", daemon=True).start()

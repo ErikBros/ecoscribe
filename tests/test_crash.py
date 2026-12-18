@@ -168,6 +168,144 @@ def test_freeze_watch_ignores_a_linux_resume(tmp_path):
     assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
 
 
+class _ScriptedWait:
+    """Stands in for the watch loop's stop event: each wait() runs the next step (moves the fake clocks, maybe a
+    beat) and then lets the loop look; when the steps run out the loop ends."""
+
+    def __init__(self, steps):
+        import threading
+        self.steps, self.done = list(steps), threading.Event()
+
+    def wait(self, _timeout=None):
+        if not self.steps:
+            self.done.set()
+            return True
+        self.steps.pop(0)()
+        return False
+
+    def set(self):
+        self.done.set()
+
+
+def _run_watch(fw, steps):
+    """Runs the real watch loop (start()) over the scripted steps and waits for it to end."""
+    w = _ScriptedWait(steps)
+    fw._stop = w
+    fw.start()
+    assert w.done.wait(10), "the watch loop did not finish its steps"
+    return fw
+
+
+def _freezes(tmp_path):
+    live = tmp_path / "crashes" / "live"
+    return sorted(p.name for p in live.glob("freeze-*.log")) if live.exists() else []
+
+
+def _move(t, dt, c=None, busy=False):
+    def step():
+        t[0] += dt
+        if busy:
+            c[0] += dt  # the process used the CPU the whole time
+    return step
+
+
+def test_freeze_watch_ignores_a_pause_of_the_whole_app(tmp_path):
+    """dictado-d736: a look of the watch thread that comes far too late while the app used next to no CPU means
+    every thread stood still together (the PC was busy). The watch can't tell what the main thread did meanwhile,
+    so the pause itself is not counted: the watch starts over, and a main thread that answers soon after is fine."""
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.0), _move(t, 1.0), _move(t, 12.3), lambda: (_move(t, 0.5)(), fw.beat())])
+    assert _freezes(tmp_path) == []
+    assert fw.count == 0 and not fw.frozen and not fw.marker().exists()
+    assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
+
+
+def test_freeze_watch_on_the_real_desktop_hang_of_12_16(tmp_path):
+    """dictado-d736, the real timeline of freeze-<pid>-2 on 2026-12-16: the main thread answered at 10:10:59.8, the
+    desktop hung, the watch's next look came only at 10:11:14 (11 s late, 'not answering for 14.3 s'), and the main
+    thread answered again at 10:11:20.5, 20.7 s after its last beat. The main thread really didn't answer, so one
+    freeze is still written, but from the first look after the pause, about 3 s later, with a stale time near 3 s:
+    the 14.3 s the late watch made up is gone."""
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+
+    def answer_at_20_7():
+        t[0] = 20.7
+        fw.beat()
+
+    _run_watch(fw, [_move(t, 1.0), _move(t, 1.0), _move(t, 12.3)] + [_move(t, 1.0)] * 6 + [answer_at_20_7])
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+    head = (tmp_path / "crashes" / "live" / "freeze-7-1.log").read_text(encoding="utf-8").splitlines()[0]
+    stale = float(head.split("not answering for ")[1].split(" s")[0])
+    assert 3.0 <= stale < 4.1, head  # counted from the pause's end, never the 14.3 s
+    assert crash.health(tmp_path)["2.0.0"]["freezes"] == 1
+    assert not fw.frozen and not fw.marker().exists()  # answering again at 20.7 s
+
+
+def test_freeze_watch_main_thread_still_stuck_after_a_pc_stall_is_a_freeze(tmp_path):
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.0), _move(t, 1.0), _move(t, 12.3)] + [_move(t, 1.0)] * 4)
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+    assert crash.health(tmp_path)["2.0.0"]["freezes"] == 1
+
+
+def test_freeze_watch_looks_a_few_ms_late_still_report_a_freeze(tmp_path):
+    """On a real PC every look comes a few ms late. With the main thread stuck and the app idle, that is a freeze;
+    only a look more than the limit late counts as the whole app pausing."""
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.005)] * 5)
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+
+
+def test_freeze_watch_look_just_under_the_limit_late_still_reports_a_freeze(tmp_path):
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.0), _move(t, 3.9)])  # the second look 2.9 s late: not a pause of the whole app
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+
+
+def test_freeze_watch_late_look_while_the_app_burns_cpu_is_a_freeze(tmp_path):
+    """A main thread holding the GIL in a long native call also keeps the watch thread from looking, but the app
+    used the CPU the whole time: that is the app's own freeze."""
+    t, c = [0.0], [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    fw.cpu = lambda: c[0]
+    _run_watch(fw, [_move(t, 1.0, c, True), _move(t, 1.0, c, True), _move(t, 12.3, c, True)])
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+
+
+def test_freeze_dump_carries_the_pcs_pressure(tmp_path):
+    """dictado-d736: the 12-16 dumps could not say whether the PC itself was short of CPU, memory or disk; the
+    journal had to be read by hand. Linux keeps that pressure in /proc/pressure: the dump's head copies it."""
+    psi = tmp_path / "pressure"
+    psi.mkdir()
+    for kind in ("cpu", "memory", "io"):
+        (psi / kind).write_text(f"some avg10=1.50 avg60=0.40 avg300=0.10 total=123\n"
+                                f"full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n", encoding="utf-8")
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path / "data", 7, limit_s=3.0, clock=lambda: t[0])
+    fw.pressure_dir = psi
+    t[0] = 3.5
+    text = fw.check().read_text(encoding="utf-8")
+    head = text.split("most recent call first")[0]
+    assert "PC pressure" in head
+    for kind in ("cpu", "memory", "io"):
+        assert f"{kind} some avg10=1.50 avg60=0.40 avg300=0.10 total=123" in head
+        assert f"{kind} full avg10=0.00" in head
+
+
+def test_freeze_dump_without_pressure_files_has_just_the_stacks(tmp_path):
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0])
+    fw.pressure_dir = tmp_path / "no-such-folder"  # macOS, or a kernel without PSI
+    t[0] = 3.5
+    text = fw.check().read_text(encoding="utf-8")
+    assert text.startswith("Main thread not answering for 3.5 s") and "PC pressure" not in text
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux clocks")
 def test_linux_has_a_clock_that_counts_sleep(tmp_path):
     """dictado-8poj: sleep_clock() was None off Windows, so every Linux resume read as a freeze."""
