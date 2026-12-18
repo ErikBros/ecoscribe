@@ -149,6 +149,10 @@ class Drag:
     def held(self) -> bool:
         return self.press is not None
 
+    def cancel(self) -> None:
+        """The press was a click on a button inside the pill (dictado-p49p.5): neither a drag nor half a double-click."""
+        self.press, self.moving, self._click = None, False, -1.0
+
     def step(self, now: float, cursor, down: bool, over: bool, spot):
         pressed, released = down and not self._down, self._down and not down
         self._down = down
