@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-18
 door: one-way
-decided-by: owner
+decided-by: Erik
 governs: [.github/workflows/tests.yml, .github/workflows/nogpu-release.yml, tools/release.py, tools/in_step.py, FEATURES.md]
 ---
 
