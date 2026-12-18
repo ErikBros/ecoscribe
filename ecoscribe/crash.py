@@ -467,6 +467,7 @@ class FreezeWatch:
         self.frozen = False
         self.count = 0
         self.cpu = time.process_time  # the whole app's CPU time: tells a PC stall from a busy main thread
+        self.pressure_dir = Path("/proc/pressure")  # Linux PSI: copied into each dump (none on macOS)
         self._lock = threading.Lock()  # beat() and check() run on different threads
         self._stop = threading.Event()
 
@@ -512,9 +513,24 @@ class FreezeWatch:
     def final(self) -> Path:
         return self.dir / f"freeze-{self.pid}-final.log"
 
+    def _pressure(self) -> str:
+        """The PC's CPU, memory and disk pressure (Linux PSI) as lines for a dump's head, or "" (dictado-d736:
+        the 12-16 dumps could not tell a PC short of memory or disk from the app's own stall)."""
+        lines = []
+        for kind in ("cpu", "memory", "io"):
+            try:
+                text = (self.pressure_dir / kind).read_text(encoding="utf-8")
+            except OSError:
+                continue
+            lines += [f"  {kind} {line.strip()}" for line in text.splitlines() if line.strip()]
+        if not lines:
+            return ""
+        return ("PC pressure (Linux PSI: % of the last 10, 60, 300 s some or all tasks waited; total in us):\n"
+                + "\n".join(lines) + "\n\n")
+
     def _dump(self, p: Path, head: str) -> None:
         with open(p, "w", encoding="utf-8") as f:
-            f.write(head + "\n\n")
+            f.write(head + "\n\n" + self._pressure())
             f.flush()
             faulthandler.dump_traceback(f, all_threads=True)
 

@@ -240,6 +240,35 @@ def test_freeze_watch_late_look_while_the_app_burns_cpu_is_a_freeze(tmp_path):
     assert _freezes(tmp_path) == ["freeze-7-1.log"]
 
 
+def test_freeze_dump_carries_the_pcs_pressure(tmp_path):
+    """dictado-d736: the 12-16 dumps could not say whether the PC itself was short of CPU, memory or disk; the
+    journal had to be read by hand. Linux keeps that pressure in /proc/pressure: the dump's head copies it."""
+    psi = tmp_path / "pressure"
+    psi.mkdir()
+    for kind in ("cpu", "memory", "io"):
+        (psi / kind).write_text(f"some avg10=1.50 avg60=0.40 avg300=0.10 total=123\n"
+                                f"full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n", encoding="utf-8")
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path / "data", 7, limit_s=3.0, clock=lambda: t[0])
+    fw.pressure_dir = psi
+    t[0] = 3.5
+    text = fw.check().read_text(encoding="utf-8")
+    head = text.split("most recent call first")[0]
+    assert "PC pressure" in head
+    for kind in ("cpu", "memory", "io"):
+        assert f"{kind} some avg10=1.50 avg60=0.40 avg300=0.10 total=123" in head
+        assert f"{kind} full avg10=0.00" in head
+
+
+def test_freeze_dump_without_pressure_files_has_just_the_stacks(tmp_path):
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0])
+    fw.pressure_dir = tmp_path / "no-such-folder"  # macOS, or a kernel without PSI
+    t[0] = 3.5
+    text = fw.check().read_text(encoding="utf-8")
+    assert text.startswith("Main thread not answering for 3.5 s") and "PC pressure" not in text
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux clocks")
 def test_linux_has_a_clock_that_counts_sleep(tmp_path):
     """dictado-8poj: sleep_clock() was None off Windows, so every Linux resume read as a freeze."""
