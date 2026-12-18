@@ -168,6 +168,78 @@ def test_freeze_watch_ignores_a_linux_resume(tmp_path):
     assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
 
 
+class _ScriptedWait:
+    """Stands in for the watch loop's stop event: each wait() runs the next step (moves the fake clocks, maybe a
+    beat) and then lets the loop look; when the steps run out the loop ends."""
+
+    def __init__(self, steps):
+        import threading
+        self.steps, self.done = list(steps), threading.Event()
+
+    def wait(self, _timeout=None):
+        if not self.steps:
+            self.done.set()
+            return True
+        self.steps.pop(0)()
+        return False
+
+    def set(self):
+        self.done.set()
+
+
+def _run_watch(fw, steps):
+    """Runs the real watch loop (start()) over the scripted steps and waits for it to end."""
+    w = _ScriptedWait(steps)
+    fw._stop = w
+    fw.start()
+    assert w.done.wait(10), "the watch loop did not finish its steps"
+    return fw
+
+
+def _freezes(tmp_path):
+    live = tmp_path / "crashes" / "live"
+    return sorted(p.name for p in live.glob("freeze-*.log")) if live.exists() else []
+
+
+def _move(t, dt, c=None, busy=False):
+    def step():
+        t[0] += dt
+        if busy:
+            c[0] += dt  # the process used the CPU the whole time
+    return step
+
+
+def test_freeze_watch_ignores_a_stall_of_the_whole_pc(tmp_path):
+    """dictado-d736, 2026-12-16 10:11:14: the desktop stood still (KWin hanging, every audio client underrunning,
+    no sleep). The watch thread, which looks every second, looked only 11 s late and reported the main thread
+    'not answering for 14.3 s' while every thread had stood still with it. A look that comes far too late with
+    the app using next to no CPU meanwhile is the PC, not a freeze: the watch starts over from there."""
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.0), _move(t, 1.0), _move(t, 12.3), lambda: (_move(t, 0.5)(), fw.beat())])
+    assert _freezes(tmp_path) == []
+    assert fw.count == 0 and not fw.frozen and not fw.marker().exists()
+    assert crash.health(tmp_path).get("2.0.0", {}).get("freezes", 0) == 0
+
+
+def test_freeze_watch_main_thread_still_stuck_after_a_pc_stall_is_a_freeze(tmp_path):
+    t = [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    _run_watch(fw, [_move(t, 1.0), _move(t, 1.0), _move(t, 12.3)] + [_move(t, 1.0)] * 4)
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+    assert crash.health(tmp_path)["2.0.0"]["freezes"] == 1
+
+
+def test_freeze_watch_late_look_while_the_app_burns_cpu_is_a_freeze(tmp_path):
+    """A main thread holding the GIL in a long native call also keeps the watch thread from looking, but the app
+    used the CPU the whole time: that is the app's own freeze."""
+    t, c = [0.0], [0.0]
+    fw = crash.FreezeWatch(tmp_path, 7, limit_s=3.0, clock=lambda: t[0], version="2.0.0")
+    fw.cpu = lambda: c[0]
+    _run_watch(fw, [_move(t, 1.0, c, True), _move(t, 1.0, c, True), _move(t, 12.3, c, True)])
+    assert _freezes(tmp_path) == ["freeze-7-1.log"]
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux clocks")
 def test_linux_has_a_clock_that_counts_sleep(tmp_path):
     """dictado-8poj: sleep_clock() was None off Windows, so every Linux resume read as a freeze."""
