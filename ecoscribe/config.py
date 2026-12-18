@@ -240,6 +240,8 @@ def load(path: Path | None) -> Config:
             setattr(target, key, value)
     if cfg.meetings.grace_s == 20:  # the old default, written into every saved config: now 10 (dictado-mtc)
         cfg.meetings.grace_s = 10
+    if isinstance(cfg.meetings.not_call_apps, list):  # an older 'msteams' reads as Settings' 'teams' (dictado-p49p.7)
+        cfg.meetings.not_call_apps = app_list(cfg.meetings.not_call_apps)
     from . import hotkeys  # lone keys (KEYS) or combos like "ctrl+l"
     cfg.hotkey.key = hotkeys.normalize(cfg.hotkey.key)  # raises ValueError with the reason
     return cfg
@@ -259,6 +261,26 @@ def word_list(raw, lower: bool = False, most: int = 40, longest: int = 60) -> li
     return out[:most]
 
 
+# dictado-p49p.7: one name per app on the never-record list. The readers name Teams 'msteams' (Mac, Windows),
+# 'ms-teams' (Windows' new Teams) or 'teams' (Linux); Settings lists 'teams'.
+APP_ALIASES = {"msteams": "teams", "ms-teams": "teams", "microsoftteams": "teams"}
+
+
+def standard_app(name) -> str:
+    """An app's one name on the never-record list: lower case, single spaces, an alias as its standard name."""
+    n = " ".join(str(name or "").split()).lower()
+    for alias, std in APP_ALIASES.items():
+        if n == alias or n.startswith(alias):
+            return std
+    return n
+
+
+def app_list(raw) -> list[str]:
+    """[meetings] not_call_apps in the form Settings, the Never for <App> button and config.load all keep: a
+    word_list of standard names (ValueError on a value that isn't a list)."""
+    return word_list([standard_app(x) for x in raw] if isinstance(raw, list) else raw, lower=True)
+
+
 def add_never_app(path: Path, app: str) -> list[str] | None:
     """dictado-p49p.5: put one app on [meetings] not_call_apps in the config file at `path` (the list Settings >
     Meetings > Never record shows), lower case and once; an app the list already matches (as the detector matches
@@ -267,10 +289,10 @@ def add_never_app(path: Path, app: str) -> list[str] | None:
     from . import detect, tomlw
     try:
         cfg = load(path)
-        apps = word_list(list(cfg.meetings.not_call_apps), lower=True)
-        name = " ".join(str(app or "").split()).lower()
+        apps = app_list(list(cfg.meetings.not_call_apps))
+        name = standard_app(app)
         if name and not detect.is_never(name, apps):
-            apps = word_list(apps + [name], lower=True)
+            apps = app_list(apps + [name])
         if apps != cfg.meetings.not_call_apps:
             cfg.meetings.not_call_apps = apps
             tomlw.save(cfg, Path(path))

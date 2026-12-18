@@ -197,6 +197,7 @@ GUIDES = ("README", "windows", "mac", "dictation", "meetings", "claude", "insigh
 
 
 _word_list = config.word_list  # Never record's lists (dictado-p49p.3); the pill's Never button writes the same form
+_app_list = config.app_list  # its apps, one name each (msteams is teams, dictado-p49p.7)
 
 
 
@@ -448,7 +449,7 @@ class Api:
                                                   "(it starts with https://)."}
                 c.meetings.calendar_url = url
             if "not_call_apps" in values:  # dictado-p49p.3: Never record, apps
-                c.meetings.not_call_apps = _word_list(values["not_call_apps"], lower=True)
+                c.meetings.not_call_apps = _app_list(values["not_call_apps"])
             if "not_calls" in values:  # dictado-p49p.3: Never record, words in a browser window's title
                 c.meetings.not_calls = _word_list(values["not_calls"])
             if "my_name" in values:
