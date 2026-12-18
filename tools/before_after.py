@@ -1,9 +1,9 @@
-"""A before/after page for every look change (dictado-yql). Run with Windows Python.
+"""A before/after page for every look change (dictado-yql).
 
     python before_after.py --before origin/main --out page.html
     python before_after.py --before origin/main --variant "Calm=../try-a" --variant "Bold=../try-b" --out page.html
 
-Shoots every window page (tools/shoot.py, headless Edge with the demo API, nothing on screen) from the
+Shoots every window page (tools/shoot.py, a headless browser with the demo API, nothing on screen) from the
 old and the new web folder at 980 (the window), 1470 and 1920 px, compares the pixels and writes ONE
 self-contained HTML page: only the screens that changed, each as side by side, a slider, old, new or
 the difference; the unchanged ones listed. With --variant, 2-3 looks side by side to pick from.
@@ -85,7 +85,7 @@ def b64(p: Path | None) -> str:
 
 
 def shoot_all(sources: dict[str, Path], out: Path, pages: list[str], widths: list[int]) -> dict:
-    """{(page, width): {source: png}}, four Edge processes at a time."""
+    """{(page, width): {source: png}}, four browser processes at a time."""
     jobs = [(name, src, page, w) for name, src in sources.items() for page in pages for w in widths]
 
     def one(job):
