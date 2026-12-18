@@ -514,6 +514,20 @@ def test_an_open_window_takes_the_page_it_was_asked_for_once(tmp_path, monkeypat
     assert api.take_page() is None  # once
 
 
+def test_the_window_remembers_its_page_for_an_install_to_reopen_it_on(tmp_path):  # dictado-uwga
+    from ecoscribe import window
+    api = Api(data_dir=tmp_path)
+    f = tmp_path / window.WINDOW_PAGE
+    assert api.remember_page("reuniones/2026-01-05_0900_weekly-planning") is True
+    assert f.read_text(encoding="utf-8") == "reuniones/2026-01-05_0900_weekly-planning\n"
+    assert api.remember_page("ajustes") is True
+    assert f.read_text(encoding="utf-8") == "ajustes\n"
+    for bad in ("", "ajustes\n--quiet", "-x", "x" * 300, None, 3):  # one plain line install.sh can pass as --page
+        assert api.remember_page(bad) is False
+    assert f.read_text(encoding="utf-8") == "ajustes\n"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
 def test_lists_show_only_the_users_languages(tmp_path):
     """dictado-607: a built-in language nobody ticked (Swedish) stays out of the meeting list; a saved
     meeting language stays in it; voice commands carry their key for the window's help line."""

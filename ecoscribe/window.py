@@ -235,6 +235,20 @@ class Api:
             return None
         return page or None
 
+    def remember_page(self, page) -> bool:
+        """dictado-uwga: the page this window shows (`reuniones/<meeting>` with a meeting open), kept in WINDOW_PAGE so
+        the Linux install.sh reopens the window on it. One plain line it can pass as `--page`, else refused."""
+        if not isinstance(page, str) or not re.fullmatch(r"[a-z][\w./-]{0,199}", page):
+            return False
+        f = self._data_dir / WINDOW_PAGE
+        tmp = f.with_name(f.name + ".tmp")
+        try:
+            tmp.write_text(page + "\n", encoding="utf-8")
+            tmp.replace(f)
+        except OSError:
+            return False
+        return True
+
     # ---------------- status ----------------
     def get_status(self) -> dict:
         s = status.read(self._data_dir / "status.json") or {}
@@ -1705,6 +1719,7 @@ OFF_SCREEN = -32000
 
 
 WINDOW_PID = "window.pid"  # the process holding the one-window lock (dictado-jaty)
+WINDOW_PAGE = "window_page.txt"  # the page the open window shows, for install.sh to reopen it on (dictado-uwga)
 LINGER_S = 5.0  # a closed window's process is gone by then, or it is ended
 STARTING_S = 15.0  # a holder younger than this may still be opening its window (a double-click on Open)
 
