@@ -11,6 +11,9 @@
 # dictado-diun): a build that can't open a mic is not installed and the version before stays in use (exit 4).
 # --skip-audio-check (or ECOSCRIBE_SKIP_AUDIO_CHECK=1, which also reaches self-updates): for a computer with no
 # sound server at all.
+# An open window keeps running the code it started with (dictado-uwga): each window (`--ui`) of another copy is ended
+# and opens again on this version, on the page it showed. A closed window stays closed. ECOSCRIBE_LEAVE_WINDOW=1 leaves
+# the window alone: Install now's script (selfinstall.py) ends it itself and opens the new version on Home.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -74,6 +77,33 @@ mv "$ROOT/$VERSION.new" "$ROOT/$VERSION"
 ln -sfn "$VERSION" "$ROOT/current.new"
 mv -T "$ROOT/current.new" "$ROOT/current"  # one rename: the link always points at a whole version
 
+# The open window of another copy, found by the program it runs: /proc names the real folder, and $HOME may be a link
+# (/home on Bazzite), so the install folder is compared resolved.
+REAL_ROOT=$(cd "$ROOT" && pwd -P)
+old_windows() {
+    for d in /proc/[0-9]*; do
+        exe=$(readlink "$d/exe" 2>/dev/null) || continue
+        case "$exe" in
+            "$REAL_ROOT/$VERSION/Ecoscribe") continue ;;
+            "$REAL_ROOT"/*/Ecoscribe|"$REAL_ROOT"/*/"Ecoscribe (deleted)") ;;
+            *) continue ;;
+        esac
+        if tr '\0' '\n' <"$d/cmdline" 2>/dev/null | grep -qx -- --ui; then echo "${d#/proc/}"; fi
+    done
+    return 0
+}
+WINDOWS=""
+[ "${ECOSCRIBE_LEAVE_WINDOW:-}" = 1 ] || WINDOWS=$(old_windows)
+PAGE=""
+if [ -n "$WINDOWS" ]; then
+    PAGE=$(head -n 1 "${ECOSCRIBE_DATA_DIR:-$DATA/ecoscribe}/window_page.txt" 2>/dev/null || true)  # the window keeps it
+    case "$PAGE" in [a-z]*) ;; *) PAGE="" ;; esac
+    for p in $WINDOWS; do kill "$p" 2>/dev/null || true; done
+    n=0
+    while [ -n "$(old_windows)" ] && [ $n -lt 10 ]; do sleep 0.5; n=$((n + 1)); done
+    for p in $(old_windows); do kill -9 "$p" 2>/dev/null || true; done
+fi
+
 # Keep this version and the one before; the rest go.
 for d in "$ROOT"/*; do
     b=$(basename "$d")
@@ -118,4 +148,11 @@ say "installed in $ROOT/$VERSION"
 if [ $START = 1 ]; then
     # From home, never from this unpacked folder: it is deleted after the install (dictado-531s)
     (cd "$HOME" && nohup "$EXE" $AFTER >/dev/null 2>&1 &)
+fi
+if [ -n "$WINDOWS" ]; then  # from home too, in its own session so it outlives the shell that ran this
+    if [ -n "$PAGE" ]; then set -- --ui --page "$PAGE"; else set -- --ui; fi
+    S=""
+    command -v setsid >/dev/null 2>&1 && S=setsid
+    (cd "$HOME" && $S nohup "$EXE" "$@" >/dev/null 2>&1 &)
+    say "the open window opened again on this version"
 fi
