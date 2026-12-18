@@ -1407,14 +1407,18 @@ function fmtT(s) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
 }
+// dictado-gb25: a meeting or file left mid-way while the app isn't running (Api._row's `paused`)
+const PAUSED_TITLE = "Ecoscribe isn't running. It goes on when Ecoscribe starts.";
 function statusText(row) {
+  if (row.paused) return "Paused";
   const t = R_STATUS[row.status] || row.status || "";
   if (row.status === "running" && row.pct != null) return `${t} ${row.pct} %`;
   return t;
 }
 function chip(el, row) {
   el.textContent = statusText(row);
-  el.dataset.status = row.status || "";
+  el.dataset.status = row.paused ? "paused" : row.status || "";
+  el.title = row.paused ? PAUSED_TITLE : "";
 }
 async function renderReuniones() {
   if (r.open) return renderDetail(r.open);
@@ -1890,7 +1894,10 @@ async function renderDetail(name) {
     s.speakers === "pending" ? "speakers: waiting to start" : "",
     s.speakers === "failed" ? "couldn't tell the speakers apart" : "",
     s.recognised?.length ? `recognised by voice: ${s.recognised.join(", ")}` : ""].filter(Boolean).join(" · ");
-  const recording = s.status === "recording";
+  const recording = s.status === "recording" && !s.paused;  // paused: no Stop, language or sources (dictado-gb25)
+  const paused = $("#r-d-paused");
+  if (s.paused && paused.hidden) $("#r-d-paused-start").disabled = false;  // a fresh stop: the last Start press is over
+  paused.hidden = !s.paused;
   if (recording && document.activeElement !== $("#r-d-lang")) {
     const dl = $("#r-d-lang");
     if (s.lang && ![...dl.options].some((o) => o.value === s.lang)) {  // a language outside the user's list (dictado-607)
@@ -1902,7 +1909,7 @@ async function renderDetail(name) {
   renderSources(recording);
   if (!recording) $("#r-jump").hidden = true;
   $("#r-d-done-actions").hidden = s.status !== "done";
-  const working = s.status === "running" || s.status === "queued" || s.status === "new" || s.status === "downloading";
+  const working = !s.paused && (s.status === "running" || s.status === "queued" || s.status === "new" || s.status === "downloading");
   $("#r-d-progress").hidden = !working;
   if (working) {
     $("#r-d-progress-fill").style.width = `${s.pct || 0}%`;
@@ -1929,7 +1936,7 @@ async function renderDetail(name) {
   const n = $("#r-segs").childElementCount;
   $("#r-segs-empty").hidden = n > 0;
   $("#r-segs-empty-text").textContent = s.status === "failed" ? `Failed: ${s.error || "unknown error"}`
-    : recording ? "Listening: the first text arrives in a few seconds." : working ? "The text appears when it finishes." : "This session has no text.";
+    : recording ? "Listening: the first text arrives in a few seconds." : s.paused ? "No text yet." : working ? "The text appears when it finishes." : "This session has no text.";
 }
 /* the Replace list on a saved transcript (dictado-9lo): offered when it would change something, one Undo after */
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -2054,6 +2061,7 @@ function rWire() {
   $("#recent-all").onclick = (e) => { e.preventDefault(); show("historial"); };
   $("#r-now-stop").onclick = rStop;
   $("#r-off-start").onclick = () => startApp($("#r-off-start"));
+  $("#r-d-paused-start").onclick = () => startApp($("#r-d-paused-start"));
   document.addEventListener("click", (e) => {  // the Copy and ··· menus: close after a choice or a click elsewhere
     for (const m of $$("details.menu[open]")) if (!m.contains(e.target) || e.target.closest(".menu-item")) m.open = false;
   });

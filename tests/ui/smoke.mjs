@@ -1556,5 +1556,30 @@ async function load(query) {
     && run.doc.querySelector("#r-now-title").textContent === "Recording" && run.doc.querySelector("#r-start").title === "",
     "running: the Recording card as before, no stopped card");
 }
+{ // dictado-gb25: meetings left mid-way read Paused while the app isn't running; their page has no live controls
+  const { doc, errors } = await load("page=reuniones&state=stopped");
+  for (let i = 0; i < 60 && !doc.querySelector("#r-list .r-row"); i++) await sleep(25);
+  const chipOf = (name) => doc.querySelector(`#r-list .r-row[data-name="${name}"] .r-chip`);
+  const rec = chipOf("2026-10-05_1400_retro"), file = chipOf("2026-10-05_1130_podcast");
+  check(rec?.textContent === "Paused" && file?.textContent === "Paused", "the recording meeting and the running file read Paused: " + rec?.textContent + " / " + file?.textContent);
+  check(rec?.title === "Ecoscribe isn't running. It goes on when Ecoscribe starts.", "Paused says why on hover");
+  check(![...doc.querySelectorAll("#r-list .r-chip")].some((c) => /Recording|Saving|Transcribing/.test(c.textContent)), "no row reads Recording, Saving or Transcribing");
+  check(chipOf("2026-10-03_1000_fallo")?.textContent === "Failed", "a failed meeting keeps its chip");
+  check(errors.length === 0, "no errors");
+  const page = await load("page=reuniones/2026-10-05_1400_retro&state=stopped");
+  for (let i = 0; i < 80 && !page.doc.querySelector("#r-segs li"); i++) await sleep(25);
+  const pd = page.doc, shown = (sel) => !!pd.querySelector(sel) && !pd.querySelector(sel).hidden;
+  check(pd.querySelector("#r-d-status").textContent === "Paused", "the open meeting reads Paused: " + pd.querySelector("#r-d-status").textContent);
+  check(!shown("#r-d-live-actions") && !shown("#r-src") && !shown("#r-d-progress"), "a paused meeting has no Stop, language picker, sources or progress");
+  check(shown("#r-d-paused") && /^Paused: Ecoscribe isn't running\. It goes on when Ecoscribe starts\.$/.test(pd.querySelector("#r-d-paused .r-live-note")?.textContent || "")
+    && pd.querySelector("#r-d-paused-start")?.textContent === "Start Ecoscribe", "the paused line says it and offers Start Ecoscribe");
+  check(pd.querySelectorAll("#r-segs li").length > 0, "the text already written stays readable");
+  pd.querySelector("#r-d-paused-start")?.click(); await sleep(50);
+  check(page.window.__started === 1 && pd.querySelector("#r-d-paused-start").disabled, "Start Ecoscribe on the paused page starts the app");
+  const file2 = await load("page=reuniones/2026-10-05_1130_podcast&state=stopped");
+  for (let i = 0; i < 60 && (file2.doc.querySelector("#r-d-paused")?.hidden ?? true); i++) await sleep(25);
+  check(!(file2.doc.querySelector("#r-d-paused")?.hidden ?? true) && file2.doc.querySelector("#r-d-progress").hidden, "a paused file shows the paused line, no moving percentage");
+  check(page.errors.length === 0 && file2.errors.length === 0, "no errors");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);
