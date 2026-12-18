@@ -38,6 +38,9 @@ SHOTS = {
     "inicio-version-detenido": "page=inicio&state=stopped&update=stopped&tried=1",
     "ajustes-versiones-descarga": "page=ajustes&sec=general&auto=1",  # Settings > New versions: Download by itself
     "detenido": "page=inicio&state=stopped",
+    # dictado-gb25: the app isn't running: Meetings says so with Start, the meeting left mid-way is paused, the sidebar's Start
+    "reuniones-detenido": "page=reuniones&state=stopped", "reuniones-detenido-oscuro": "page=reuniones&state=stopped&theme=dark",
+    "reunion-pausada": "page=reuniones/2026-10-05_1400_retro&state=stopped", "historial-detenido": "page=historial&state=stopped",
     "cargando": "page=inicio&state=loading",
     "gpu-descarga": "page=inicio&gpurt=downloading", "gpu-fallo": "page=inicio&gpurt=failed",  # dictado-7e1
     # a PC without an NVIDIA card: the small model for dictation (dictado-7t38)

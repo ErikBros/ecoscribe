@@ -2018,8 +2018,21 @@ function rPoll() {
     try {
       if (r.open) { if (ACTIVE.has(r.status) || r.status === null || r.speakers === "pending" || r.speakers === "running") await renderDetail(r.open); }
       else if (document.activeElement !== $("#r-search")) await renderReuniones();
+      else await rFollowApp();
     } finally { r.busy = false; }
   }, 1000);
+}
+// dictado-gb25: the list isn't rebuilt while the search box has focus, but the live card and the chips still follow
+// the app stopping or starting
+async function rFollowApp() {
+  let out;
+  try { out = await api.list_sessions($("#r-search").value, r.tag); } catch (e) { return; }
+  paintNow(out.state);
+  const rows = new Map(out.items.map((x) => [x.name, x]));
+  for (const li of $$("#r-list .r-row")) {
+    const row = rows.get(li.dataset.name), st = $(".r-chip", li);
+    if (row && st) chip(st, row);
+  }
 }
 async function rStart() {
   $("#r-start").disabled = true;

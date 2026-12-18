@@ -1600,5 +1600,32 @@ async function load(query) {
   await hw.__ecoscribe.show("historial");
   check(shownBtn(home), "leaving Home for History shows the sidebar's Start at once");
 }
+{ // dictado-gb25: an open window follows the app stopping and starting again within 3 s, without reopening
+  const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(50); return f(); };  // 3 s at most
+  const vis = (d, sel) => !!d.querySelector(sel) && !d.querySelector(sel).hidden;
+  const recChip = (d) => d.querySelector('#r-list .r-row[data-name="2026-10-05_1400_retro"] .r-chip')?.textContent;
+  for (const search of [false, true]) {
+    const { window, doc, errors } = await load("page=reuniones");
+    await until(() => vis(doc, "#r-now"));
+    const where = search ? "with the search box focused" : "on the list";
+    if (search) { doc.querySelector("#r-search").focus(); check(doc.activeElement === doc.querySelector("#r-search"), "the search box has focus"); }
+    window.__demoState = "stopped";
+    check(await until(() => !vis(doc, "#r-now") && vis(doc, "#r-off") && recChip(doc) === "Paused"),
+      `${where}: the app stops, the live card goes and the stopped card shows, rows Paused: ` + recChip(doc));
+    window.__demoState = "ready";
+    check(await until(() => vis(doc, "#r-now") && !vis(doc, "#r-off") && recChip(doc) === "Recording"),
+      `${where}: the app is back, the live card returns and Paused goes: ` + recChip(doc));
+    check(errors.length === 0, "no errors");
+  }
+  const { window, doc, errors } = await load("page=reuniones/2026-10-05_1400_retro");
+  await until(() => vis(doc, "#r-d-live-actions"));
+  window.__demoState = "stopped";
+  check(await until(() => vis(doc, "#r-d-paused") && !vis(doc, "#r-d-live-actions") && doc.querySelector("#r-d-status").textContent === "Paused"),
+    "on the open meeting: the app stops, the page turns Paused with no Stop");
+  window.__demoState = "ready";
+  check(await until(() => !vis(doc, "#r-d-paused") && vis(doc, "#r-d-live-actions") && doc.querySelector("#r-d-status").textContent === "Recording"),
+    "on the open meeting: the app is back, Stop and Recording return");
+  check(errors.length === 0, "no errors");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);
