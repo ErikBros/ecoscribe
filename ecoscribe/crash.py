@@ -392,7 +392,8 @@ def clean_live(data: Path, alive_pids: set[int]) -> None:
 def awake_clock():
     """Seconds the PC has been awake. Windows' time.monotonic keeps counting while the PC sleeps, so a
     night asleep read as a 3-hour freeze (dictado-kux); QueryUnbiasedInterruptTime stops. The macOS and
-    Linux monotonic clocks already stop."""
+    Linux monotonic clocks already stop in sleep, but Linux's goes on while devices suspend and resume with every
+    thread stopped: sleep_clock() tells that apart (dictado-8poj)."""
     if sys.platform != "win32":
         return time.monotonic
     import ctypes
@@ -406,10 +407,16 @@ def awake_clock():
 
 
 def sleep_clock():
-    """Seconds that keep counting while the PC sleeps (Windows' QueryInterruptTime), or None. Next to
-    awake_clock it tells a sleep apart: this one jumps by the time asleep, awake_clock doesn't. The resume
-    still took 3 to 4 s of awake time and read as a freeze with an idle main thread (dictado-xuow).
-    macOS: not needed yet (no wake freezes seen there)."""
+    """Seconds that keep counting while the PC sleeps, or None. Next to awake_clock it tells a sleep apart:
+    this one jumps by the time asleep, awake_clock doesn't. The resume still took 3 to 4 s of awake time and
+    read as a freeze with an idle main thread (Windows: dictado-xuow). Linux: CLOCK_BOOTTIME; its monotonic
+    clock went on 6 to 7 s while devices suspended and resumed, read as a freeze and killed the key hook
+    process at every wake (dictado-db8n, dictado-8poj). macOS: CLOCK_MONOTONIC, which counts sleep there
+    (time.monotonic doesn't)."""
+    if sys.platform.startswith("linux"):
+        return lambda: time.clock_gettime(time.CLOCK_BOOTTIME)
+    if sys.platform == "darwin":
+        return lambda: time.clock_gettime(time.CLOCK_MONOTONIC)
     if sys.platform != "win32":
         return None
     import ctypes
