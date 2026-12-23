@@ -37,7 +37,7 @@ has a ticket for every Linux piece that isn't done.
 | Meeting / file languages incl. Greek + Spanish mixed | done | done (GPU test passes on mlx) |
 | Meeting pill: a small chip (dot + timer) that shows the live line when the mouse is on it | done | done (dictado-f6o: polls the mouse, stays click-through; checked on screen) |
 | Meeting prompt box: a rounded dark card that says which meeting, rounded buttons, language as a chip with a menu | done | done (dictado-jfz; 6oe.9: icon tile per kind, light primary button, countdown line along the bottom) |
-| History: Retry a recent dictation (again, or in a chosen language); the last 20 keep their audio on this computer | done | check on Mac |
+| History: Retry a recent dictation (again, or in a chosen language); the last 20 keep their audio on this computer. One that gave no text (the engine failed, also on a crash leftover; or no words in 10 s or more) gets a line with its Retry | done | check on Mac |
 | Settings > Speech models: each model's use, size on disk, download with progress, delete to free space | done | check on Mac |
 | Email to participants: a draft in your own mail program, to the calendar invite's guests, the transcript in it or copied to paste; no guests and no calendar connected: the transcript copied and Google Calendar opened on the call's day for its Email guests button, the steps in a toast (dictado-qxr) | done | check on Mac (shared code, `open` for the link) |
 | Meeting names + attendees from a calendar (iCal link) | done | check on Mac (dictado-tjn) |
