@@ -33,6 +33,7 @@ class Sources:
         self._call_at = None
         self._asked = None  # the last request read from source.json
         self.followed: set = set()  # (kind, device) switched to by itself, once each
+        self._mic = None  # the mic recorded at the last tick: another one gets its own time before it is silent
 
     def _names(self) -> tuple[str, str]:
         names = getattr(self.rec, "names", None)
@@ -76,6 +77,9 @@ class Sources:
             self.call = self.call_devices(self.app) or self.call
         self._requests()
         names = self._names()
+        if self._mic not in (None, names[0]):  # the recorder's own retry opened one (dictado-swgc)
+            self.loud["mic"] = now
+        self._mic = names[0]
         for kind, i, key in (("mic", 0, "mic"), ("system", 1, "out")):
             want = self.call.get(key)
             if (want and want != names[i] and now - self.loud[kind] >= FOLLOW_S
