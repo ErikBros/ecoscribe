@@ -366,6 +366,7 @@ def _start_meetings(cfg, data, ui, root, log, app=None, config_path=None):
         watch.start()
     from . import commands
     commands.Watcher(data, commands.handler_for(ctl, watch, MANUAL, app=app)).start()  # the window's buttons
+    from . import meet_sources
     tracker = meetui.Tracker()
     lang_offer = meetui.LangOffer()  # dictado-9z99
     from .summary import Sweeper
@@ -388,7 +389,8 @@ def _start_meetings(cfg, data, ui, root, log, app=None, config_path=None):
             if week:  # dictado-xuu: Sunday evening, once
                 ui.prompt("todos", todos.count_line(week), None)
             line = meetui.last_live_line(st["meeting"]["dir"]) if st["meeting"] else None
-            view = meetui.meeting_view(st, time.time(), line)
+            view = meetui.meeting_view(st, time.time(), line,
+                                       mic_off=bool(st["meeting"]) and meet_sources.mic_off(st["meeting"]["dir"]))
             m = st["meeting"] or {}
             shown.update(dir=m.get("dir"), app=m.get("app"))
             ui.set_meeting(st, view)

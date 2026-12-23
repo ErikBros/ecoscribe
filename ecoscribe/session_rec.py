@@ -93,7 +93,7 @@ class MicSource:
 
 
 class _Silent:
-    device_name = "ninguno"
+    device_name = "no device"  # the meeting page: "It records no device, silent for 1:35"
 
     def start(self): pass
     def stop(self): pass
@@ -191,6 +191,10 @@ class SessionRecorder:
 
     def levels(self) -> tuple[float, float]:
         return (self.mic.level() if self.mic else 0.0, self.loop.level() if self.loop else 0.0)
+
+    def mic_off(self) -> bool:
+        """No mic is being recorded: it didn't open (dictado-swgc)."""
+        return isinstance(self.mic, _Silent)
 
     def names(self) -> tuple[str, str]:
         """The devices recorded now: (mic, output), as Windows names them."""
