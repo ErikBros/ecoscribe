@@ -13,16 +13,17 @@ from ecoscribe.platform.macos.systap import Loopback
 FAKE = textwrap.dedent('''
     import json, math, os, struct, sys, time
     mode, secs = sys.argv[1], float(sys.argv[2])
+    RATE = int(os.environ.get("ECOSCRIBE_FAKE_RATE", "48000"))
     if mode == "silent":            # macOS waiting for consent: no header, nothing
         time.sleep(secs); sys.exit(0)
     if mode == "fail":
         print("ecoscribe-systap: process tap not created (OSStatus 1)", file=sys.stderr); sys.exit(2)
-    sys.stdout.write(json.dumps({"rate": 48000, "channels": 2, "device": "Fake Speakers"}) + "\\n"); sys.stdout.flush()
+    sys.stdout.write(json.dumps({"rate": RATE, "channels": 2, "device": "Fake Speakers"}) + "\\n"); sys.stdout.flush()
     t0, n = time.monotonic(), 0
     while time.monotonic() - t0 < secs:
         block = b"".join(struct.pack("<ff", s, s) for s in
-                         (0.5 * math.sin(2 * math.pi * 440 * (n + i) / 48000) for i in range(480)))
-        n += 480
+                         (0.5 * math.sin(2 * math.pi * 440 * (n + i) / RATE) for i in range(RATE // 100)))
+        n += RATE // 100
         sys.stdout.buffer.write(block[:1000]); sys.stdout.buffer.flush()   # split mid-frame on purpose
         sys.stdout.buffer.write(block[1000:]); sys.stdout.buffer.flush()
         time.sleep(0.01 * float(os.environ.get("ECOSCRIBE_FAKE_SLOW", "1")))  # >1: a slow machine
@@ -76,7 +77,9 @@ def test_pitch_ignores_gaps_between_blocks():
     assert abs(pitch_hz(voiced_blocks(tone[::3].copy(), sr=sr), sr) - 1320) < 6  # sped up 3x: caught
 
 
-def test_tone_comes_out_as_16k_mono_on_the_wall_clock(fake):
+@pytest.mark.parametrize("rate", [48000, 24000])  # 24000: Bluetooth headphones while a call uses their mic
+def test_tone_comes_out_as_16k_mono_on_the_wall_clock(fake, monkeypatch, rate):
+    monkeypatch.setenv("ECOSCRIBE_FAKE_RATE", str(rate))
     lb = Loopback(command=fake("tone", 3.0), check_s=None)
     t0 = time.monotonic()
     lb.start()
@@ -116,6 +119,16 @@ def test_no_header_yet_gives_zeros_and_says_which_permission(fake, caplog, monke
         lb.stop()
     assert len(x) and not x.any()
     assert sum("System Audio Recording" in r.message for r in caplog.records) == 1  # once
+
+
+def test_the_helper_reports_the_rate_the_audio_really_runs_at():
+    """The tap format says 48 kHz even when Bluetooth headphones run at 24 kHz in a call: the other side came out
+    at double speed with silence between. The header takes the aggregate device's rate, and a change starts over."""
+    src = systap.SOURCE.read_text(encoding="utf-8")
+    header = src[src.index("let header"):].split("\n]")[0].splitlines()[0]
+    assert "let running = nominalRate(agg)" in src and '"rate": running > 0 ? running' in header
+    assert "AudioObjectAddPropertyListenerBlock(agg, &rateAddr" in src
+    assert "AudioObjectAddPropertyListenerBlock(output, &rateAddr" in src
 
 
 def test_output_device_change_starts_a_new_helper(fake):
