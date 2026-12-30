@@ -33,6 +33,7 @@ class Sources:
         self._call_at = None
         self._asked = None  # the last request read from source.json
         self.followed: set = set()  # (kind, device) switched to by itself, once each
+        self._mic = None  # the mic recorded at the last tick: another one gets its own time before it is silent
 
     def _names(self) -> tuple[str, str]:
         names = getattr(self.rec, "names", None)
@@ -76,6 +77,9 @@ class Sources:
             self.call = self.call_devices(self.app) or self.call
         self._requests()
         names = self._names()
+        if self._mic not in (None, names[0]):  # the recorder's own retry opened one (dictado-swgc)
+            self.loud["mic"] = now
+        self._mic = names[0]
         for kind, i, key in (("mic", 0, "mic"), ("system", 1, "out")):
             want = self.call.get(key)
             if (want and want != names[i] and now - self.loud[kind] >= FOLLOW_S
@@ -86,6 +90,7 @@ class Sources:
         out = {"mic": round(float(mic), 5), "system": round(float(system), 5),
                "mic_name": names[0], "system_name": names[1],
                "mic_quiet_s": round(now - self.loud["mic"], 1), "system_quiet_s": round(now - self.loud["system"], 1),
+               "mic_off": bool(getattr(self.rec, "mic_off", lambda: False)()),  # the pill warns (dictado-swgc)
                "call_mic": self.call.get("mic"), "call_out": self.call.get("out"), "t": round(self.wall(), 1)}
         try:
             from .transcribe import _write_json
@@ -107,13 +112,24 @@ def ask(d: Path, kind: str, name: str) -> None:
     p.write_text(json.dumps(req), encoding="utf-8")
 
 
-def view(d: Path, app: str = "", now: float | None = None) -> dict:
-    """What the meeting page shows: each source's device, level and silence, and the call's devices."""
+def _levels(d: Path, now: float | None = None) -> dict | None:
+    """What the worker last wrote, or None when unknown: no file yet, or an old one (a stuck worker)."""
     try:
         lv = json.loads((Path(d) / "levels.json").read_text(encoding="utf-8"))
+        return None if (now if now is not None else time.time()) - float(lv.get("t", 0)) > STALE_S else lv
     except (OSError, ValueError):
-        return {"ok": False}
-    if (now if now is not None else time.time()) - float(lv.get("t", 0)) > STALE_S:
+        return None
+
+
+def mic_off(d: Path) -> bool:
+    """The meeting in `d` records without a mic right now (dictado-swgc)."""
+    return bool((_levels(d) or {}).get("mic_off"))
+
+
+def view(d: Path, app: str = "", now: float | None = None) -> dict:
+    """What the meeting page shows: each source's device, level and silence, and the call's devices."""
+    lv = _levels(d, now)
+    if lv is None:
         return {"ok": False}
     return {"ok": True,
             "call": {"app": app, "mic": lv.get("call_mic"), "out": lv.get("call_out")},
