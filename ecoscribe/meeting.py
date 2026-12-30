@@ -26,6 +26,7 @@ from .routing import mixed_langs, model_for
 log = logging.getLogger(__name__)
 SR = 16000
 STOP_EVENT = "Local\\EcoscribeMeetingStop"
+STUCK_S = 180  # after a stop, a live chunk that runs this much past its first 120 s never ends
 MAX_S = 4 * 3600  # a forgotten recording stops itself after 4 h
 # dictado-9z99: the call is in another of the user's languages than the one it records in. Two live chunks in a row
 # (each >= HINT_MIN_S of audio with words in it) must say the same other language with >= HINT_P, within the first
@@ -226,7 +227,10 @@ def run(session_dir: Path, cfg: TranscribeCfg, recorder_factory=_default_recorde
         worker.join(timeout=120)  # at most one chunk (<= 20 s of audio) still in flight
         if worker.is_alive():
             log.warning("live chunk still running after 120 s; final pass waits for it")
-            worker.join()
+            worker.join(timeout=STUCK_S)
+            if worker.is_alive():  # stuck for good: the status stays active, so the app runs the final pass in a new process
+                log.error("live chunk stuck: leaving the final pass to a new worker")
+                return 1
         sessions.write_meta(d, status="finalizing", recorded_s=durations.get("mix"))
         rc = transcribe.run(d, cfg, factory=factory, resolve=resolve, cache=cache, prompt=prompt, speech=speech,
                             replacements=replacements)

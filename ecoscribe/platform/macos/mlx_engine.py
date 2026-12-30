@@ -222,6 +222,34 @@ class Info:
     all_language_probs: list = field(default_factory=list)
 
 
+class _Advancing:
+    """The model as mlx_whisper.transcribe sees it, minus an endless loop: when a window's last pair of timestamps
+    says 0.00 s, mlx-whisper moves on by 0 and decodes the same window forever (a meeting's live text froze and
+    its save never ended). Without its timestamps the window keeps its text and counts as done to its end."""
+
+    def __init__(self, model):
+        self._model = model
+
+    def __getattr__(self, name):
+        return getattr(self._model, name)
+
+    def decode(self, mel, options):
+        from dataclasses import replace
+
+        from mlx_whisper.tokenizer import get_tokenizer
+        res = self._model.decode(mel, options)
+        first = get_tokenizer(self._model.is_multilingual, num_languages=self._model.num_languages,
+                              language=options.language, task=options.task).timestamp_begin
+        toks = [int(t) for t in res.tokens]
+        ends_single = len(toks) > 1 and toks[-2] < first <= toks[-1]
+        # transcribe() moves to the token BEFORE the last pair's second one
+        cut = max((i for i in range(1, len(toks)) if toks[i - 1] >= first and toks[i] >= first), default=0)
+        if cut and not ends_single and toks[cut - 1] == first:
+            log.info("a window's timestamps end at 0 s: kept its text, moved on")
+            return replace(res, tokens=[t for t in toks if t < first])
+        return res
+
+
 class MlxWhisperModel:
     device = "mlx"
 
@@ -384,7 +412,7 @@ class MlxWhisperModel:
         import mlx_whisper
         from mlx_whisper.transcribe import ModelHolder
         def run():
-            ModelHolder.model, ModelHolder.model_path = self.model, self.path  # use OUR loaded model
+            ModelHolder.model, ModelHolder.model_path = _Advancing(self.model), self.path  # use OUR loaded model
             return mlx_whisper.transcribe(audio, path_or_hf_repo=self.path, language=lang, verbose=None,
                                           condition_on_previous_text=condition, initial_prompt=prompt or None,
                                           without_timestamps=without_timestamps, word_timestamps=word_timestamps,
