@@ -318,3 +318,122 @@ def test_a_retry_sees_a_mic_plugged_in_since_the_start():
     assert Sd.calls == []
     MicSource(AudioCfg(host="Core Audio"), sd_module=Sd()).refresh()
     assert Sd.calls == ["off", "on"]
+
+
+# ---- a mic that dies in the middle of a meeting is noticed and comes back (dictado-wqq9) ----
+class Unpluggable:
+    """An invented sounddevice with one mic. `plugged` False: its stream stops being active and none opens."""
+
+    def __init__(self):
+        self.plugged, self.streams = True, []
+
+    def query_hostapis(self):
+        return [{"name": "Core Audio"}]
+
+    def query_devices(self, idx=None, kind=None):
+        mic = {"name": "Headset Mic", "hostapi": 0, "max_input_channels": 1}
+        return [mic] if idx is None and kind is None else mic
+
+    def InputStream(self, callback, **kw):  # noqa: N802, sounddevice's own name
+        if not self.plugged:
+            raise OSError("no device")
+        self.streams.append(Stream(self, callback))
+        return self.streams[-1]
+
+
+class Stream:
+    def __init__(self, sd, callback):
+        self.sd, self.callback, self.closed = sd, callback, False
+
+    @property
+    def active(self):
+        return self.sd.plugged and not self.closed
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+    def speak(self):
+        if self.active:
+            self.callback(np.full((1600, 1), 0.2, np.float32), 1600, None, None)
+
+
+def headset_meeting(tmp_path, sd, **kw):
+    from ecoscribe.config import AudioCfg
+    from ecoscribe.session_rec import MicSource
+    return meeting(tmp_path, lambda: MicSource(AudioCfg(host="Core Audio", device="Headset Mic"), sd_module=sd), **kw)
+
+
+def test_a_mic_that_dies_mid_meeting_shows_no_mic_and_records_again(tmp_path):
+    from ecoscribe.meet_sources import Sources, mic_off
+    sd = Unpluggable()
+    rec = headset_meeting(tmp_path, sd)
+    rec.start()
+    src = Sources(tmp_path, rec)
+
+    def talk(pumps):
+        for _ in range(pumps):
+            sd.streams[-1].speak()
+            rec.pump()
+    talk(20)
+    assert rec.retry_mic() is False and len(sd.streams) == 1  # it works: left alone
+    sd.plugged = False
+    assert rec.retry_mic() is False
+    src.tick()
+    assert mic_off(tmp_path) and rec.levels()[0] == 0.0  # what the pill's No mic reads
+    assert sd.streams[0].closed
+    talk(20)
+    sd.plugged = True
+    assert rec.retry_mic() is True
+    src.tick()
+    assert not mic_off(tmp_path) and rec.names()[0] == "Headset Mic"
+    talk(19)
+    rec.stop()  # one more pump, 6 s in all
+    mic, system = (decode(tmp_path / "s" / "audio" / f"{k}.flac") for k in ("mic", "system"))
+    assert len(mic) == len(system) == 60 * 1600
+    assert np.allclose(mic[200:20 * 1600 - 200], 0.2, atol=0.01)
+    assert not mic[20 * 1600 + 200:40 * 1600 - 200].any()
+    assert np.allclose(mic[40 * 1600 + 200:59 * 1600 - 200], 0.2, atol=0.01)  # its sound at its own time
+
+
+def test_the_recorder_notices_a_dead_mic_by_itself(tmp_path):
+    import time
+    sd = Unpluggable()
+    rec = headset_meeting(tmp_path, sd, retry_s=0.02)
+    rec.threaded = True
+    rec.start()  # the mic opened fine: the retry loop runs all the same
+
+    def wait_for(ok):
+        end = time.monotonic() + 3
+        while time.monotonic() < end and not ok():
+            time.sleep(0.01)
+        return ok()
+    sd.plugged = False
+    assert wait_for(rec.mic_off)
+    sd.plugged = True
+    assert wait_for(lambda: not rec.mic_off())
+    rec.stop()
+
+
+def test_a_mic_whose_state_cant_be_read_counts_as_dead(tmp_path):
+    sd = Unpluggable()
+    rec = headset_meeting(tmp_path, sd)
+    rec.start()
+
+    class Gone:
+        closed = False
+
+        @property
+        def active(self):
+            raise OSError("invalid stream")
+
+        def stop(self):
+            raise OSError("invalid stream")
+    rec.mic._stream = Gone()
+    assert rec.retry_mic() is True and len(sd.streams) == 2
+    rec.stop()
