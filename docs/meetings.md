@@ -53,8 +53,8 @@ computer's sound). Everything stays on your computer.
   gets it later). That button stops the recording at once and throws it away (no transcript), and the app's calls
   never record again: handy with *Start by itself*, when no box asks first. Settings > Meetings > Never record lists
   the app, and × there takes it off.
-- **No mic on the pill:** your mic couldn't be opened (switched off, or another program holds it), so only the others
-  are being recorded. Ecoscribe keeps trying it, and the warning goes away once your mic is recorded. On a Mac you see
+- **No mic on the pill:** your mic couldn't be opened (switched off, or another program holds it) or stopped working
+  mid-meeting (unplugged), so only the others are being recorded. Ecoscribe keeps trying it, and the warning goes away once your mic is recorded. On a Mac you see
   it with the mouse on the chip.
 - **Move it:** drag the chip where you want it; it stays there next time, for the dictating pill too. Double-click puts
   it back.

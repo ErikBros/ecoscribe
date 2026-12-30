@@ -4,8 +4,8 @@ A pump (every 100 ms) reads both sources, writes mic.flac and system.flac as
 they come, and writes mix.flac for the span both tracks have reached; that
 same mixed span feeds the live chunker. If one source falls more than a second
 behind (stream died, device missing) it is padded with silence, so the mix and
-the live transcript never stall. A mic that can't open is tried again every few
-seconds and recorded from the moment it works (dictado-swgc). The mic gate stays open for the whole session
+the live transcript never stall. A mic that can't open, or dies mid-meeting (dictado-wqq9), is tried again
+every few seconds and recorded from the moment it works (dictado-swgc). The mic gate stays open for the whole session
 (the user's mics are muted at volume 0) and is restored once at stop.
 """
 from __future__ import annotations
@@ -77,6 +77,13 @@ class MicSource:
                 s.close()
             except Exception:
                 log.debug("mic close failed", exc_info=True)
+
+    def alive(self) -> bool:
+        """Its stream still runs. Not after the mic was unplugged or its driver gave up (dictado-wqq9)."""
+        try:
+            return self._stream is not None and bool(getattr(self._stream, "active", True))
+        except Exception:  # PortAudio no longer knows the stream
+            return False
 
     def switch(self, name: str) -> None:
         """Record `name` from now on (dictado-s1a): the meeting goes on, the pump pads the short gap."""
@@ -183,13 +190,25 @@ class SessionRecorder:
         _close(src)
         return False
 
+    def _mic_works(self) -> bool:
+        return not isinstance(self.mic, _Silent) and getattr(self.mic, "alive", lambda: True)()
+
+    def _drop_mic(self) -> None:
+        """The mic stopped working: record silence, as if it had never opened, until one opens. Caller holds _opening."""
+        with self._lock:
+            old, self.mic = self.mic, _Silent()
+        _close(old)
+
     def retry_mic(self) -> bool:
         """One more try at a mic that isn't recording. True when it records from now on."""
-        if not isinstance(self.mic, _Silent) or self._stop.is_set():
+        if self._mic_works() or self._stop.is_set():
             return False
         with self._opening:
+            if self._mic_works() or self._stop.is_set():
+                return False  # a switch got there first, or the meeting stopped
             if not isinstance(self.mic, _Silent):
-                return False  # a switch got there first
+                log.warning("the meeting's mic died: %s", getattr(self.mic, "device_name", ""))
+                self._drop_mic()
             src = (self._asked_mic and self._open_mic(self._asked_mic, fresh=True)) or self._open_mic(fresh=True)
             if not src or not self._join_mic(src):
                 return False
@@ -273,7 +292,7 @@ class SessionRecorder:
         return (self.mic.level() if self.mic else 0.0, self.loop.level() if self.loop else 0.0)
 
     def mic_off(self) -> bool:
-        """No mic is being recorded: it didn't open (dictado-swgc)."""
+        """No mic is being recorded: it didn't open (dictado-swgc), or it died (dictado-wqq9)."""
         return isinstance(self.mic, _Silent)
 
     def names(self) -> tuple[str, str]:
@@ -315,8 +334,7 @@ class SessionRecorder:
                         ok = self._mic_joined = True
                 except Exception:
                     log.exception("the mic didn't switch")
-                    old, self.mic = self.mic, _Silent()  # its old device is closed by now: the retry brings one back
-                    _close(old)
+                    self._drop_mic()  # its old device is closed by now: the retry brings one back
                     ok = False
         finally:
             self._opening.release()
