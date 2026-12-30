@@ -23,6 +23,8 @@ log = logging.getLogger(__name__)
 from .routing import LANG_NAMES  # any language or mix (dictado-ehs)
 
 KEEP_AUDIO = 20  # dictations whose audio stays for Retry in History (dictado-a2r)
+KEEP_UNHEARD_S = 10.0  # a recording this long with no words found in it is kept for Retry too (dictado-las5)
+UNHEARD = object()  # what _process returns for one of those
 SR = 16000
 PASTE_KEYS = "⌘V" if sys.platform == "darwin" else "Ctrl+V"  # dictado-cd2: the Mac's own words
 UNDO_KEYS = "⌘Z" if sys.platform == "darwin" else "Ctrl+Z"
@@ -330,24 +332,39 @@ class App:
             if job is None:
                 return
             audio, t_stop, screen, spooled, forced, edit = job
-            done = None
+            done, keep = None, False
             try:
                 done = self._process_edit(audio, edit) if edit is not None else self._process(audio, t_stop, screen, forced)
             except Exception:
                 log.exception("transcription/delivery failed")
+                keep = True
                 self.ui.flash("Error, see the log")
             finally:
-                if self.spool is not None:
-                    self.spool.done(spooled)
+                if done is UNHEARD:
+                    done, keep = None, True
+                # dictado-las5: the spool file goes once the recording is in History, as text or for its Retry;
+                # when it can't be written there, the file stays and the next start tries again
+                safe = self._keep_failed(audio) if keep else not done
                 with self._lock:
                     self._pending -= 1
                     self._refresh_ui()
             if done:  # pasted, the pill idle: the history line now, its clarity when Insights is on
                 res, audio, dr, words, to = done
                 rid = self._history(res, audio, dr, to=to)  # dictado-h1vn.1: History never waits for clarity
+                if rid or not self.history_path:
+                    self._spool_done(spooled)
                 scored = self._clarity(res, audio, words)
                 if scored and rid:
                     self._add_scores(rid, scored)
+            elif safe:
+                self._spool_done(spooled)
+
+    def _spool_done(self, spooled) -> None:
+        if self.spool is not None:
+            try:
+                self.spool.done(spooled)
+            except OSError:
+                log.exception("spool file not removed")
 
     def _clarity(self, res, audio, words) -> dict | None:
         """dictado-9jc.1: how clearly this dictation was heard, from a second look after the paste. Only
@@ -425,7 +442,7 @@ class App:
             self.ui.flash(f"Didn't hear you ({mic})" if mic else "Didn't hear you")
             if self._unheard >= 2:  # twice in a row: likely the wrong or a muted mic (dictado-99x)
                 self.ui.prompt("nomic", mic or "the mic", None)
-            return
+            return UNHEARD if len(audio) / SR >= KEEP_UNHEARD_S else None
         self._unheard = 0
         dr = self.deliver(res.text)
         to = self._audience(dr.target_exe)
@@ -604,24 +621,30 @@ class App:
 
     def recover(self) -> int:
         """At start: dictations a crash cut off (left in the spool) go to History as
-        'recovered', never pasted. Returns how many."""
+        'recovered', never pasted. One the engine fails on goes there too, to Retry (dictado-las5).
+        Returns how many came back as text."""
         if self.spool is None:
             return 0
         n = 0
         for p in self.spool.leftovers():
+            audio, handled = None, False
             try:
                 audio = self.spool.read(p)
+                handled = True
                 if len(audio) / SR >= 0.5:
                     res = self.engine.transcribe(audio)
                     if res.text:
-                        self._history(res, audio, None, recovered=True)
-                        n += 1
+                        handled = bool(self._history(res, audio, None, recovered=True))
+                        n += handled
                         log.warning("recovered a dictation cut off by a crash: chars=%d audio_s=%.1f",
                                     len(res.text), len(audio) / SR)
+                    elif len(audio) / SR >= KEEP_UNHEARD_S:
+                        handled = self._keep_failed(audio, recovered=True)
             except Exception:
                 log.exception("recovering %s failed", p.name)
-            finally:
-                self.spool.done(p)
+                handled = audio is not None and self._keep_failed(audio, recovered=True)
+            if handled:  # else it stays for the next start
+                self._spool_done(p)
         if n:
             self.ui.flash("Recovered what you were saying: it's in History", 6.0)
         return n
@@ -653,6 +676,28 @@ class App:
         except Exception:
             log.exception("could not keep the dictation's audio")
             return False
+
+    def _keep_failed(self, audio, recovered: bool = False) -> bool:
+        """A recording that gave no text (dictado-las5): its audio, then a History line without text, there for
+        its Retry. True once both are on disk; until then the caller keeps the spool file."""
+        if not self.history_path:
+            return False
+        rid = self._new_id()
+        if not self._keep_audio(rid, audio):
+            return False
+        rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "text": "", "lang": None,
+               "audio_s": round(len(audio) / SR, 2), "speech_s": 0.0, "ms": 0, "target": None, "pasted": False,
+               "id": rid, "audio": True, "failed": True}
+        if recovered:
+            rec["recovered"] = True
+        try:
+            with self._lock, open(self.history_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        except OSError:
+            log.exception("history write failed")
+            return False
+        log.warning("no text from a recording: kept for Retry id=%s audio_s=%.1f", rid, len(audio) / SR)
+        return True
 
     def retry(self, rid: str, lang: str | None = None) -> dict:
         """History > Retry: transcribe a kept dictation again (in `lang`, or detected), replace its
@@ -718,7 +763,7 @@ class App:
                     continue
                 if isinstance(rec, dict) and rec.get("id") == rid:
                     rec.update(text=res.text, lang=res.lang, retried=True)
-                    for k in ("clarity", "heard", "unsure"):  # those were about the old text
+                    for k in ("clarity", "heard", "unsure", "failed"):  # those were about the old text
                         rec.pop(k, None)
                     line = json.dumps(rec, ensure_ascii=False)
                 out.append(line)
@@ -753,6 +798,7 @@ class App:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         except OSError:
             log.exception("history write failed")
+            return None
         self._keep_audio(rid, audio)
         return rid
 

@@ -3,7 +3,8 @@
 A crash used to lose the dictation in progress: the audio only lived in memory. Now the
 recording is appended to spool/rec-<n>.f32 (raw float32, 16 kHz mono: no header to
 break if the process dies mid-write) every half second, rewritten whole at the stop, and
-deleted once the text is delivered. Whatever is left at the next start was cut off by a
+deleted once it is in History: as text, or as a recording to Retry when the engine failed
+(dictado-las5). Whatever is left at the next start was cut off by a
 crash: it is transcribed into History as "recovered" (never pasted: the cursor is
 somewhere else by now).
 """

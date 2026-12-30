@@ -623,3 +623,17 @@ def test_never_record_apps_are_ones_the_detector_knows():
     from ecoscribe import detect, window
     assert all(detect.is_call_app(a) for a in window.CALL_APP_LABELS if a != "facetime")  # FaceTime: the Mac only
     assert "facetime" in detect.CALL_APPS or sys.platform != "darwin"
+
+
+def test_a_failed_dictation_is_listed_while_its_recording_is_kept(api):
+    """dictado-las5: a line without text, there only for its Retry, and counted nowhere."""
+    write_history(api, [{"ts": "2026-10-05T10:00:00", "text": "invented words here", "id": "a"},
+                        {"ts": "2026-10-05T10:01:00", "text": "", "failed": True, "id": "b", "pasted": False}])
+    assert [r["id"] for r in api.get_history()["items"]] == ["a"]  # no recording: nothing to retry
+    (api._data_dir / "recent").mkdir()
+    (api._data_dir / "recent" / "b.wav").write_bytes(b"RIFF")
+    h = api.get_history()
+    assert [(r["id"], r["audio"]) for r in h["items"]] == [("b", True), ("a", False)]
+    assert h["stats"]["total"] == 1 and h["stats"]["total_words"] == 3
+    assert [r["id"] for r in api.get_history(query="invented")["items"]] == ["a"]
+    assert len(api._history_rows()) == 1  # Insights
