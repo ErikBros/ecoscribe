@@ -347,7 +347,7 @@ class Overlay:
 
     # --- the meeting layer ---
     def _meeting_pill(self, view: dict) -> None:
-        key = (view["label"], view["line"], view["busy"], view.get("never"), self.open)
+        key = (view["label"], view["line"], view["busy"], view.get("never"), view.get("nomic"), self.open)
         if key == self._drawn:
             return
         self._present(art.meeting_open(view) if self.open else art.meeting_chip(view))

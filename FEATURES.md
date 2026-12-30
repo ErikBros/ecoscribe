@@ -35,7 +35,7 @@ has a ticket for every Linux piece that isn't done.
 | Self-corrections: "scratch that" drops the sentence before it (rules); "no wait", "no perdón", "nej förlåt", "όχι συγγνώμη" send that dictation to Claude Haiku, 5 s limit, else the text as heard ([text] self_corrections, off by default) (dictado-ehc) | done (config.toml only; Settings switch: dictado-bd6) | done (dictado-1xg: "no wait" fixed through Claude Code in about 3.4 s) |
 | Meetings: live transcript, notes, Me / Others, exports, Copy for Claude | done | check on Mac (dictado-tjn): needs the System Audio Recording permission |
 | Meeting / file languages incl. Greek + Spanish mixed | done | done (GPU test passes on mlx) |
-| Meeting pill: a small chip (dot + timer) that shows the live line when the mouse is on it | done | done (dictado-f6o: polls the mouse, stays click-through; checked on screen) |
+| Meeting pill: a small chip (dot + timer) that shows the live line when the mouse is on it | done (a struck mic and No mic while the mic isn't recorded, dictado-swgc) | done (dictado-f6o: polls the mouse, stays click-through; checked on screen; the No mic warning: open pill only, the chip is dictado-eic8) |
 | Meeting prompt box: a rounded dark card that says which meeting, rounded buttons, language as a chip with a menu | done | done (dictado-jfz; 6oe.9: icon tile per kind, light primary button, countdown line along the bottom) |
 | History: Retry a recent dictation (again, or in a chosen language); the last 20 keep their audio on this computer | done | check on Mac |
 | Settings > Speech models: each model's use, size on disk, download with progress, delete to free space | done | check on Mac |
