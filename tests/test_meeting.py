@@ -108,6 +108,16 @@ def test_stop_during_chunk(tmp_path):
     assert model.calls.count(4 * SR) == 1  # the final pass ran exactly once
 
 
+def test_a_live_chunk_that_never_ends_leaves_the_final_pass_to_a_new_worker(tmp_path, monkeypatch):
+    real = threading.Thread.join
+    monkeypatch.setattr(threading.Thread, "join", lambda self, timeout=None: real(self, 0.1 if timeout else timeout))
+    d, rc, rec = start(tmp_path, FakeModel(delay=3.0), stop_after_chunks=1)
+    assert rc == 1 and rec.stopped == 1
+    meta = sessions.read_meta(d)
+    assert meta["status"] == "recording" and not meta["error"]  # still active: meetings.py queues the final pass
+    assert (d / "audio" / "mix.flac").stat().st_size > 0
+
+
 def test_stop_file(tmp_path):
     d = sessions.create("x", "sv", "meeting", tmp_path / "t")
     check = meeting.stop_checker(d, event_name=None)
