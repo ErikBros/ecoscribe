@@ -16,7 +16,7 @@ import logging
 import threading
 import time
 
-from .keyhook import OWN_PREFIX, PASTE_KEYBOARD
+from .keyhook import OWN_PREFIX, PASTE_KEYBOARD, node_id
 
 log = logging.getLogger(__name__)
 KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_RIGHTCTRL, KEY_RIGHTSHIFT = 29, 42, 97, 54
@@ -46,7 +46,9 @@ def device():
 
 
 def warm() -> bool:
-    """Make the keyboard now (at start), so the first paste isn't the desktop's first sight of it."""
+    """Make the keyboard now (at start), so the first paste isn't the desktop's first sight of it, and look through
+    the input devices once, so the first paste doesn't wait for that either."""
+    modifiers_down()
     try:
         device()
         return True
@@ -94,29 +96,35 @@ def press_tab() -> None:
     chord([], KEY_TAB)
 
 
-_kbds: dict[str, object] = {}
+# path -> (node id, the open keyboard, or None for a device that isn't one). Each is opened once, until its node
+# changes: opening the 10-15 other devices at every check cost ~0.2 s, twice per paste (dictado-xb5c).
+_seen: dict[str, tuple] = {}
+_seen_lock = threading.Lock()  # warm() runs in its own thread at start
 
 
 def _keyboards():
     """The real keyboards (not Ecoscribe's own devices), opened read-only for their held-key state."""
     import evdev
-    paths = set(glob.glob("/dev/input/event*"))
-    for gone in [p for p in _kbds if p not in paths]:
-        try:
-            _kbds.pop(gone).close()
-        except Exception:
-            pass
-    for p in paths - set(_kbds):
-        try:
-            d = evdev.InputDevice(p)
-        except OSError:
-            continue
-        keys = set(d.capabilities().get(1, []))
-        if d.name.startswith(OWN_PREFIX) or not ({KEY_LEFTCTRL, KEY_V} <= keys):
-            d.close()
-            continue
-        _kbds[p] = d
-    return list(_kbds.values())
+    with _seen_lock:
+        nodes = {p: node_id(p) for p in glob.glob("/dev/input/event*")}
+        for old in [p for p, (node, _) in _seen.items() if nodes.get(p) != node]:  # unplugged, or a new device there
+            dev = _seen.pop(old)[1]
+            try:
+                if dev is not None:
+                    dev.close()
+            except Exception:
+                pass
+        for p in nodes.keys() - _seen.keys():
+            try:
+                d = evdev.InputDevice(p)
+            except OSError:
+                continue
+            keys = set(d.capabilities().get(1, []))
+            if d.name.startswith(OWN_PREFIX) or not ({KEY_LEFTCTRL, KEY_V} <= keys):
+                d.close()
+                d = None
+            _seen[p] = (nodes[p], d)
+        return [d for _, d in _seen.values() if d is not None]
 
 
 def modifiers_down() -> bool:
