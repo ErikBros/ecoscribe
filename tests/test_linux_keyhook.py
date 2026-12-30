@@ -351,7 +351,7 @@ def input_nodes(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "evdev", SimpleNamespace(InputDevice=D))
     monkeypatch.setattr(keys, "glob", SimpleNamespace(glob=lambda _: [str(tmp_path / n) for n in names]))
     monkeypatch.setattr(keys, "_seen", {}, raising=False)
-    return SimpleNamespace(keys=keys, opened=opened, held=held, devices=devices, replug=replug)
+    return SimpleNamespace(keys=keys, names=names, opened=opened, held=held, devices=devices, replug=replug)
 
 
 def test_the_modifier_check_opens_each_input_device_once(input_nodes):
@@ -379,10 +379,22 @@ def test_the_modifier_check_looks_again_at_a_replugged_device(input_nodes):
     assert n.keys.modifiers_down() and n.opened == ["event0"] and old.closed
 
 
-def test_the_input_devices_are_opened_at_start_not_at_the_first_paste(input_nodes, monkeypatch):
+@pytest.mark.parametrize("uinput", [True, False])
+def test_the_input_devices_are_opened_at_start_not_at_the_first_paste(input_nodes, monkeypatch, uinput):
+    """Ecoscribe's own keyboard is one of them: made first, and looked at once udev has set its node's rights (which
+    changes the node)."""
     n = input_nodes
-    monkeypatch.setattr(n.keys, "device", lambda: None)
-    assert n.keys.warm()
+
+    def device():
+        if not uinput:
+            raise PermissionError("/dev/uinput")
+        n.names["event3"] = n.keys.PASTE_KEYBOARD
+        n.replug("event3")
+
+    monkeypatch.setattr(n.keys, "device", device)
+    monkeypatch.setattr(n.keys.time, "sleep", lambda s: n.replug("event3") if uinput else None)
+    assert n.keys.warm() is uinput
+    assert sorted(n.opened) == sorted(n.names)
     n.opened.clear()
     n.keys.modifiers_down()
     assert n.opened == []

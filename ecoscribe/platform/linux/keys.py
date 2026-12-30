@@ -48,13 +48,16 @@ def device():
 def warm() -> bool:
     """Make the keyboard now (at start), so the first paste isn't the desktop's first sight of it, and look through
     the input devices once, so the first paste doesn't wait for that either."""
-    modifiers_down()
     try:
         device()
-        return True
+        ok = True
     except Exception as e:
         log.warning("no virtual keyboard (%s): dictation stays on the clipboard", e)
-        return False
+        ok = False
+    if ok:
+        time.sleep(WARM_S)  # udev sets the new node's rights, which would make it look like another device
+    modifiers_down()
+    return ok
 
 
 def send_keys(events: list[tuple[int, bool]], dev=None, sleep=time.sleep) -> int:
