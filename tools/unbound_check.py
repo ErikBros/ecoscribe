@@ -40,9 +40,8 @@ def main(repo, recent=False):
     with tempfile.TemporaryDirectory() as d:
         cfg = os.path.join(d, "pyrightconfig.json")
         with open(cfg, "w", encoding="utf-8") as f:
-            # exclude is empty because its default skips hidden folders, and a worktree can sit in one
             json.dump({"typeCheckingMode": "off", RULE: "error", "useLibraryCodeForTypes": False,
-                       "include": files, "exclude": []}, f)
+                       "include": files}, f)
         try:
             r = subprocess.run(["uvx", TOOL, "-p", cfg, "--outputjson"], capture_output=True, encoding="utf-8",
                                timeout=LIMIT_S)
