@@ -6,7 +6,7 @@ ctranslate2==4.7.1
 faster-whisper==1.2.1
 numpy==2.4.3
 onnxruntime==1.27.0
-pillow==12.2.0
+pillow==13.0.0
 pycaw==20260927
 pystray==0.19.5
 python-dateutil==2.9.0.post0
