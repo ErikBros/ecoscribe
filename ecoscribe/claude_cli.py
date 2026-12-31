@@ -13,6 +13,8 @@ import json
 import subprocess
 import sys
 
+from . import private
+
 LEAN = ["-p", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--setting-sources", "",
         "--output-format", "json"]
 
@@ -34,7 +36,7 @@ def ask(text: str, system: str, model: str = "haiku", timeout: float = 60, comma
     cmd = [str(x) for x in (command or default_command())] + LEAN + ["--model", model, "--system-prompt", system]
     kw = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     try:
-        r = run(cmd, input=text.encode("utf-8"), capture_output=True, timeout=timeout, **kw)
+        r = run(cmd, input=text.encode("utf-8"), capture_output=True, timeout=timeout, umask=private.child_umask(), **kw)
     except FileNotFoundError as e:
         raise ClaudeError(f"Claude Code isn't reachable ({e.filename})") from e
     out = (r.stdout or b"").decode("utf-8", "replace").strip()

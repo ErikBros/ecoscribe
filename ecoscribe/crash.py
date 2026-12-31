@@ -44,7 +44,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import debug_privacy
+from . import debug_privacy, private
 
 log = logging.getLogger(__name__)
 TAIL = 300
@@ -152,7 +152,7 @@ def make_report(data: Path, pid: int, code: int | None, log_path: Path, config_p
     (d / "log-tail.txt").write_text(tail, encoding="utf-8")
     for name in ("status.json",):
         if (data / name).exists():
-            shutil.copy2(data / name, d / name)
+            private.copy_in(data / name, d / name)
     if config_path and Path(config_path).exists():  # the calendar link is a secret: never in a report
         cfg = Path(config_path).read_text(encoding="utf-8", errors="replace")
         (d / "config.toml").write_text(re.sub(r'(?m)^(calendar_url\s*=\s*).*$', r'\1"<removed>"', cfg), encoding="utf-8")

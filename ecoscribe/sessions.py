@@ -15,7 +15,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from . import paths
+from . import paths, private
 
 log = logging.getLogger(__name__)
 META = "meta.json"
@@ -78,7 +78,7 @@ def create(title: str, lang: str, source: str, root: Path, now: datetime | None 
 def import_file(src: Path, lang: str, root: Path, title: str | None = None) -> Path:
     src = Path(src)
     d = create(title or src.stem, lang, "import", root)
-    shutil.copy2(src, d / "audio" / src.name)
+    private.copy_in(src, d / "audio" / src.name)
     return d
 
 

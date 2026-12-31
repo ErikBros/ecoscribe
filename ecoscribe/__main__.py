@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, hotkeys, models, paths, winutil
+from . import __version__, hotkeys, models, paths, private, winutil
 from .engine import dictation_model
 
 
@@ -410,6 +410,7 @@ def _start_meetings(cfg, data, ui, root, log, app=None, config_path=None):
 
 
 def main(argv=None) -> int:
+    private.start()  # first: every file from here on is the user's alone
     argv_in = argv
     try:  # dictado-c9u: the Dictado folders become the Ecoscribe ones, before anything opens a file there
         renamed = paths.migrate_all()

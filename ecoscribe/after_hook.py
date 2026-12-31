@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import private
+
 log = logging.getLogger(__name__)
 LOG = "after_transcribe.log"
 
@@ -27,7 +29,8 @@ def launch(cmd, session_dir: Path, popen=subprocess.Popen):
         kw = {"start_new_session": True}
     try:
         with open(d / LOG, "ab") as out:
-            p = popen(args, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, close_fds=True, **kw)
+            p = popen(args, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, close_fds=True,
+                      umask=private.child_umask(), **kw)
         log.info("after_transcribe started: %s", args[0])
         return p
     except OSError:

@@ -18,7 +18,7 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import __version__, autotags, commands, config, databox, diarize, hotkeys, export, ipc, meetings, paths, search, sessions, status, tomlw
+from . import __version__, autotags, commands, config, databox, diarize, hotkeys, export, ipc, meetings, paths, private, search, sessions, status, tomlw
 from .languages import (ALL as ALL_LANGS, BASE as BASE_LANGS, available, fit_meeting_lang, meeting_langs, meeting_options,
                         saved_meeting_langs, valid_extra, valid_meeting_lang, valid_meeting_list)
 from .routing import LANG_NAMES
@@ -1391,7 +1391,7 @@ class Api:
         title = sessions.read_meta(d).get("title") or "transcript"
         out = self._export_dir()
         try:
-            out.mkdir(parents=True, exist_ok=True)  # one click, no dialog (the user, 2026-10-05)
+            private.export_folder(out)  # one click, no dialog (the user, 2026-10-05)
         except OSError:
             return {"ok": False, "error": f"Can't write to {out}: pick another folder in Settings › Meetings."}
         base = f"{d.name[:16]}_{sessions.slug(title)}"
@@ -1399,6 +1399,7 @@ class Api:
         while dest.exists():
             dest, n = out / f"{base}-{n}.{fmt}", n + 1
         shutil.copyfile(src, dest)
+        private.exported(dest)
         self._last_export = dest
         return {"ok": True, "path": str(dest), "name": dest.name, "folder": out.name or str(out)}
 
