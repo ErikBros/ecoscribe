@@ -1549,6 +1549,57 @@ async function load(query) {
   for (let i = 0; i < 40 && none.doc.querySelector("#nr-apps-empty").hidden; i++) await sleep(25);
   check(!none.doc.querySelector("#nr-apps-empty").hidden && !none.doc.querySelector("#nr-words .vc-chip"), "an empty list says None");
 }
+{ // Settings > Meetings > How long meetings are kept (dictado-8db4): two pickers, Forever unless the user picks
+  const { window, doc, errors } = await load("page=ajustes&sec=meetings&keep=0");
+  for (let i = 0; i < 40 && !doc.querySelector("#f-keep-audio option"); i++) await sleep(25);
+  const a = doc.querySelector("#f-keep-audio"), t = doc.querySelector("#f-keep-transcripts");
+  const labels = (sel) => [...sel.options].map((o) => o.textContent).join("|");
+  check(labels(a) === "Forever|7 days|14 days|30 days|90 days|180 days|1 year" && labels(t) === labels(a),
+    "the audio and the transcripts picker offer the same seven keep times: " + labels(a));
+  check(a.selectedOptions[0].textContent === "Forever" && t.selectedOptions[0].textContent === "Forever", "Forever is chosen by default for both");
+  check(a.closest(".card") === t.closest(".card") && a.closest(".card").dataset.sec === "meetings"
+    && a.closest(".card").querySelector("h3").textContent === "How long meetings are kept", "both pickers sit in one card in Meetings");
+  check(doc.querySelector("#keep-pending").hidden, "no line about a missing yes while both are Forever");
+  check(doc.querySelector("#savebar").hidden && errors.length === 0, "opening the page leaves nothing to save");
+  const set = await load("page=ajustes&sec=meetings");
+  await sleep(200);
+  check(set.doc.querySelector("#f-keep-audio").value === "14" && set.doc.querySelector("#f-keep-transcripts").value === "0"
+    && set.doc.querySelector("#keep-pending").hidden, "a keep time with its yes shows in the picker, without the line");
+  const wait = await load("page=ajustes&sec=meetings&keep=pending");
+  await sleep(200);
+  const line = wait.doc.querySelector("#keep-pending");
+  check(!line.hidden && /nothing is deleted yet/i.test(line.textContent) && line.querySelector("button").textContent === "See the list",
+    "days without a yes: one line says nothing is deleted yet, with a button for the list: " + line.textContent.trim());
+}
+{ // Settings > Meetings > Remember voices > Not in these apps (dictado-8db4): the Never record chips, its own list
+  const { window, doc, errors } = await load("page=ajustes&sec=meetings");
+  for (let i = 0; i < 40 && !doc.querySelector("#nv-apps .vc-chip"); i++) await sleep(25);
+  const chips = (id) => [...doc.querySelectorAll(`${id} .vc-chip`)].map((c) => c.firstChild.textContent).join("|");
+  const pick = async (id, v) => { const s = doc.querySelector(id); s.value = v; s.dispatchEvent(new window.Event("change", { bubbles: true })); await sleep(10); };
+  const never = chips("#nr-apps");
+  check(chips("#nv-apps") === "Discord" && doc.querySelector("#nv-apps-empty").hidden, "Not in these apps shows its saved app by name: " + chips("#nv-apps"));
+  const all = (id, chosen) => [...[...doc.querySelector(id).options].filter((o) => o.value).map((o) => o.textContent), ...chosen.split("|")].sort().join("|");
+  check(all("#nv-app-add", chips("#nv-apps")) === all("#nr-app-add", never), "it has the same app names as Never record");
+  check(doc.querySelector("#nv-apps .vc-chip").className === doc.querySelector("#nr-apps .vc-chip").className
+    && doc.querySelector('#nv-apps .vc-x[aria-label="Remove Discord"]'), "the same chips and × as Never record");
+  await pick("#nv-app-add", "zoom");
+  check(chips("#nv-apps") === "Discord|Zoom" && chips("#nr-apps") === never && !doc.querySelector("#savebar").hidden,
+    "adding an app here leaves Never record as it was and shows Save");
+  await pick("#nr-app-add", "teams");
+  check(chips("#nv-apps") === "Discord|Zoom" && chips("#nr-apps") === never + "|Teams", "adding one to Never record leaves this list as it was");
+  doc.querySelector('#nr-apps .vc-x[aria-label="Remove Teams"]').click(); await sleep(10);
+  doc.querySelector('#nv-apps .vc-x[aria-label="Remove Discord"]').click(); await sleep(10);
+  check(chips("#nv-apps") === "Zoom" && chips("#nr-apps") === never, "× here removes only this list's app");
+  let sent = null;
+  const api = window.__ecoscribe.api, orig = api.save_settings;
+  api.save_settings = async (x) => { sent = x; return { ...(await orig(x)), restarting: false }; };
+  doc.querySelector("#save").click(); await sleep(60);
+  check(JSON.stringify(sent) === '{"no_voice_apps":["zoom"]}', "Save sends only this list: " + JSON.stringify(sent));
+  check(doc.querySelector("#toast").textContent === "Saved." && errors.length === 0, "it saves without a restart: " + doc.querySelector("#toast").textContent);
+  const none = await load("page=ajustes&sec=meetings&never=0");
+  for (let i = 0; i < 40 && none.doc.querySelector("#nv-apps-empty").hidden; i++) await sleep(25);
+  check(!none.doc.querySelector("#nv-apps-empty").hidden && !none.doc.querySelector("#nv-apps .vc-chip"), "an empty list says None");
+}
 { // Linux: a select opens a list drawn in the page (dictado-bbjb); Windows and the Mac keep the native one
   const { window, doc, errors } = await load("page=ajustes&sec=meetings&linux=1");
   for (let i = 0; i < 40 && !doc.querySelector("#f-meet-mode option"); i++) await sleep(25);

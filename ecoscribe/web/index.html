@@ -569,8 +569,25 @@
           <label class="row toggle-row"><span class="row-text"><span class="row-label">Remember voices</span>
             <span class="muted small" id="voices-help">Name a speaker once and later calls know that voice. Kept on this PC only.</span></span>
             <input type="checkbox" class="switch" name="voice_memory" id="f-voice-memory"></label>
+          <div class="row"><span class="row-text"><span class="row-label" id="nv-apps-label">Not in these apps</span>  <!-- dictado-8db4 -->
+            <span class="muted small">Their calls teach no voice and recognise none. Voices already known stay.</span>
+            <span class="nr-chips" id="nv-apps" aria-labelledby="nv-apps-label"></span>
+            <span class="muted small" id="nv-apps-empty">None. Voices are remembered in every app.</span></span>
+            <select id="nv-app-add" aria-label="Add an app where voices aren't remembered"></select></div>
           <div class="row" id="voices-row" hidden><span class="muted small" id="voices-known"></span>
             <button type="button" class="btn btn-ghost btn-sm danger" id="voices-forget">Forget all voices</button></div>
+        </div>
+
+        <div class="card group" data-sec="meetings" id="keep" data-card="keep">  <!-- dictado-8db4 -->
+          <div class="group-head"><h3>How long meetings are kept</h3><p class="muted">For meetings and the files you add. You see a list and say yes before anything is deleted.</p></div>
+          <label class="row"><span class="row-text"><span class="row-label">Keep audio for</span>
+            <span class="muted small">After that only the audio goes. The transcript and your notes stay.</span></span>
+            <select name="keep_audio_days" id="f-keep-audio"></select></label>
+          <label class="row"><span class="row-text"><span class="row-label">Keep transcripts for</span>
+            <span class="muted small">After that the whole meeting goes: transcript, notes and audio.</span></span>
+            <select name="keep_transcripts_days" id="f-keep-transcripts"></select></label>
+          <div class="row" id="keep-pending" hidden><span class="muted small" id="keep-pending-text"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="keep-see">See the list</button></div>
         </div>
 
         <div class="card group" data-sec="meetings">

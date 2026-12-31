@@ -163,9 +163,10 @@ function demoApi() {
       use: "KB-Whisper small, free from the National Library of Sweden: Swedish dictation here with far fewer errors (9 instead of 22 in 100 words in a public test). "
         + "Used once downloaded, when Swedish is your only dictation language: it can't write English",
       size: 4.84e8, required: false, checked: false, ready: false }] : [])];
+  const DEMO_KEEP = [["0", "Forever"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"], ["90", "90 days"], ["180", "180 days"], ["365", "1 year"]].map(([value, label]) => ({ value, label }));
   let settings = {
     values: { hotkey: "rctrl", mic: "Anker PowerConf", languages: demoLangs.join(","), extra_languages: demoLangs.filter((c) => !["en", "sv"].includes(c)), sounds: true, overlay: true, live_text: true, insights: params.get("insights") === "1", speech_feedback: false, unmute: true, startup: true,
-      meet_mode: "prompt", meet_end: "10", meet_lang: demoMeet[0], meet_langs: demoMeet, on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", not_call_apps: params.get("never") === "0" ? [] : ["signal", "whatsapp"], not_calls: params.get("never") === "0" ? [] : ["Practice"], update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
+      meet_mode: "prompt", meet_end: "10", meet_lang: demoMeet[0], meet_langs: demoMeet, on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", not_call_apps: params.get("never") === "0" ? [] : ["signal", "whatsapp"], not_calls: params.get("never") === "0" ? [] : ["Practice"], no_voice_apps: params.get("never") === "0" ? [] : ["discord"], keep_audio_days: params.get("keep") === "0" ? "0" : "14", keep_transcripts_days: "0", update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
       export_dir: "C:/x/Downloads", export_default: true,
       snippets: [{ trigger: "my email", text: "alex@example.com" }], replacements: [{ heard: "poll request", write: "pull request" }],
       per_app_styles: params.get("styles") === "1",
@@ -181,12 +182,14 @@ function demoApi() {
       base_languages: ["en", "sv"],
       all_languages: [{ value: "el", label: "Greek" }, { value: "de", label: "German" }, { value: "es", label: "Spanish" }, { value: "fr", label: "French" }],
       meet_modes: [{ value: "prompt", label: "Ask" }, { value: "auto", label: "Start by itself" }, { value: "off", label: "Don't detect" }],
+      keep_times: { keep_audio_days: DEMO_KEEP, keep_transcripts_days: DEMO_KEEP },
       call_apps: [["discord", "Discord"], ["facetime", "FaceTime"], ["signal", "Signal"], ["slack", "Slack"], ["teams", "Teams"], ["telegram", "Telegram"], ["webex", "Webex"], ["whatsapp", "WhatsApp"], ["zoom", "Zoom"]].map(([value, label]) => ({ value, label })),
       themes: [{ value: "system", label: MAC ? "Match macOS" : "Match Windows" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
       meet_ends: [{ value: "5", label: "5 seconds" }, { value: "10", label: "10 seconds" }, { value: "15", label: "15 seconds" }, { value: "30", label: "30 seconds" }, { value: "60", label: "1 minute" }, { value: "120", label: "2 minutes" }],
       meet_langs: [...demoMeet.map((c) => ({ value: c, label: DEMO_LANG_NAMES[c] })),  // only the user's (dictado-607)
         ...(demoMeet.length > 1 ? [{ value: demoMeet.join(","), label: demoMeet.map((c) => DEMO_LANG_NAMES[c]).join(" + ") }] : []), { value: "auto", label: "Detect" }],
     },
+    keep_pending: params.get("keep") === "pending" ? ["audio"] : [],  // dictado-8db4: keep=0 both Forever, keep=pending days without a yes
     can_startup: true,
     speakers_addon: params.get("addon") !== "0",
     auto_update_supported: true,
@@ -2401,7 +2404,9 @@ function meetingHistoryItem(m) {  // a meeting transcript in History: opens in M
 /* ---------------------------------------------------------------- ajustes */
 let saved = null;   // values as last loaded/saved
 // Never record (dictado-p49p.3): call apps (by the name the detector knows) and words in a browser window's title
-const nr = { apps: [], words: [], labels: {} };
+// and Remember voices > Not in these apps (dictado-8db4): the same chips and picker over a list of its own
+const nr = { apps: [], words: [], voice: [], labels: {} };
+const NR_APPS = [["apps", "#nr-apps", "#nr-apps-empty", "#nr-app-add"], ["voice", "#nv-apps", "#nv-apps-empty", "#nv-app-add"]];
 function nrChip(text, onRemove) {
   const chip = document.createElement("span"); chip.className = "vc-chip"; chip.textContent = text;
   const x = document.createElement("button"); x.type = "button"; x.className = "vc-x"; x.textContent = "×";
@@ -2411,12 +2416,14 @@ function nrChip(text, onRemove) {
   return chip;
 }
 function nrRender() {
-  $("#nr-apps").replaceChildren(...nr.apps.map((a) => nrChip(nr.labels[a] || a, () => { nr.apps = nr.apps.filter((x) => x !== a); })));
-  $("#nr-apps-empty").hidden = nr.apps.length > 0;
+  for (const [list, chips, empty, add] of NR_APPS) {
+    $(chips).replaceChildren(...nr[list].map((a) => nrChip(nr.labels[a] || a, () => { nr[list] = nr[list].filter((x) => x !== a); })));
+    $(empty).hidden = nr[list].length > 0;
+    const sel = $(add), free = Object.keys(nr.labels).filter((a) => !nr[list].includes(a));
+    sel.replaceChildren(new Option("Add an app…", ""), ...free.map((a) => new Option(nr.labels[a], a)));
+    sel.disabled = free.length === 0;
+  }
   $("#nr-words").replaceChildren(...nr.words.map((w) => nrChip(w, () => { nr.words = nr.words.filter((x) => x !== w); })));
-  const sel = $("#nr-app-add"), free = Object.keys(nr.labels).filter((a) => !nr.apps.includes(a));
-  sel.replaceChildren(new Option("Add an app…", ""), ...free.map((a) => new Option(nr.labels[a], a)));
-  sel.disabled = free.length === 0;
 }
 function nrAddWord() {
   const inp = $("#nr-word-in"), w = inp.value.trim().replace(/\s+/g, " ");
@@ -2426,8 +2433,11 @@ function nrAddWord() {
 function nrInit(s) {
   nr.labels = Object.fromEntries((s.options.call_apps || []).map((o) => [o.value, o.label]));
   nr.apps = [...(s.values.not_call_apps || [])]; nr.words = [...(s.values.not_calls || [])];
-  const sel = $("#nr-app-add");
-  sel.onchange = (e) => { e.stopPropagation(); if (sel.value && !nr.apps.includes(sel.value)) { nr.apps = [...nr.apps, sel.value]; nrRender(); dirty(); } };
+  nr.voice = [...(s.values.no_voice_apps || [])];
+  for (const [list, , , add] of NR_APPS) {
+    const sel = $(add);
+    sel.onchange = (e) => { e.stopPropagation(); if (sel.value && !nr[list].includes(sel.value)) { nr[list] = [...nr[list], sel.value]; nrRender(); dirty(); } };
+  }
   const inp = $("#nr-word-in");
   inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); nrAddWord(); } };
   inp.oninput = (e) => e.stopPropagation(); inp.onchange = (e) => e.stopPropagation();  // a word counts once it's added
@@ -2452,6 +2462,7 @@ function formValues() {
     hold_to_talk: $("#f-hold").checked, numpad_enter: $("#f-numpad-enter").checked,
     theme: $("#f-theme").value || "system",
     not_call_apps: [...nr.apps], not_calls: [...nr.words],  // dictado-p49p.3
+    no_voice_apps: [...nr.voice], keep_audio_days: $("#f-keep-audio").value, keep_transcripts_days: $("#f-keep-transcripts").value,  // dictado-8db4
     voice_memory: $("#f-voice-memory").checked, auto_tags: $("#f-auto-tags").checked, debug_log: $("#f-debug-log").checked, update_check: $("#f-update-check").checked, auto_update: $("#f-auto-update").checked, calendar_url: $("#f-calendar").value.trim(), my_name: $("#f-my-name").value.trim(),
     vocabulary: $("#f-vocabulary").value.split("\n").map((w) => w.trim()).filter(Boolean).join("\n"),
     snippets: $$(".snip").map((r) => ({ trigger: $(".snip-trigger", r).value.trim().toLowerCase().replace(/\s+/g, " "),
@@ -2815,7 +2826,7 @@ async function renderSettings() {
   $("#f-auto-tags").checked = s.values.auto_tags === true;  // dictado-ng5i.1: opt-in, a missing value is off
   claudeRow(); gcalRow(); exportRow(s.values); autotagRows(); nrInit(s);
   $("#f-voice-memory").checked = s.values.voice_memory !== false;
-  voicesRow();
+  voicesRow(); keepRow(s);
   $("#f-calendar").value = s.values.calendar_url || "";
   $("#f-my-name").value = s.values.my_name || "";
   $("#f-debug-log").checked = !!s.values.debug_log;
@@ -2909,7 +2920,8 @@ async function save() {
     R_LANGS = [...$("#f-meet-lang").options].map((o) => [o.value, o.textContent]); R_DEFAULT = v.meet_lang;
     fillMeetPickers();
   }
-  const needsRestart = Object.keys(changed).some((k) => k !== "startup" && k !== "insights" && k !== "theme" && k !== "auto_tags");
+  const noRestart = ["startup", "insights", "theme", "auto_tags", "no_voice_apps", ...Object.values(KEEP)];
+  const needsRestart = Object.keys(changed).some((k) => !noRestart.includes(k));
   toast(!needsRestart ? "Saved." : r.restarting ? "Saved. Ecoscribe restarts, a few seconds."
     : "Saved. It applies the next time Ecoscribe starts.");
   refreshStatus();
@@ -2965,6 +2977,18 @@ const HK_CODE = MAC ? { MetaRight: "rcmd", ControlRight: "rctrl", Fn: "fn" } : {
 const HK_HINT = MAC ? "Tap a lone key (Right Command, Fn, F13-F19) or press a combo like Shift+Cmd+D."
   : "Tap a lone key (Right Ctrl, F13-F24, Pause) or press a combo like Ctrl+L.";
 const HK_MODS = new Set(["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"]);
+/* How long meetings are kept (dictado-8db4). The background app deletes; the window shows the list and stores the yes. */
+const KEEP = { audio: "keep_audio_days", transcripts: "keep_transcripts_days" };
+const keepPick = { audio: "#f-keep-audio", transcripts: "#f-keep-transcripts" };
+function keepRow(s) {
+  for (const [kind, key] of Object.entries(KEEP)) fillSelect($(keepPick[kind]), s.options.keep_times[key], s.values[key]);
+  keepPending(s.keep_pending || [], s.values);
+}
+function keepPending(kinds, values) {  // set, but nobody said yes to the list; a kind that has its yes does run
+  const on = Object.keys(KEEP).filter((k) => values[KEEP[k]] !== "0");
+  $("#keep-pending").hidden = !kinds.length;
+  $("#keep-pending-text").textContent = `${kinds.length === on.length ? "Nothing is" : kinds[0] === "audio" ? "No audio is" : "No transcript is"} deleted yet. It starts after your yes to the list.`;
+}
 async function voicesRow() {
   const v = await api.voices_info().catch(() => ({ count: 0, names: [] }));
   $("#voices-row").hidden = !v.count;
