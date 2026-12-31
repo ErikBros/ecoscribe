@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from ecoscribe import config, mcp_server, meaning, sessions
+from tests.test_mcp import body
 
 TOPICS = [("money", "budget presupuesto pengar money dinero cost"), ("travel", "trip resa viaje flight flyg"),
           ("health", "knee doctor läkare médico pain")]
@@ -40,7 +41,7 @@ def make(root, title, day, lines, status="done", **meta):
 
 def search(root, **args):
     r = mcp_server._call(root, "search_meetings", args)
-    return r, r["content"][0]["text"]
+    return r, body(r)
 
 
 @pytest.fixture

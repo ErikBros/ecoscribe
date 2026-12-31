@@ -6,6 +6,7 @@ import pytest
 
 from ecoscribe import meetings, sessions
 from ecoscribe.window import Api
+from tests.test_mcp import body
 
 
 @pytest.fixture
@@ -54,7 +55,7 @@ def test_get_session_and_copy(env):
     assert s["segments"][0]["text"] == "Hej" and s["session"]["name"] == d.name
     assert api.copy_transcript(d.name)["ok"] and "Hej" in copied[-1]
     api.copy_transcript(d.name, "claude")
-    assert copied[-1].startswith("Transcript: Retro")
+    assert body(copied[-1]).startswith("Transcript: Retro")
 
 
 def test_names_cannot_escape_the_root(env):
