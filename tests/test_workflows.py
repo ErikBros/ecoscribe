@@ -2,7 +2,9 @@
 release workflows come from lock files with hashes; a job that can write to the repo or sees a secret installs nothing
 and runs nothing that was built. `problems` reads one workflow; the tests give it every file in .github/workflows and
 small bad examples."""
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,10 @@ OTHER_INSTALL = re.compile(r"\b(uv\s+(sync|run|tool|add)|uvx|pipx|npx|npm\s+(ins
 APT = re.compile(r"\bapt(-get)?\s.*\binstall\b")  # the system's own packages, checked by apt itself
 BUILT = re.compile(r"build_linux\.py|build_mac\.py(?!.*--sign-only)|nogpu_check\.py\s+(install|time)|pyinstaller|"
                    r"dist/Ecoscribe/|\.app/Contents/MacOS/|--(help|audio-check|signature-check)\b", re.I)
+# What a release workflow may check out: the run's own commit, or the tag by its full name. For a short name like v1.2.3
+# actions/checkout looks for a branch first.
+RUN_COMMIT = "${{ github.sha }}"
+FULL_TAG = "${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}"
 TRUSTED_ACTIONS = {"actions/checkout", "actions/download-artifact", "actions/upload-artifact"}
 
 
@@ -55,6 +61,8 @@ def problems(file: str, text: str) -> list[str]:
                 out.append(f"{job}: {uses} is not named by its commit")
             if action == "actions/checkout" and given.get("persist-credentials") is not False:
                 out.append(f"{job}: the checkout keeps its credentials")
+            if release and action == "actions/checkout" and given.get("ref", RUN_COMMIT) not in (RUN_COMMIT, FULL_TAG):
+                out.append(f"{job}: checks out a short name: {given['ref']}")
             if powerful and uses and action not in TRUSTED_ACTIONS:
                 out.append(f"{job}: {action} in a job that can write or sees a secret")
             if release and (given.get("cache") or action.startswith("actions/cache")
@@ -180,6 +188,15 @@ def test_a_checkout_that_keeps_its_credentials_fails(new):
     assert "credentials" in bad("        with:\n          persist-credentials: false\n", new)
 
 
+@pytest.mark.parametrize("ref", ["${{ env.TAG || github.sha }}", "${{ env.TAG }}", "${{ inputs.tag }}", "v1.2.3", "main",
+                                 "${{ github.event.release.tag_name }}", "${{ github.ref_name }}"])
+def test_a_release_workflow_that_checks_out_a_short_name_fails(ref):
+    given = "          persist-credentials: false\n"
+    assert "short name" in bad(given, given + f"          ref: {ref}\n")
+    for full in (RUN_COMMIT, FULL_TAG):
+        assert bad(given, given + f"          ref: {full}\n") == ""
+
+
 @pytest.mark.parametrize("step", [
     f"      - uses: actions/setup-python@{SHA}  # v5.6.0\n        with:\n          cache: pip\n",
     f"      - uses: astral-sh/setup-uv@{SHA}  # v6.8.0\n", f"      - uses: actions/cache@{SHA}  # v4.2.0\n"])
@@ -219,6 +236,22 @@ def test_only_the_last_job_reaches_the_release_and_never_on_a_pull_request(file)
     assert [n for n, j in js.items() if can_write(j.get("permissions", {}))] == ["attach"]
     assert "github.event_name != 'pull_request'" in js["attach"]["if"]
     assert [n for n, j in js.items() if "gh release upload" in runs(j)] == ["attach"]
+
+
+def test_the_linux_build_is_made_from_the_commit_its_run_is_recorded_on():
+    """tools/release.py --sign finds the run by that commit."""
+    steps = jobs("linux-release.yml")["build"]["steps"]
+    assert [s["with"]["ref"] for s in steps if str(s.get("uses")).startswith("actions/checkout")] == [RUN_COMMIT]
+
+
+@pytest.mark.parametrize("ref,ok", [("refs/tags/v1.2.3", True), ("refs/heads/main", False), ("refs/heads/v1.2.3", False),
+                                    ("refs/tags/v1.2.30", False), ("", False)])
+def test_the_linux_build_for_a_release_stops_unless_it_was_started_on_the_tag(ref, ok):
+    first = jobs("linux-release.yml")["build"]["steps"][0]
+    assert first["if"] == "env.TAG != ''"  # a pull request has no tag
+    p = subprocess.run(["bash", "-e", "-c", first["run"]], env={"PATH": os.environ["PATH"], "TAG": "v1.2.3", "GITHUB_REF": ref},
+                       capture_output=True, text=True)
+    assert (p.returncode == 0) is ok and ("--ref v1.2.3" in p.stdout) is not ok
 
 
 def test_the_linux_run_keeps_the_tarball_for_the_signing_step():

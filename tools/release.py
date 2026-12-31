@@ -21,7 +21,7 @@ Linux (makes the release, dictado-78f0; nothing to build here):
      then on; tools/in_step.py reports a release that still waits for it. Running it again changes nothing.
      The attached tarball must be byte for byte the file made by the linux-release run of the tag's own commit, that
      commit must be on main, and the VERSION inside must be X.Y.Z. If that run failed, re-run it in Actions, or start it on
-     the tag (gh workflow run linux-release.yml --ref vX.Y.Z -f tag=vX.Y.Z); a run started on main doesn't count.
+     the tag (gh workflow run linux-release.yml --ref vX.Y.Z -f tag=vX.Y.Z); a run started on main stops at once.
      The key is ~/.config/ecoscribe/release-signing.key (or --key FILE, or ECOSCRIBE_SIGNING_KEY), readable by its
      owner only. It never leaves this computer.
 Mac (by hand, only when that run failed; after tools/build_mac.py):
