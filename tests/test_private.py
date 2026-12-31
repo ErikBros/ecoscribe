@@ -90,7 +90,7 @@ def test_a_new_meeting_an_import_and_a_crash_report(box, tmp_path):
         d = sessions.import_file(T / "talk.m4a", "en", root)
         assert (d / "audio" / "talk.m4a").read_bytes() == b"sound" and (d / "audio" / "talk.m4a").stat().st_mtime == 1000
         status.write(data / "status.json", state="ready")
-        os.chmod(data / "status.json", 0o644)  # one from before
+        os.chmod(data / "status.json", 0o644)  # with the modes ordinary programs give
         (data / "ecoscribe.log").write_text("INFO x")
         crash.make_report(data, 9, 1, data / "ecoscribe.log")
         os.chmod(data / "status.json", 0o600)
@@ -200,7 +200,7 @@ def a_session(root: Path, title: str) -> Path:
 
 @pytest.fixture
 def old_data(tmp_path, loose):
-    """An invented data folder as an earlier version left it."""
+    """An invented data folder with the modes ordinary programs give."""
     data = tmp_path / "share" / "ecoscribe"
     for t in ("Garden plans", "Bird count"):
         a_session(data / "transcripts", t)
@@ -212,7 +212,7 @@ def old_data(tmp_path, loose):
     return data
 
 
-def test_files_from_before_become_private_and_nothing_else_changes(old_data):
+def test_files_already_there_get_the_same_modes_and_nothing_else_changes(old_data):
     before = state(old_data)
     assert len(open_to_others(old_data)) > 20
     done = private.tighten(old_data, old_data / "transcripts")
