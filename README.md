@@ -68,7 +68,7 @@ Python 3.12.
 ```bash
 pip install -r requirements-linux.txt pytest
 python -m pytest -q -m "not gpu and not win"   # tests that need Windows or macOS skip, named
-pip install pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.8
+pip install -r requirements-build.txt          # PyInstaller
 python tools/build_linux.py                    # Ecoscribe-<version>-linux-x86_64.tar.gz (--install: install it here)
 ```
 
@@ -80,6 +80,24 @@ GitHub builds the Linux tarball for every release (`.github/workflows/linux-rele
 pip install -r requirements-mac.txt
 tools/mac_check.sh            # the test suite
 python tools/build_mac.py     # Ecoscribe.app + Ecoscribe-<version>.dmg
+```
+
+**Locked packages.** The release builds on GitHub install only what the lock files name, each package with its version and
+hashes: `requirements-build-tools.lock.txt` first (it builds the packages published only as source), then
+`requirements-linux.lock.txt` or `requirements-mac.lock.txt`. After a change to a `requirements-*.txt`, make its lock
+again and commit both (`tests/test_locks.py` fails when they differ). Versions that didn't change stay; new ones are
+at least 7 days old:
+
+```bash
+export UV_CUSTOM_COMPILE_COMMAND="see README.md, Build from source"
+week=$(date -u -d "7 days ago" +%FT00:00:00Z)    # on a Mac: date -u -v-7d +%FT00:00:00Z
+uv pip compile requirements-build-tools.txt --generate-hashes --universal --python-version 3.12 \
+  --exclude-newer "$week" --no-annotate -o requirements-build-tools.lock.txt
+uv pip compile requirements-linux.txt requirements-build.txt --generate-hashes --python-version 3.12 \
+  --python-platform x86_64-manylinux_2_35 --exclude-newer "$week" --no-annotate -o requirements-linux.lock.txt
+MACOSX_DEPLOYMENT_TARGET=15.0 uv pip compile requirements-mac.txt requirements-build.txt --generate-hashes \
+  --python-version 3.12.13 --python-platform aarch64-apple-darwin --exclude-newer "$week" --no-annotate \
+  -o requirements-mac.lock.txt
 ```
 
 **Windows** is frozen at 1.32.0: `tools/build.py`, `tools/winpy.sh` and `requirements-win.txt` stay for reference only.

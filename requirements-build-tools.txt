@@ -1,0 +1,4 @@
+# What builds evdev and proxy-tools, the two packages published only as source. Installed first, from
+# requirements-build-tools.lock.txt, so that `--no-build-isolation` finds them and pip fetches nothing by itself.
+setuptools==84.2.1
+wheel
