@@ -9,7 +9,7 @@
 # with hashes, and may only read; `attach` may write to the release and installs nothing. The build's file also stays on
 # the run as an artifact: `tools/release.py X.Y.Z --sign` compares it with the attached one before it signs. When a run
 # failed, re-run it, or start it on the tag itself (gh workflow run linux-release.yml --ref vX.Y.Z -f tag=vX.Y.Z): the
-# signing step takes only a run on the tag's commit.
+# signing step takes only a run on the tag's commit. A second try replaces the kept file (`overwrite`).
 name: linux-release
 on:
   release:
@@ -99,6 +99,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+          overwrite: true
   attach:
     needs: build
     if: github.event_name != 'pull_request' && needs.build.outputs.skip != 'true'

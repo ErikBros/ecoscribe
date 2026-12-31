@@ -233,3 +233,10 @@ def test_the_certificate_is_only_in_the_mac_signing_job():
     assert [n for n, j in js.items() if "secrets." in str(j)] == ["sign"]
     text = runs(js["sign"])
     assert "--sign-only" in text and text.index("tar -x") < text.index("create-keychain") and "RUNNER_TEMP" in text
+
+
+@pytest.mark.parametrize("file", ["linux-release.yml", "mac-release.yml", "nogpu-release.yml"])
+def test_a_second_try_of_a_run_may_keep_its_files_again(file):
+    """upload-artifact v4 stops on a name the run already has, unless it may replace it."""
+    ups = [s for j in jobs(file).values() for s in j["steps"] if str(s.get("uses")).startswith("actions/upload-artifact")]
+    assert ups and all(s["with"].get("overwrite") is True for s in ups)

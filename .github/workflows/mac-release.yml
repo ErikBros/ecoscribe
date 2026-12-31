@@ -102,6 +102,7 @@ jobs:
           path: build/mac/Ecoscribe-app.tar
           if-no-files-found: error
           retention-days: 3
+          overwrite: true
   sign:
     needs: build
     if: needs.build.outputs.skip != 'true'
@@ -170,6 +171,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+          overwrite: true
       - name: Remove the signing keychain
         if: always()
         run: |
