@@ -356,3 +356,110 @@ def test_after_start_tidies_the_signature_too(tmp_path):
         (d / n).write_bytes(b"x")
     selfupdate.after_start(tmp_path, VERSION)
     assert [p.name for p in d.iterdir()] == ["Ecoscribe-1.20.0-linux-x86_64.tar.gz.sig"]
+
+
+# ---------------- the install script's own last look (the real sh script, a temporary home) ----------------
+on_linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux package")
+
+
+def packed(where: Path, version: str, says: str | None = None) -> Path:
+    """A stand-in release tarball of `version`, whose VERSION file says `says`."""
+    root = staged(where / "src", version)
+    if says is not None:
+        (root / "VERSION").write_text(says + "\n")
+    out = where / f"Ecoscribe-{version}-linux-x86_64.tar.gz"
+    with tarfile.open(out, "w:gz") as tar:
+        tar.add(root, arcname=root.name)
+    return out
+
+
+class Home:
+    """1.18.0 installed in a temporary home, and 1.19.0 downloaded and signed."""
+
+    def __init__(self, tmp_path, monkeypatch, says=None):
+        monkeypatch.setattr(selfupdate, "MIN_SIZE", 1)
+        self.home = tmp_path / "home"
+        self.apps = self.home / "data" / "ecoscribe" / "app"
+        assert install(staged(tmp_path / "old", "1.18.0"), self.home).returncode == 0
+        body = packed(tmp_path / "new", VERSION, says).read_bytes()
+        self.facts = {"size": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+        self.data = tmp_path / "data"
+        self.asset = {**ASSET, **self.facts}
+        self.path = selfupdate.download(self.data, self.asset, opener=GitHub(sig(**self.facts), body), free=plenty,
+                                        current="1.18.0")
+        assert self.path
+        from ecoscribe.platform.linux import selfinstall
+        exe = str(self.apps / "1.18.0" / "Ecoscribe")
+        real = selfinstall.installed_dir
+        monkeypatch.setattr(selfinstall, "installed_dir", lambda e=None: real(exe))
+
+    def start(self, relaunch=False) -> list[str]:
+        started = []
+        assert selfupdate.run_installer(self.data, self.path, self.asset, relaunch, popen=started.append, current="1.18.0")
+        return started[0]
+
+    def run(self, cmd) -> str:
+        r = subprocess.run(cmd, env=env_for(self.home), capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        return (self.data / "updates" / "install.log").read_text()
+
+    def in_use(self) -> str:
+        return os.readlink(self.apps / "current")
+
+
+@on_linux
+@pytest.mark.parametrize("relaunch", [True, False])
+def test_the_script_installs_the_signed_file(tmp_path, monkeypatch, relaunch):
+    h = Home(tmp_path, monkeypatch)
+    log = h.run(h.start(relaunch))
+    assert "installed" in log and "not installed" not in log and h.in_use() == VERSION
+
+
+@on_linux
+def test_the_script_does_not_unpack_a_file_that_changed_after_the_check(tmp_path, monkeypatch):
+    h = Home(tmp_path, monkeypatch)
+    cmd = h.start()
+    other = packed(tmp_path / "other", VERSION)  # a whole, working tarball of the same name, other bytes
+    h.path.write_bytes(other.read_bytes() + b"\0")
+    log = h.run(cmd)
+    assert "not installed" in log and h.in_use() == "1.18.0" and not (h.data / "updates" / "unpacked").exists()
+
+
+@on_linux
+@pytest.mark.parametrize("says", ["1.17.0", "1.19.1", "", "1.19.0\n1.17.0"])
+def test_the_unpacked_version_must_be_the_signed_one(tmp_path, monkeypatch, says):
+    h = Home(tmp_path, monkeypatch, says=says)
+    log = h.run(h.start())
+    assert "not installed" in log and h.in_use() == "1.18.0"
+    assert sorted(p.name for p in h.apps.iterdir()) == ["1.18.0", "current"]  # its install.sh never ran
+
+
+@on_linux
+def test_a_refused_install_now_starts_the_old_version_again(tmp_path, monkeypatch):
+    h = Home(tmp_path, monkeypatch, says="1.17.0")
+    ran = tmp_path / "ran.txt"
+    exe = h.apps / "1.18.0" / "Ecoscribe"
+    exe.write_text(f'#!/bin/sh\necho "$@" >> "{ran}"\n')
+    h.run(h.start(relaunch=True))
+    for _ in range(100):
+        if ran.exists() and ran.read_text():
+            break
+        import time
+        time.sleep(0.05)
+    assert ran.read_text().split() == ["--after-update"] and h.in_use() == "1.18.0"
+
+
+@on_linux
+@pytest.mark.parametrize("relaunch", [True, False])
+def test_the_app_always_hands_the_script_the_signed_facts(tmp_path, monkeypatch, relaunch):
+    """script() can be called without them (older tests do); the updater never does."""
+    h = Home(tmp_path, monkeypatch)
+    text = Path(h.start(relaunch)[1]).read_text()
+    assert f"version={VERSION}\n" in text and f"sha256={h.facts['sha256']}\n" in text
+
+
+@on_linux
+def test_a_name_without_a_version_installs_nothing(tmp_path):
+    from ecoscribe.platform.linux import selfinstall
+    s = selfinstall.script(tmp_path / "x.tar.gz", tmp_path / "app" / "1.0.0", tmp_path, False)
+    assert "version=''\n" in s

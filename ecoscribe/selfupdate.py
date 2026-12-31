@@ -350,17 +350,18 @@ def blockers(meetings: dict, app_busy: bool) -> list[str]:
     return out
 
 
-def installer_args(path: Path, data_dir: Path, relaunch: bool) -> list[str] | None:
+def installer_args(path: Path, data_dir: Path, relaunch: bool, facts: dict) -> list[str] | None:
     """The command that installs. relaunch: an Install now press (Windows: Setup's own progress window, then the
     new version starts and opens on Home); not: at Quit (unseen, stays closed). The Mac: a script that waits for
     Ecoscribe to end, checks the new app's signature against this one's and swaps it in (None: this copy can't be
-    replaced, e.g. not an .app)."""
+    replaced, e.g. not an .app). Linux: a script too, which checks the file once more against `facts` (checked())."""
     if MAC:
         from .platform.macos import selfinstall
         return selfinstall.command(Path(path), folder(data_dir), relaunch)
     if LINUX:
         from .platform.linux import selfinstall as linux_install
-        return linux_install.command(Path(path), folder(data_dir), relaunch)
+        return linux_install.command(Path(path), folder(data_dir), relaunch, version=facts["version"],
+                                     sha256=facts["sha256"])
     return [str(path), *(NOW_ARGS if relaunch else QUIT_ARGS), f"/LOG={folder(data_dir) / 'install.log'}"]
 
 
@@ -377,13 +378,14 @@ def run_installer(data_dir: Path, path: Path, asset: dict, relaunch: bool, popen
                   current: str | None = None) -> bool:
     """Checks the file once more and starts the installer detached. The caller quits right after. A press is used
     here once, whatever happens: a failed start never starts again on its own."""
-    if not verify(path, asset, current):
+    facts = checked(path, asset, current)
+    if not facts:
         _discard(path)
         updates._update(data_dir, downloaded=None, install_now=None, install_wait=None,
                         update_error="The downloaded file didn't check out, so it is fetched again.")
         log.warning("self-update: %s failed its check before running: deleted", Path(path).name)
         return False
-    args = installer_args(path, data_dir, relaunch)
+    args = installer_args(path, data_dir, relaunch, facts)
     if not args:
         log.warning("self-update: this copy of Ecoscribe can't be replaced; Home offers the download")
         updates._update(data_dir, install_failed=asset["version"], install_now=None, install_wait=None,
