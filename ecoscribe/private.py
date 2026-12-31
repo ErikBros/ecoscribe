@@ -2,8 +2,8 @@
 files 0600. The one owner of file modes. `start()` is the first line of every process of the app, so a file is private
 from the moment it exists. What leaves the app keeps the modes the user's other programs give: a download
 (`export_folder`, `exported`) and the programs the app starts (`child_umask`). Windows: a user's folders are the
-user's own there already, and nothing here runs. Files from before lose the
-group's and others' access at each start (`tighten_later`)."""
+user's own there already, and nothing here runs. Files already there get
+the same at each start (`tighten_later`)."""
 from __future__ import annotations
 
 import json
@@ -77,7 +77,7 @@ def _usual(p: Path, mode: int) -> None:
         pass
 
 
-# --- files from before, once at each start ---
+# --- files already there, once at each start ---
 
 APART = ("app", "models", "runtime")  # in the data folder: the program, the models (they can be hard links into the
 #                                       shared model cache) and the graphics libraries: nothing of the user's

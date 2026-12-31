@@ -547,7 +547,7 @@ def main(argv=None) -> int:
     except Exception:
         log.exception("bad config, using defaults")
         cfg = config_mod.Config()
-    if not args.test and sys.platform != "win32":  # recordings and transcripts from before: for the user's account only
+    if not args.test and sys.platform != "win32":  # what is there already gets the same file modes
         from . import sessions
         private.tighten_later(data, sessions.root_dir(cfg.transcribe.root),
                               None if args.config else paths.config_path())
