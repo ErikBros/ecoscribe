@@ -1,6 +1,7 @@
 """dictado-6gr: self-update on the Mac. The release's .dmg, only announced when there is one; the install
 script swaps Ecoscribe.app only for an app signed like this one. The real-script test runs on a throwaway
 app and .dmg in tmp_path (darwin only); the installed app is never touched."""
+import hashlib
 import importlib.util
 import shutil
 import subprocess
@@ -72,7 +73,8 @@ def test_app_bundle_only_from_an_app():
 def test_run_installer_starts_the_swap_script(tmp_path, monkeypatch):
     monkeypatch.setattr(selfinstall, "requirement", lambda app: 'identifier "x" and certificate leaf = H"ab"')
     monkeypatch.setattr(selfinstall, "app_bundle", lambda exe=None: Path("/Applications/Ecoscribe.app"))
-    a = {"tag": TAG, "version": "1.19.0", "name": DMG, "size": 3}
+    a = {"tag": TAG, "version": "1.19.0", "name": DMG, "size": 3,
+         "sha256": hashlib.sha256(b"abc").hexdigest()}
     p = selfupdate.folder(tmp_path) / DMG
     p.parent.mkdir()
     p.write_bytes(b"abc")
@@ -88,7 +90,8 @@ def test_run_installer_starts_the_swap_script(tmp_path, monkeypatch):
 
 def test_a_copy_that_cant_be_replaced_offers_the_download(tmp_path, monkeypatch):
     monkeypatch.setattr(selfinstall, "app_bundle", lambda exe=None: None)  # run from source, not an .app
-    a = {"tag": TAG, "version": "1.19.0", "name": DMG, "size": 3}
+    a = {"tag": TAG, "version": "1.19.0", "name": DMG, "size": 3,
+         "sha256": hashlib.sha256(b"abc").hexdigest()}
     p = selfupdate.folder(tmp_path) / DMG
     p.parent.mkdir()
     p.write_bytes(b"abc")
