@@ -1,7 +1,8 @@
 """Is a newer Ecoscribe out? (dictado-cjk) Asks GitHub's public API for the latest release at most
 once a day, from a background thread of the app; the window's Home shows a quiet notice with a
 Download link to the release page. The Mac hears only of releases that have a .dmg (a Windows-only
-release isn't offered there).
+release isn't offered there), Linux only of releases whose tarball is there and signed; that takes some minutes
+after a release, so Linux asks again every SOON_S until it is.
 
 State lives in <data dir>/update.json: when we last asked, what the latest release was (and its
 installer, `asset`, for selfupdate.py), and the version the user dismissed (hidden until a newer one
@@ -26,6 +27,7 @@ REPO = "ErikBros/ecoscribe"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 STATE = "update.json"
 EVERY_S = 24 * 3600  # once a day at most
+SOON_S = 30 * 60     # Linux: a newer release is out and its signed download isn't there yet
 FIRST_DELAY_S = 60   # after start: never in the way of loading the model
 TICK_S = 60          # how often the thread looks whether a day has passed (and at the self-update)
 TIMEOUT_S = 5.0
@@ -55,6 +57,15 @@ def due(state: dict, now: float, every: float = EVERY_S) -> bool:
     if not isinstance(last, (int, float)):
         return True
     return now - last >= every or last > now + 60  # the clock went back: ask again
+
+
+def every_s(state: dict, current: str | None = None) -> float:
+    """How long until the next ask: a day, or SOON_S while a release newer than this version (`current`) waits for its
+    signed download (Linux)."""
+    from . import __version__, selfupdate
+    waiting = (selfupdate.LINUX and is_newer(state.get("latest"), current or __version__)
+               and not selfupdate.offerable(state.get("asset")))
+    return SOON_S if waiting else EVERY_S
 
 
 def fetch_release(timeout: float = TIMEOUT_S, opener=urllib.request.urlopen) -> dict | None:
@@ -127,13 +138,14 @@ def _update(data_dir: Path, **keys) -> dict:
     return state
 
 
-def check(data_dir: Path, now: float | None = None, fetch=fetch_release, every: float = EVERY_S) -> dict:
-    """Ask GitHub if a day has passed since the last time (a failed ask counts too: once a day at
+def check(data_dir: Path, now: float | None = None, fetch=fetch_release, every: float | None = None,
+          current: str | None = None) -> dict:
+    """Ask GitHub if a day has passed since the last time (every_s; a failed ask counts too: once a day at
     most, whatever happens). Keeps the last known release when the ask fails. fetch returns a tag or
     fetch_release's {"tag", "asset"}."""
     now = time.time() if now is None else now
     state = load(data_dir)
-    if not due(state, now, every):
+    if not due(state, now, every_s(state, current) if every is None else every):
         return state
     got = fetch()
     keys = {"checked_at": now}
@@ -152,9 +164,9 @@ def notice(state: dict, current: str, need_installer: bool | None = None) -> dic
     if not is_newer(latest, current):
         return None
     if NEED_INSTALLER if need_installer is None else need_installer:
-        from .selfupdate import installer_name
+        from .selfupdate import installer_name, offerable
         a = state.get("asset")
-        if not isinstance(a, dict) or a.get("name") != installer_name(str(latest).lstrip("v")):
+        if not offerable(a) or a.get("name") != installer_name(str(latest).lstrip("v")):
             return None
     dismissed = state.get("dismissed")
     if dismissed and not is_newer(latest, dismissed):
