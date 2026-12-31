@@ -14,7 +14,7 @@ computer's sound). Everything stays on your computer.
   them, or Detect. A wrong language gives a poor transcript; you can change it while the call runs.
 - **Choose which languages are offered** in Settings > Meetings > **Meeting languages**. It's a list of its own: a
   language you only need for meetings goes here, and dictation stays as fast as it was. At least one stays; if you
-  remove the one under **Meeting language**, that moves to one still in the list. Until you first save Settings, the
+  remove the one under **Usual meeting language**, that moves to one still in the list. Until you first save Settings, the
   list follows the languages you dictate in.
 - **Wrong language?** In the first minutes of a call, if Ecoscribe clearly hears another of your meeting languages
   (set to English, but everyone speaks Swedish), a box over the pill asks **"Sounds like Swedish. Switch?"**. **Switch**
