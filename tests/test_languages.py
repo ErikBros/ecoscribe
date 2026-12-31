@@ -40,3 +40,36 @@ def test_user_langs_are_only_the_users_own():
     assert L.user_langs(["sv", "en"], ["es"], "auto") == ["en", "sv", "es"]
     assert L.user_langs(["en"], [], "el,en") == ["en", "el"]  # a saved mix outside the list still shows
     assert L.user_langs([], []) == ["en"]
+
+
+def test_meeting_langs_saved_list_or_the_old_rule():
+    """dictado-f9wr: the saved meeting list wins; never saved, it follows the dictation languages as before."""
+    from ecoscribe import config
+    c = config.Config()
+    assert L.meeting_langs(c) == ["en"]  # an English-only user still sees no Swedish (dictado-607)
+    c.whisper.languages, c.whisper.extra_languages = ["en", "es"], ["es"]
+    assert L.meeting_langs(c) == ["en", "es"]
+    c.meetings.languages = ["en", "sv"]
+    assert L.meeting_langs(c) == ["en", "sv"]  # Spanish is ticked for dictation only
+    c.meetings.default_lang = "el"  # typed into config.toml: stays selectable
+    assert L.meeting_langs(c) == ["en", "sv", "el"]
+    c.meetings.default_lang = "auto"
+    for junk in ("sv", ["klingon"], [], None):  # a hand-edited value that lists no language: as if never saved
+        c.meetings.languages = junk
+        assert L.meeting_langs(c) == ["en", "es"], junk
+
+
+def test_valid_meeting_list_takes_any_known_language():
+    assert L.valid_meeting_list(["SV", "en", "sv", " el "]) == ["sv", "en", "el"]  # built-in ones too, no repeats
+    for bad in ([], None, "sv", ["klingon"]):  # at least one stays
+        with pytest.raises(ValueError):
+            L.valid_meeting_list(bad)
+
+
+def test_the_default_meeting_language_stays_in_the_list():
+    assert L.fit_meeting_lang("sv", ["en", "sv"]) == "sv"
+    assert L.fit_meeting_lang("sv", ["en", "es"]) == "en"  # removed: one still in the list
+    assert L.fit_meeting_lang("auto", ["en"]) == "auto"
+    assert L.fit_meeting_lang("en,sv", ["en"]) == "en"
+    assert L.fit_meeting_lang("en,sv", ["en", "sv", "es"]) == "en,sv,es"  # the mix the picker offers
+    assert L.fit_meeting_lang("en,sv,es", ["en", "es"]) == "en,es"

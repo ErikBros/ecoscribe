@@ -815,6 +815,8 @@ select:hover { border-color: var(--line-strong); }
   border-radius: var(--radius-sm); background: var(--card); cursor: pointer; font-weight: 500; }
 .lang-check:has(input:checked) { border-color: var(--aegean); background: var(--aegean-soft); }
 .lang-check input { accent-color: var(--aegean); margin: 0; }
+.meet-langs { margin-top: 8px; }  /* dictado-f9wr: the same chips, nothing to tick */
+.meet-langs .lang-check { cursor: default; }
 kbd { font: inherit; font-size: var(--fs-xs); padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--radius-tiny); background: var(--card); }
 
 /* dictado-ehs: added languages */

@@ -37,7 +37,8 @@ can't use, for example).
 
 - Settings > Words > **Languages you dictate in**: tick the ones you speak. Each dictation, Ecoscribe
   picks among them by itself and the pill shows which one it heard. English and Swedish are built in; **Add a
-  language** has any of Whisper's 100. An added language also appears for meetings and files.
+  language** has any of Whisper's 100. Tick only the ones you dictate in: some move all dictation to the slower, most
+  accurate model. Meetings and files have [their own list](meetings.md#before-you-record).
 - **Wrong guess?** Hold Right Ctrl and press L: the next dictation is in the next language. The tray icon > **Next
   dictation in** does the same. It also works while you're dictating: that dictation is written in the language you
   pick, and the pill shows its code (EL, ES...) next to the timer until you stop. Auto shows no code.

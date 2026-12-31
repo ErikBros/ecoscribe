@@ -1200,6 +1200,46 @@ async function load(query) {
   doc.querySelector("#save").click(); await sleep(100);
   check(sent && sent.languages === "en,es" && !("extra_languages" in sent), "saves the ticks without Swedish: " + JSON.stringify(sent));
 }
+{ // dictado-f9wr: English-only dictation, Swedish added for meetings: a list of its own, and the pickers follow the save
+  const { window, doc } = await load("page=ajustes&sec=meetings");
+  await sleep(200);
+  const opts = (sel) => [...doc.querySelectorAll(`${sel} option`)].map((o) => o.value).join(",");
+  const chips = () => [...doc.querySelectorAll("#f-meet-langs .lang-check")].map((c) => c.firstChild.textContent).join(",");
+  const pick = (code) => { const s = doc.querySelector("#meet-lang-add"); s.value = code; s.dispatchEvent(new window.Event("change", { bubbles: true })); };
+  const drop = (name) => doc.querySelector(`#f-meet-langs [aria-label="Remove ${name}"]`).click();
+  let sent = null, page = null;
+  const api = window.__ecoscribe.api, orig = api.save_settings;
+  api.save_settings = async (v, fromSettings) => { sent = v; page = fromSettings; return orig(v); };
+  const save = async () => { doc.querySelector("#save").click(); await sleep(100); };
+  check(!doc.querySelector("#f-meet-langs").closest(".group").hidden && chips() === "English", "meeting languages: only English at first");
+  check(!doc.querySelector("#f-meet-langs .lang-x"), "the last meeting language can't be removed");
+  check(doc.querySelector("#savebar").hidden, "drawing the meeting languages changes nothing");
+  pick("sv");
+  check(chips() === "English,Swedish" && opts("#f-meet-lang") === "en,sv,en,sv,auto" && doc.querySelector("#f-meet-lang").value === "en",
+    "Swedish joins the list and the default's choices: " + opts("#f-meet-lang"));
+  check(![...doc.querySelector("#meet-lang-add").options].some((o) => o.value === "sv"), "and leaves the picker");
+  check([...doc.querySelectorAll("#f-languages input")].map((i) => i.value).join(",") === "en", "dictation stays English only");
+  await save();
+  check(JSON.stringify(sent) === '{"meet_langs":["en","sv"]}' && page === true, "saves only the meeting languages: " + JSON.stringify(sent));
+  check(opts("#r-lang") === "en,sv,en,sv,auto" && opts("#r-d-lang") === opts("#r-lang") && doc.querySelector("#r-lang").value === "en",
+    "the Meetings page offers Swedish at once: " + opts("#r-lang"));
+  const def = doc.querySelector("#f-meet-lang");
+  def.value = "sv"; def.dispatchEvent(new window.Event("change", { bubbles: true }));
+  drop("Swedish");
+  check(chips() === "English" && def.value === "en", "removing the default moves it to one still in the list");
+  pick("sv"); pick("es");
+  check([...def.options].map((o) => o.textContent).join("|") === "English|Swedish|Spanish|Mixed: EN · SV · ES|Detect", "three languages: named like the call box");
+  def.value = "en,sv,es"; drop("Spanish");
+  check(def.value === "en,sv", "a mix keeps what is left of it");
+  drop("English");
+  check(chips() === "Swedish" && def.value === "sv", "English can go too");
+  const add = doc.querySelector("#lang-add");
+  add.value = "de"; add.dispatchEvent(new window.Event("change", { bubbles: true }));
+  check(chips() === "Swedish" && opts("#f-meet-lang") === "sv,auto", "a dictation language added stays out of the meeting list");
+  await save();
+  check(sent.languages === "en,de" && JSON.stringify(sent.meet_langs) === '["sv"]' && sent.meet_lang === "sv"
+    && opts("#r-lang") === "sv,auto" && doc.querySelector("#r-lang").value === "sv", "both lists saved, each its own: " + JSON.stringify(sent));
+}
 { // dictado-pcz: Snippets and Voice commands say how they differ; side by side on Words (dictado-o955)
   const { doc } = await load("page=ajustes&sec=words");
   await sleep(200);

@@ -2,8 +2,8 @@
 
 Ecoscribe comes with English and Swedish. Any other language Whisper knows can be added in
 Settings ("Add a language"); nothing is downloaded, the speech models already know them all.
-Every language list in the app (dictation, meetings, files, tray, the call prompt) is built
-from the built-in two plus what the user added.
+Dictation picks from the built-in two plus what the user added. Meetings and files have a list of their
+own (dictado-f9wr): meeting_langs() is the one answer for the window, the tray, the call prompt and the recorder.
 """
 from __future__ import annotations
 
@@ -64,6 +64,38 @@ def user_langs(dictation, extra, meeting: str = "") -> list[str]:
     out = [c for c in available(extra) if c in mine]
     out += [c for c in sorted(mine) if c in ALL and c not in out]  # a built-in or saved code outside the list
     return out or ["en"]
+
+
+def saved_meeting_langs(cfg) -> list[str]:
+    """[meetings] languages, known codes only; [] = never saved (or a hand-edited value that names no language)."""
+    langs = cfg.meetings.languages
+    return [c for c in langs if c in ALL] if isinstance(langs, list) else []
+
+
+def meeting_langs(cfg) -> list[str]:
+    """The languages offered for a meeting or a file (dictado-f9wr): the saved [meetings] list, with the default
+    meeting language even when only that one was typed into the file. Never saved: the user's own (user_langs)."""
+    m, w, saved = cfg.meetings, cfg.whisper, saved_meeting_langs(cfg)
+    if not saved:
+        return user_langs(w.languages, w.extra_languages, m.default_lang)
+    return list(dict.fromkeys(saved + [c for c in str(m.default_lang or "").split(",") if c in ALL]))
+
+
+def valid_meeting_list(langs) -> list[str]:
+    """The meeting list as saved: known codes, the built-in ones too, no repeats, at least one."""
+    out = list(dict.fromkeys(str(c).strip().lower() for c in langs)) if isinstance(langs, list) else []
+    if not out or any(c not in ALL for c in out):
+        raise ValueError("meeting languages")
+    return out
+
+
+def fit_meeting_lang(code: str, langs: list[str]) -> str:
+    """The default meeting language once the list is `langs`: the same one while it is there, else the first;
+    a mix of what's left of it becomes the mix the picker offers. app.js's fitMeetLang does the same."""
+    if code == "auto":
+        return code
+    kept = [c for c in str(code or "").split(",") if c in langs]
+    return ",".join(langs) if len(kept) > 1 else (kept or langs)[0]
 
 
 def valid_extra(extra) -> list[str]:

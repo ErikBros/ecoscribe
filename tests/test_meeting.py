@@ -305,3 +305,17 @@ def test_checking_stops_once_the_set_language_is_confirmed():
         h.feed(en, "en", i * 15.0, 15.0, True)
     assert h.done  # no more detector passes for this meeting
     assert h.feed(sv, "en", 45.0, 15.0, True) is None and h.feed(sv, "en", 60.0, 15.0, True) is None
+
+
+def test_the_worker_listens_for_the_meeting_languages(tmp_path, monkeypatch):
+    """dictado-f9wr: "Sounds like Swedish. Switch?" goes by the meeting languages, not the dictation ones."""
+    from ecoscribe import paths, winutil
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[whisper]\nlanguages = ["en"]\n[meetings]\nlanguages = ["en", "sv"]\n', encoding="utf-8")
+    monkeypatch.setattr(paths, "config_path", lambda: cfg)
+    for name in ("setup_logging", "full_speed", "add_cuda_dll_dirs"):
+        monkeypatch.setattr(winutil, name, lambda *a, **k: None)
+    got = {}
+    monkeypatch.setattr(meeting, "run", lambda d, c, **kw: got.update(kw) or 0)
+    d = sessions.create("Call", "en", "meeting", tmp_path / "t")
+    assert meeting.main(str(d)) == 0 and got["my_langs"] == ["en", "sv"]

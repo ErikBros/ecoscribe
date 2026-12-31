@@ -12,8 +12,12 @@ computer's sound). Everything stays on your computer.
   System Audio Recording** when macOS asks, or only your side is recorded.
 - **Pick the language** in the box that asks: one language, a pair like English + Spanish for a call that mixes
   them, or Detect. A wrong language gives a poor transcript; you can change it while the call runs.
-- **Wrong language?** In the first minutes of a call, if Ecoscribe clearly hears another of your languages (set to
-  English, but everyone speaks Swedish), a box over the pill asks **"Sounds like Swedish. Switch?"**. **Switch**
+- **Choose which languages are offered** in Settings > Meetings > **Meeting languages**. It's a list of its own: a
+  language you only need for meetings goes here, and dictation stays as fast as it was. At least one stays; if you
+  remove the one under **Usual meeting language**, that moves to one still in the list. Until you first save Settings, the
+  list follows the languages you dictate in.
+- **Wrong language?** In the first minutes of a call, if Ecoscribe clearly hears another of your meeting languages
+  (set to English, but everyone speaks Swedish), a box over the pill asks **"Sounds like Swedish. Switch?"**. **Switch**
   changes the notes from then on and the final transcript, and that app starts in Swedish next time. **Keep**, or
   ignoring it for a minute, changes nothing. It asks once per call, and not when you picked Detect or a pair.
 

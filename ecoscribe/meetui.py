@@ -22,8 +22,7 @@ APP_NAMES = {"msteams": "Teams", "ms-teams": "Teams", "teams": "Teams", "slack":
              "discord": "Discord", "signal": "Signal", "telegram": "Telegram", "webex": "Webex",
              "whatsapp": "WhatsApp", "chrome": "Chrome", "msedge": "Edge", "firefox": "Firefox",
              "brave": "Brave", "opera": "Opera"}
-# Meeting / file language choices: the user's own languages (dictado-607: ticked, added, the meeting
-# default), refilled from the config at start (set_langs).
+# Meeting / file language choices: the meeting languages (dictado-f9wr), refilled from the config at start (use_langs).
 LANGS: list[tuple[str, str]] = []
 
 
@@ -32,6 +31,19 @@ def set_langs(extra, dictation=None, meeting: str = "") -> list[tuple[str, str]]
     from .languages import available, meeting_options, user_langs
     LANGS[:] = meeting_options(available(extra) if dictation is None else user_langs(dictation, extra, meeting))
     return LANGS
+
+
+def use_langs(cfg) -> list[tuple[str, str]]:
+    """The one meeting list of this config (languages.meeting_langs)."""
+    from .languages import meeting_langs, meeting_options
+    LANGS[:] = meeting_options(meeting_langs(cfg))
+    return LANGS
+
+
+def lang_label(code: str | None) -> str:
+    """A language as the prompt's chip says it, also one that isn't in the list."""
+    from .languages import name
+    return dict(LANGS).get(code or "") or name(code)
 
 
 set_langs([])

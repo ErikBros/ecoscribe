@@ -2,9 +2,9 @@
 (WKWebView, the engine the real window uses) on the real Api and a throwaway data folder. Nothing appears
 on screen, no keys, no permission needed.
 
-Adds German and Finnish from the picker, saves, then checks the saved config, the Meetings language list,
+Adds German and Finnish to dictation and to the meeting languages, saves, then checks the saved config, the Meetings language list,
 the menu bar's Dictation language list (the real Tray.entries) and the model each language routes to.
-Then removes Finnish with its x and saves again. The dictation model: English + German stays on turbo,
+Then removes Finnish from dictation with its x and saves again: meetings keep it (dictado-f9wr). The dictation model: English + German stays on turbo,
 Finnish in the set moves dictation to large-v3.
 
     .venv/bin/python tools/mac_lang_check.py      -> prints JSON, exit 0 = all good; screenshots in --shots
@@ -80,7 +80,7 @@ def main() -> int:
 
     def menu_and_meetings():
         c = config.load(cfg_path)
-        meetui.set_langs(c.whisper.extra_languages)
+        meetui.use_langs(c)
         from ecoscribe.languages import name
         t = Tray.__new__(Tray)  # entries() only reads self.a: the real menu as data, no status item on screen
         t.a = dict(open_window=lambda: None, app_ref=None, log_path=None, on_quit=None, meeting_label=None,
@@ -89,7 +89,7 @@ def main() -> int:
                    dict_lang=lambda: "", set_dict_lang=lambda x: None)
         menu = next((e[3] for e in t.entries() if e and e[0] == "Dictation language"), None)
         return {"config": {"extra": c.whisper.extra_languages, "languages": c.whisper.languages,
-                           "meet_default": c.meetings.default_lang},
+                           "meetings": c.meetings.languages, "meet_default": c.meetings.default_lang},
                 "menu_dictation_language": [e[0] for e in menu] if menu else None,
                 "meeting_prompt_langs": [n for _, n in meetui.LANGS],
                 "dictation_model": dictation_model(c.whisper)[0]}
@@ -103,7 +103,8 @@ def main() -> int:
             res["before"] = json.loads(checks_now())
             res["picker_count_before"] = js("document.querySelectorAll('#lang-add option').length - 1")
             for code in ("de", "fi"):
-                js(f"(() => {{ const s=document.querySelector('#lang-add'); s.value='{code}'; s.dispatchEvent(new Event('change')); }})()")
+                for add in ("#lang-add", "#meet-lang-add"):  # dictation and meetings have a list each (dictado-f9wr)
+                    js(f"(() => {{ const s=document.querySelector('{add}'); s.value='{code}'; s.dispatchEvent(new Event('change')); }})()")
                 time.sleep(0.2)
             res["after_add"] = json.loads(checks_now())
             res["picker_has_de_after_add"] = js("!!document.querySelector('#lang-add option[value=\"de\"]')")
@@ -152,7 +153,7 @@ def main() -> int:
           and [c["code"] for c in res["reloaded"]] == ["en", "sv", "de", "fi"]
           and s2["config"]["extra"] == ["de"] and s2["config"]["languages"] == ["en", "de"]
           and s2["menu_dictation_language"] == ["Auto", "English", "German"]
-          and "Finnish" not in s2["meeting_prompt_langs"])
+          and "Finnish" in s2["meeting_prompt_langs"])  # gone from dictation only (dictado-f9wr)
     print("OK" if ok else "FAILED", tmp)
     return 0 if ok else 1
 

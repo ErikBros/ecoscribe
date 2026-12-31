@@ -637,3 +637,72 @@ def test_a_failed_dictation_is_listed_while_its_recording_is_kept(api):
     assert h["stats"]["total"] == 1 and h["stats"]["total_words"] == 3
     assert [r["id"] for r in api.get_history(query="invented")["items"]] == ["a"]
     assert len(api._history_rows()) == 1  # Insights
+
+
+def _meet(api):
+    s = api.get_settings()
+    return s["values"]["meet_langs"], [o["value"] for o in s["options"]["meet_langs"]]
+
+
+def test_swedish_for_meetings_only_survives_a_save_and_a_restart(tmp_path):
+    """dictado-f9wr: English-only dictation, Swedish added for meetings; dictation stays on turbo."""
+    from ecoscribe import config
+    from ecoscribe.engine import dictation_model
+    from ecoscribe.window import Api
+    cfg = tmp_path / "config.toml"
+    api = Api(data_dir=tmp_path, config_path=cfg, signal_reload=lambda: True)
+    assert _meet(api) == (["en"], ["en", "auto"])
+    assert api.save_settings({"meet_langs": ["en", "sv"]}, True)["ok"]
+    assert api.save_settings({"extra_languages": [], "languages": "en"}, True)["ok"]  # the save that dropped it before
+    again = Api(data_dir=tmp_path, config_path=cfg, signal_reload=lambda: True)  # a restart reads the file
+    assert _meet(again) == (["en", "sv"], ["en", "sv", "en,sv", "auto"])
+    c = config.load(cfg)
+    assert c.whisper.languages == ["en"] and c.whisper.extra_languages == []
+    assert dictation_model(c.whisper)[0] == "large-v3-turbo"
+
+
+def test_dictation_languages_never_change_a_saved_meeting_list(tmp_path):
+    from ecoscribe import config
+    from ecoscribe.window import Api, save_dictation_languages
+    cfg = tmp_path / "config.toml"
+    api = Api(data_dir=tmp_path, config_path=cfg, signal_reload=lambda: True)
+    assert api.save_settings({"meet_langs": ["en", "sv", "el"], "meet_lang": "el"}, True)["ok"]
+    assert api.save_settings({"extra_languages": ["es", "de"], "languages": "en,es,de"}, True)["ok"]
+    assert _meet(api)[0] == ["en", "sv", "el"]
+    assert api.save_settings({"extra_languages": ["de"], "languages": "de"})["ok"]  # setup's save too
+    save_dictation_languages(cfg, "en")  # and the tray's
+    c = config.load(cfg)
+    assert _meet(api)[0] == ["en", "sv", "el"] and c.meetings.default_lang == "el"
+    assert api.save_settings({"meet_langs": ["en", "sv"]}, True)["ok"]  # the default's language removed
+    c = config.load(cfg)
+    assert c.meetings.default_lang == "en" and c.whisper.languages == ["en"]
+    assert not api.save_settings({"meet_langs": []}, True)["ok"] and not api.save_settings({"meet_langs": ["xx"]}, True)["ok"]
+    assert _meet(api)[0] == ["en", "sv"]
+
+
+def test_a_settings_save_stores_the_list_the_page_showed(tmp_path):
+    """dictado-f9wr: never saved, the list follows the dictation languages; any save from the Settings page keeps
+    what the page showed. Setup's save names no meeting list, so it stays unset there."""
+    from ecoscribe import config
+    from ecoscribe.window import Api
+    cfg = tmp_path / "config.toml"
+    api = Api(data_dir=tmp_path, config_path=cfg, signal_reload=lambda: True)
+    assert api.save_settings({"extra_languages": ["es"], "languages": "en,es"})["ok"]  # setup
+    assert config.load(cfg).meetings.languages == [] and _meet(api)[0] == ["en", "es"]
+    assert api.save_settings({"extra_languages": [], "languages": "en"}, True)["ok"]  # Settings: Spanish off for dictation
+    assert _meet(api)[0] == ["en", "es"] and config.load(cfg).whisper.languages == ["en"]
+
+
+@pytest.mark.parametrize("from_settings", [True, False])
+def test_swedish_put_in_the_file_by_hand_stays_a_meeting_language(tmp_path, from_settings):
+    """dictado-f9wr: a save drops a built-in language from extra_languages; the meeting list keeps it."""
+    from ecoscribe import config
+    from ecoscribe.window import Api
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[whisper]\nlanguages = ["en"]\nextra_languages = ["sv"]\n', encoding="utf-8")
+    api = Api(data_dir=tmp_path, config_path=cfg, signal_reload=lambda: True)
+    assert _meet(api)[0] == ["en", "sv"]
+    assert api.save_settings({"extra_languages": ["sv", "es"], "languages": "en,es"}, from_settings)["ok"]
+    c = config.load(cfg)
+    assert c.whisper.extra_languages == ["es"] and c.meetings.languages == ["en", "sv"]
+    assert _meet(api)[0] == ["en", "sv"]

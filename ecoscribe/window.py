@@ -19,7 +19,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import __version__, autotags, commands, config, diarize, hotkeys, export, ipc, meetings, paths, search, sessions, status, tomlw
-from .languages import ALL as ALL_LANGS, BASE as BASE_LANGS, available, meeting_options, user_langs, valid_extra, valid_meeting_lang
+from .languages import (ALL as ALL_LANGS, BASE as BASE_LANGS, available, fit_meeting_lang, meeting_langs, meeting_options,
+                        saved_meeting_langs, valid_extra, valid_meeting_lang, valid_meeting_list)
 from .routing import LANG_NAMES
 
 log = logging.getLogger(__name__)
@@ -308,7 +309,9 @@ class Api:
                 "hotkey": c.hotkey.key, "hotkey_label": hotkeys.label(c.hotkey.key), "mic": cur, "languages": ",".join(c.whisper.languages),
                 "sounds": c.ui.sounds, "overlay": c.ui.overlay, "live_text": c.ui.live_text, "insights": c.ui.insights, "speech_feedback": c.ui.speech_feedback, "unmute": c.audio.unmute_while_recording,
                 "startup": self._startup.is_enabled(),
-                "meet_mode": c.meetings.mode, "meet_end": str(int(c.meetings.grace_s)), "meet_lang": c.meetings.default_lang, "on_demand": c.whisper.on_demand,
+                "meet_mode": c.meetings.mode, "meet_end": str(int(c.meetings.grace_s)), "meet_lang": c.meetings.default_lang,
+                "meet_langs": meeting_langs(c),  # dictado-f9wr
+                "on_demand": c.whisper.on_demand,
                 "speakers": c.meetings.speakers, "vocabulary": "\n".join(c.text.vocabulary),
                 "voice_commands": c.text.voice_commands, "voice_phrases": c.text.voice_phrases,  # dictado-67v
                 "voice_langs": list(c.text.voice_langs),  # dictado-gee5
@@ -346,9 +349,7 @@ class Api:
                 "meet_ends": [{"value": str(v), "label": l} for v, l in MEET_ENDS]
                 + ([] if int(c.meetings.grace_s) in dict(MEET_ENDS)  # a value typed into config.toml stays selectable
                    else [{"value": str(int(c.meetings.grace_s)), "label": f"{int(c.meetings.grace_s)} seconds"}]),
-                # dictado-607: only the user's own languages (and the saved choice), not every built-in one
-                "meet_langs": [{"value": v, "label": l} for v, l in meeting_options(
-                    user_langs(c.whisper.languages, c.whisper.extra_languages, c.meetings.default_lang))],
+                "meet_langs": [{"value": v, "label": l} for v, l in meeting_options(meeting_langs(c))],  # dictado-f9wr
             },
             "can_startup": self._startup.app_command() is not None,
         }
@@ -390,8 +391,14 @@ class Api:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "value": k, "label": hotkeys.command_label(k, dict_key)}
 
-    def save_settings(self, values: dict) -> dict:
+    def save_settings(self, values: dict, from_settings: bool = False) -> dict:
+        """`from_settings`: the Settings page's own Save, which shows the meeting languages; setup's saves don't."""
         c = self._load()
+        # dictado-f9wr: the meeting list stops following the dictation languages at the first Settings save, and
+        # before any save that would drop a built-in language put in extra_languages by hand (valid_extra)
+        if not saved_meeting_langs(c) and (from_settings or (
+                "extra_languages" in values and set(c.whisper.extra_languages) & set(BASE_LANGS))):
+            c.meetings.languages = meeting_langs(c)
         was_auto_tags = c.meetings.auto_tags is True
         try:
             if "hotkey" in values:
@@ -448,8 +455,8 @@ class Api:
                 c.whisper.extra_languages = valid_extra(values["extra_languages"])
                 avail = available(c.whisper.extra_languages)
                 c.whisper.languages = [x for x in c.whisper.languages if x in avail] or ["en"]
-                if not valid_meeting_lang(c.meetings.default_lang) or any(
-                        x not in avail for x in c.meetings.default_lang.split(",") if x != "auto"):
+                if not saved_meeting_langs(c) and (not valid_meeting_lang(c.meetings.default_lang) or any(
+                        x not in avail for x in c.meetings.default_lang.split(",") if x != "auto")):
                     c.meetings.default_lang = c.whisper.languages[0]  # one of theirs, not a fixed Swedish
             if "languages" in values:
                 c.whisper.languages = parse_languages(values["languages"], c.whisper.extra_languages)
@@ -483,6 +490,9 @@ class Api:
                 if not valid_meeting_lang(values["meet_lang"]):
                     raise ValueError("meet_lang")
                 c.meetings.default_lang = values["meet_lang"]
+            if "meet_langs" in values:  # dictado-f9wr: Meeting languages; the default stays one of them
+                c.meetings.languages = valid_meeting_list(values["meet_langs"])
+                c.meetings.default_lang = fit_meeting_lang(c.meetings.default_lang, c.meetings.languages)
             for key, (section, name) in {"sounds": ("ui", "sounds"), "overlay": ("ui", "overlay"), "live_text": ("ui", "live_text"), "insights": ("ui", "insights"), "speech_feedback": ("ui", "speech_feedback"),
                                          "unmute": ("audio", "unmute_while_recording"),
                                          "on_demand": ("whisper", "on_demand"),
