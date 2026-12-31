@@ -282,8 +282,8 @@ CAPABILITIES: dict[str, dict] = {
     },
     "Files only the user's account can read (recordings, transcripts, settings, logs)": {
         "windows": ("not_needed", "Windows frozen (decision 0009); a user's own folders are private there already"),
-        "macos": "ecoscribe.private:start,export_folder,exported,child_umask",  # shared: the umask, set first in main()
-        "linux": "ecoscribe.private:start,export_folder,exported,child_umask",
+        "macos": "ecoscribe.private:start,export_folder,exported,child_umask,tighten_later",  # shared: the umask, set first in main()
+        "linux": "ecoscribe.private:start,export_folder,exported,child_umask,tighten_later",
     },
     "Installer": {
         "windows": "file:packaging/windows/ecoscribe.iss",
