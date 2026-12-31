@@ -65,6 +65,7 @@ python tools/build_linux.py                        # Linux tarball (releases: Gi
 python tools/build_mac.py                          # macOS .app + .dmg (on the Mac; releases: GitHub mac-release)
 tools/mac_check.sh                                 # macOS test suite (on the Mac)
 python3 tools/release.py                           # the release, made from Linux (tools/release.py has the steps)
+python3 tools/release.py X.Y.Z --sign              # then, once linux-release is done: its signature file (needed)
 ```
 
 Windows (`tools/winpy.sh`, `tools/build.py`, `-m win`) is frozen with decision 0009: don't run or fix it.

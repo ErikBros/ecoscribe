@@ -117,6 +117,9 @@ bd close <id>         # Complete work
   Linux creates the release with no file; GitHub's `linux-release` run attaches the tarball (about 15 minutes) and
   its `mac-release` run (`.github/workflows/mac-release.yml`) builds, signs and attaches the `.dmg` (about 20 minutes). If that run fails, re-run it in Actions, or build on
   the Mac and upload with `tools/release.py --platform mac`.
+  When `linux-release` is done, `python3 tools/release.py X.Y.Z --sign` (on Linux, where the key is) checks that the
+  attached tarball is the one that run built from the tag's commit and adds its signature file. Installed Linux copies
+  offer the version only once that file is there.
 - Speed without a GPU (frozen with Windows, runs only by hand): GitHub's `nogpu-release` run (`.github/workflows/nogpu-release.yml`,
   `tools/nogpu_check.py`) puts each new release's installer on a windows-latest machine (4 CPUs, no GPU),
   times the installed `Ecoscribe.exe --transcribe` on the invented 5 s clip `tests/fixtures/en_fox.wav` (the
