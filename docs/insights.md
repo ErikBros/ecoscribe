@@ -20,7 +20,8 @@ say about how you talk. Everything is worked out on your computer from your hist
 
 After each dictation Ecoscribe takes a second look at how sure it was of every word (a fraction of a second, after
 the paste). You see the share of words heard clearly, week by week, and the words it keeps struggling with, per
-language. It fills from your next dictations on.
+language. It fills from your next dictations on. Dictations over 30 seconds, or in more than one language, get no
+score, so the next one never has to wait.
 
 ## In your messages to people
 
