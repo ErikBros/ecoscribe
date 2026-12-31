@@ -65,6 +65,8 @@ Data folder: Windows `%LOCALAPPDATA%\ecoscribe\` (settings in `%APPDATA%\ecoscri
   counts starts, crashes, freezes and restarts by version (no text); after a give-up, `crashes\<time>\report-for-claude.md`
   holds only versions, exit codes, the crashing frame and the trace with folders taken out (safe to send)
 - `voices.json`: voices learned for Remember voices (one averaged speaker embedding per name)
+- `keep.json`: your yes to a keep time (the days, the recordings folder and when; no titles). Without it, or with other
+  days than the settings have, no keep time deletes anything. `ecoscribe.log` says how many meetings a keep time cleaned up
 - `config.toml` sections: `[hotkey]`, `[audio]`, `[whisper]`, `[text]` (vocabulary, screen_names, voice_commands,
   snippets, replacements, app_styles, self_corrections, command_mode), `[ui]`, `[meetings]`, `[transcribe]`,
   `[personal]`, `[claude]`, `[summaries]`, `[search]`. After editing by hand, quit from the tray and start Ecoscribe

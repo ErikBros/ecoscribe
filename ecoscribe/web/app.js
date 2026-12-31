@@ -163,11 +163,12 @@ function demoApi() {
       use: "KB-Whisper small, free from the National Library of Sweden: Swedish dictation here with far fewer errors (9 instead of 22 in 100 words in a public test). "
         + "Used once downloaded, when Swedish is your only dictation language: it can't write English",
       size: 4.84e8, required: false, checked: false, ready: false }] : [])];
-  // keep times (dictado-8db4): keep=0 both Forever, keep=pending days without a yes, keep=list the list open; old=0 nothing old
+  // keep times (dictado-8db4): keep=0 both Forever, keep=pending days without a yes, keep=list the list open; old=0 nothing old, old=many a long list
   const demoYes = { audio: ["0", "pending", "list"].includes(params.get("keep")) ? 0 : 14, transcripts: 0 };
   const DEMO_OLD = params.get("old") === "0" ? [] : [["Kitchen plans", 412, 3.1e8], ["Budget review with Harbour Works", 398, 5.4e8], ["Course evening", 371, 2.2e8],
     ["Planning week 12", 240, 6.1e8], ["Interview, summer job", 186, 1.4e8], ["Boat club committee", 121, 4.8e8], ["voice-memo-allotment.m4a", 96, 3.6e7], ["Design review", 74, 3.9e8],
     ["Questions for the plumber before the bathroom is taken apart and put back together", 52, 1.1e8], ["Reading group", 41, 5.7e8], ["Weekly check-in", 27, 3.3e8], ["Trip to Uppsala", 19, 2.6e8]];
+  if (params.get("old") === "many") DEMO_OLD.unshift(...Array.from({ length: 90 }, (_, i) => [`Weekly ops ${90 - i}`, 420 + (90 - i) * 7, 2.4e8]));
   const demoKeepList = (days) => {
     const asks = Object.keys(days).filter((k) => Number(days[k]) && (!demoYes[k] || Number(days[k]) < demoYes[k])).sort();
     const now = Date.now(), whole = Number(days.transcripts ?? demoYes.transcripts), out = { audio: [], transcripts: [] };
