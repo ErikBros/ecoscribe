@@ -3,6 +3,7 @@ Read-only, stdio, newline-delimited JSON-RPC; nothing leaves the PC except what 
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -40,6 +41,13 @@ def call(root, tool, **args):
     return r[0]["result"]
 
 
+def body(answer) -> str:
+    """What a tool answer (or its text) holds: the part between its data marks, or all of it when it has none."""
+    text = answer if isinstance(answer, str) else answer["content"][0]["text"]
+    m = re.search(r"^<<<DATA (\w+)>>>\n(.*)\n<<<END DATA \1>>>$", text, re.S | re.M)
+    return m.group(2) if m else text
+
+
 def test_handshake_and_tool_list(tmp_path):
     r = rpc(tmp_path, {"jsonrpc": "2.0", "id": 0, "method": "initialize",
                        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}}},
@@ -61,11 +69,11 @@ def test_list_newest_first_with_a_filter(tmp_path):
     make(tmp_path, "Retro", 5, app="msteams")
     make(tmp_path, "prueba e2e", 6)  # Ecoscribe's own tests stay out
     text = call(tmp_path, "list_meetings")["content"][0]["text"]
-    rows = json.loads(text)
+    rows = json.loads(body(text))
     assert [x["title"] for x in rows] == ["Retro", "Planering"]
     assert rows[0]["app"] == "msteams" and rows[0]["duration"] == "2:05" and rows[0]["id"].startswith("2026-10-05")
-    assert [x["title"] for x in json.loads(call(tmp_path, "list_meetings", query="plan")["content"][0]["text"])] == ["Planering"]
-    assert len(json.loads(call(tmp_path, "list_meetings", since="2026-10-04")["content"][0]["text"])) == 1
+    assert [x["title"] for x in json.loads(body(call(tmp_path, "list_meetings", query="plan")))] == ["Planering"]
+    assert len(json.loads(body(call(tmp_path, "list_meetings", since="2026-10-04")))) == 1
 
 
 def test_read_meeting_has_names_and_notes(tmp_path):
@@ -87,7 +95,7 @@ def test_search_finds_lines_with_time_and_speaker(tmp_path):
     make(tmp_path, "Retro", 5, speaker_names={"Speaker 1": "Ana"})
     make(tmp_path, "Planering", 3, segs=[{"t0": 0, "t1": 1, "text": "Inget om det.", "speaker": "Me"}])
     text = call(tmp_path, "search_meetings", text="RELEASEN")["content"][0]["text"]
-    hits = json.loads(text)
+    hits = json.loads(body(text))
     assert len(hits) == 1 and hits[0]["title"] == "Retro"
     assert hits[0]["hits"][0]["at"] == "00:00:01" and hits[0]["hits"][0]["speaker"] == "Ana"
 
@@ -194,17 +202,16 @@ def test_calls_with_person_by_speaker_guest_and_title(tmp_path):
     make(tmp_path, "Mariana sync", 8)  # "ana" starts no word of it
     make(tmp_path, "Unnamed", 9)  # Others / Speaker N only
     make(tmp_path, "prueba Ana", 10)  # Ecoscribe's own tests stay out
-    rows = json.loads(call(tmp_path, "calls_with_person", name="ana")["content"][0]["text"])
+    rows = json.loads(body(call(tmp_path, "calls_with_person", name="ana")))
     assert [r["title"] for r in rows] == ["Fika med Ana", "Planering", "Retro"]
     assert rows[0]["matched"] == {"title": ["Fika med Ana"]}
     assert rows[1]["matched"] == {"guest": ["Ana Lund", "ana.lund@example.com"]}
     assert rows[1]["guests"] == ["Tom Berg", "Ana Lund"]
     assert rows[2]["matched"] == {"speaker": ["Ána María"]} and rows[2]["speakers"] == {"Speaker 1": "Ána María"}
-    two = json.loads(call(tmp_path, "calls_with_person", name="ANA mar")["content"][0]["text"])
+    two = json.loads(body(call(tmp_path, "calls_with_person", name="ANA mar")))
     assert [r["title"] for r in two] == ["Retro"]  # every word starts a word of the name
-    assert [r["title"] for r in json.loads(call(tmp_path, "calls_with_person", name="ana", since="2026-10-07")
-                                           ["content"][0]["text"])] == ["Fika med Ana"]
-    assert len(json.loads(call(tmp_path, "calls_with_person", name="ana", limit=1)["content"][0]["text"])) == 1
+    assert [r["title"] for r in json.loads(body(call(tmp_path, "calls_with_person", name="ana", since="2026-10-07")))] == ["Fika med Ana"]
+    assert len(json.loads(body(call(tmp_path, "calls_with_person", name="ana", limit=1)))) == 1
 
 
 def test_calls_with_person_nothing_found_points_at_search(tmp_path):
@@ -251,7 +258,7 @@ def test_debrief_errors(tmp_path):
 def _rows(root, tool, **args):
     r = call(root, tool, **args)
     assert not r.get("isError"), r
-    return json.loads(r["content"][0]["text"])
+    return json.loads(body(r))
 
 
 def test_search_keeps_to_a_tag_before_the_limit(tmp_path):
