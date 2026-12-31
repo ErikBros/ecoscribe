@@ -29,7 +29,8 @@ TRUSTED_ACTIONS = {"actions/checkout", "actions/download-artifact", "actions/upl
 
 def commands(step: dict) -> list[str]:
     lines = str(step.get("run") or "").replace("\\\n", " ").splitlines()
-    return [c.strip() for c in lines if c.strip() and not c.strip().startswith("#")]
+    lines = [c for line in lines if not line.strip().startswith("#") for c in re.split(r"&&|\|\||;", line)]
+    return [c.strip() for c in lines if c.strip()]
 
 
 def can_write(permissions) -> bool:
@@ -145,6 +146,11 @@ def test_an_install_without_hashes_in_a_release_workflow_fails(command):
 
 def test_an_install_split_over_lines_is_still_seen():
     assert "without hashes" in bad("--require-hashes \\\n", "\\\n")
+
+
+@pytest.mark.parametrize("join", ["&&", "||", ";"])
+def test_a_second_install_on_the_same_line_is_still_seen(join):
+    assert "without hashes: pip install x" in bad("-r x.lock.txt", f"-r x.lock.txt {join} pip install x")
 
 
 @pytest.mark.parametrize("command", ["pip install --require-hashes -r x.lock.txt", "sudo apt-get install -y x", "npm ci",
