@@ -190,7 +190,7 @@ def run(session_dir: Path, cfg: TranscribeCfg, recorder_factory=_default_recorde
                     gen, _ = model.transcribe(audio, language=lang_now, beam_size=cfg.beam_size, vad_filter=True,
                                               condition_on_previous_text=False, initial_prompt=prompt)
                     text = " ".join(s["text"] for s in segclean.clean_segments(
-                        [{"text": s.text} for s in gen]))
+                        [{"text": s.text} for s in gen if not segclean.rejected(s)]))
                     if not hint.done and not mixed_langs(lang_now) and t0 <= HINT_UNTIL_S and len(audio) / SR >= HINT_MIN_S:
                         heard = hint.feed(_probs(model, audio), lang_now, t0, len(audio) / SR, bool(text.strip()))
                         if heard:

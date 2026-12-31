@@ -37,3 +37,16 @@ def test_the_word_pass_reuses_the_dictations_tokens_only_for_the_same_clip():
     m._last_tokens = (m._clip_key(a, "en", None), [1, 2, 3])
     assert m._aligned(a * 0.5, "en", None) is None  # another clip: the caller transcribes with word timestamps
     assert m._aligned(a, "es", None) is None  # another language
+
+
+def test_segments_carry_the_scores_the_live_text_checks(monkeypatch):
+    from ecoscribe import segclean
+    from ecoscribe.platform.macos import mlx_engine as me
+    m = me.MlxWhisperModel.__new__(me.MlxWhisperModel)
+    raw = {"segments": [
+        {"start": 0.0, "end": 1.0, "text": " Hola.", "avg_logprob": -0.2, "compression_ratio": 1.1},
+        {"start": 1.0, "end": 2.0, "text": " la la", "avg_logprob": -0.3, "compression_ratio": 3.0},
+        {"start": 2.0, "end": 3.0, "text": " xyz", "avg_logprob": -1.8, "compression_ratio": 1.1}]}
+    monkeypatch.setattr(m, "_run", lambda *a, **k: raw, raising=False)
+    segs, _ = m.transcribe(np.zeros(16000 * 3, np.float32), language="es")
+    assert [segclean.rejected(s) for s in segs] == [False, True, True]

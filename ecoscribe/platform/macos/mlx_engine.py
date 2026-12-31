@@ -201,6 +201,7 @@ class Segment:
     text: str
     no_speech_prob: float = 0.0
     avg_logprob: float = 0.0
+    compression_ratio: float = 0.0
     words: list | None = None
 
 
@@ -333,6 +334,7 @@ class MlxWhisperModel:
         raw = self._run(audio, lang, condition_on_previous_text, initial_prompt, without_timestamps, word_timestamps)
         segs = [Segment(start=float(s["start"]), end=float(s["end"]), text=s["text"],
                         no_speech_prob=float(s.get("no_speech_prob", 0.0)), avg_logprob=float(s.get("avg_logprob", 0.0)),
+                        compression_ratio=float(s.get("compression_ratio", 0.0)),
                         words=[Word(float(w["start"]), float(w["end"]), w["word"], float(w.get("probability", 0.0)))
                                for w in s.get("words") or []] if word_timestamps else None)
                 for s in raw["segments"]]
@@ -375,7 +377,7 @@ class MlxWhisperModel:
             return None
         self._last_tokens = (self._clip_key(audio, lang, prompt), list(res.tokens))  # for the word pass after the paste
         return Segment(start=0.0, end=round(len(audio) / SR, 2), text=res.text, no_speech_prob=float(res.no_speech_prob),
-                       avg_logprob=float(res.avg_logprob))
+                       avg_logprob=float(res.avg_logprob), compression_ratio=float(res.compression_ratio))
 
     @staticmethod
     def _clip_key(audio: np.ndarray, lang, prompt):
