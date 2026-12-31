@@ -39,7 +39,8 @@ Paths are under `ecoscribe/` unless they say otherwise.
 - `mcp_server.py`, `claude_link.py`: the read-only MCP server for Claude and its hookup (note 0003).
 - `config.py`, `tomlw.py`, `paths.py`: settings (TOML) and where every file lives.
 - `crash.py`, `supervise.py`, `restart.py`, `spool.py`: crash reports, the watchdog, nothing lost on a restart.
-- `updates.py`, `selfupdate.py`, `whatsnew.py`: new versions.
+- `updates.py`, `selfupdate.py`, `update_sig.py`, `whatsnew.py`: new versions (`update_sig.py`: the Linux update file's
+  signature).
 - `window.py` + `web/index.html`, `web/app.js`, `web/app.css`: the window. JavaScript reaches Python only through
   the `Api` class in `window.py`.
 - `platform/base.py`: the platform contract, every OS capability and where each platform provides it.
