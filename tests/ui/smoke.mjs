@@ -1675,5 +1675,20 @@ async function load(query) {
   check(box.isConnected && doc.activeElement === box && box.value === "pla", "the open tag box keeps its text and focus");
   check(errors.length === 0, "no errors");
 }
+{ // dictado-gb25: a start that never comes up: every Start Ecoscribe button can be pressed again after 10 s
+  for (const [q, sel] of [["page=reuniones", "#r-off-start"], ["page=reuniones/2026-10-05_1400_retro", "#r-d-paused-start"], ["page=historial", "#side-start"]]) {
+    const { window, doc, errors } = await load(q + "&state=stopped");
+    const b = doc.querySelector(sel);
+    for (let i = 0; i < 60 && b.closest("[hidden]"); i++) await sleep(25);
+    const real = window.setTimeout, late = [];
+    window.setTimeout = (f, ms, ...a) => (ms === 10000 ? late.push(f) : real(f, ms, ...a));
+    b.click(); await sleep(50);
+    check(b.disabled && late.length === 1, `${sel}: off right after the press`);
+    late.forEach((f) => f());
+    check(!b.disabled, `${sel}: still stopped 10 s later, it can be pressed again`);
+    window.setTimeout = real;
+    check(errors.length === 0, "no errors");
+  }
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

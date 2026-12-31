@@ -1025,7 +1025,12 @@ function paintSideStart() {
   b.hidden = !off || current === "inicio";
 }
 // Every Start Ecoscribe button: Home's hero, the sidebar, the Meetings card and a paused meeting (dictado-gb25)
-async function startApp(b) { b.disabled = true; await api.start_app(); toast("Starting Ecoscribe…"); }
+// A start that never comes up leaves nothing to repaint the button, so it can be pressed again after 10 s
+async function startApp(b) {
+  b.disabled = true;
+  setTimeout(() => { b.disabled = false; }, 10000);
+  await api.start_app(); toast("Starting Ecoscribe…");
+}
 function paintHero(s, state, short, long) {
   $(".hero").dataset.state = state;
   $("#hero-title").textContent = long;
