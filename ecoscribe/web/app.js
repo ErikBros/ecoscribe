@@ -163,10 +163,25 @@ function demoApi() {
       use: "KB-Whisper small, free from the National Library of Sweden: Swedish dictation here with far fewer errors (9 instead of 22 in 100 words in a public test). "
         + "Used once downloaded, when Swedish is your only dictation language: it can't write English",
       size: 4.84e8, required: false, checked: false, ready: false }] : [])];
+  // keep times (dictado-8db4): keep=0 both Forever, keep=pending days without a yes, keep=list the list open; old=0 nothing old
+  const demoYes = { audio: ["0", "pending", "list"].includes(params.get("keep")) ? 0 : 14, transcripts: 0 };
+  const DEMO_OLD = params.get("old") === "0" ? [] : [["Kitchen plans", 412, 3.1e8], ["Budget review with Harbour Works", 398, 5.4e8], ["Course evening", 371, 2.2e8],
+    ["Planning week 12", 240, 6.1e8], ["Interview, summer job", 186, 1.4e8], ["Boat club committee", 121, 4.8e8], ["voice-memo-allotment.m4a", 96, 3.6e7], ["Design review", 74, 3.9e8],
+    ["Questions for the plumber before the bathroom is taken apart and put back together", 52, 1.1e8], ["Reading group", 41, 5.7e8], ["Weekly check-in", 27, 3.3e8], ["Trip to Uppsala", 19, 2.6e8]];
+  const demoKeepList = (days) => {
+    const asks = Object.keys(days).filter((k) => Number(days[k]) && (!demoYes[k] || Number(days[k]) < demoYes[k])).sort();
+    const now = Date.now(), whole = Number(days.transcripts ?? demoYes.transcripts), out = { audio: [], transcripts: [] };
+    for (const [title, age, bytes] of DEMO_OLD) {
+      const kind = whole && age > whole ? "transcripts" : Number(days.audio) && age > Number(days.audio) ? "audio" : null;
+      if (asks.includes(kind)) out[kind].push({ kind, name: `old-${age}`, title, created: new Date(now - age * 864e5).toISOString().slice(0, 19), bytes });
+    }
+    const agreed = Object.fromEntries(asks.map((k) => [k, Number(days[k])]));
+    return { asks, days: agreed, ...out, yes: { ...agreed, folder: "demo" } };
+  };
   const DEMO_KEEP = [["0", "Forever"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"], ["90", "90 days"], ["180", "180 days"], ["365", "1 year"]].map(([value, label]) => ({ value, label }));
   let settings = {
     values: { hotkey: "rctrl", mic: "Anker PowerConf", languages: demoLangs.join(","), extra_languages: demoLangs.filter((c) => !["en", "sv"].includes(c)), sounds: true, overlay: true, live_text: true, insights: params.get("insights") === "1", speech_feedback: false, unmute: true, startup: true,
-      meet_mode: "prompt", meet_end: "10", meet_lang: demoMeet[0], meet_langs: demoMeet, on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", not_call_apps: params.get("never") === "0" ? [] : ["signal", "whatsapp"], not_calls: params.get("never") === "0" ? [] : ["Practice"], no_voice_apps: params.get("never") === "0" ? [] : ["discord"], keep_audio_days: params.get("keep") === "0" ? "0" : "14", keep_transcripts_days: "0", update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
+      meet_mode: "prompt", meet_end: "10", meet_lang: demoMeet[0], meet_langs: demoMeet, on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", not_call_apps: params.get("never") === "0" ? [] : ["signal", "whatsapp"], not_calls: params.get("never") === "0" ? [] : ["Practice"], no_voice_apps: params.get("never") === "0" ? [] : ["discord"], keep_audio_days: ["0", "list"].includes(params.get("keep")) ? "0" : "14", keep_transcripts_days: "0", update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
       export_dir: "C:/x/Downloads", export_default: true,
       snippets: [{ trigger: "my email", text: "alex@example.com" }], replacements: [{ heard: "poll request", write: "pull request" }],
       per_app_styles: params.get("styles") === "1",
@@ -189,7 +204,7 @@ function demoApi() {
       meet_langs: [...demoMeet.map((c) => ({ value: c, label: DEMO_LANG_NAMES[c] })),  // only the user's (dictado-607)
         ...(demoMeet.length > 1 ? [{ value: demoMeet.join(","), label: demoMeet.map((c) => DEMO_LANG_NAMES[c]).join(" + ") }] : []), { value: "auto", label: "Detect" }],
     },
-    keep_pending: params.get("keep") === "pending" ? ["audio"] : [],  // dictado-8db4: keep=0 both Forever, keep=pending days without a yes
+    keep_pending: params.get("keep") === "pending" ? ["audio"] : [],
     can_startup: true,
     speakers_addon: params.get("addon") !== "0",
     auto_update_supported: true,
@@ -510,9 +525,16 @@ function demoApi() {
     },
     check_hotkey: async (v) => (/^(ctrl\+[cvxzyasfpwnt]|alt\+tab|[a-z0-9])$/.test(v) ? { ok: false, error: `${v} is not allowed` }
       : { ok: true, value: v, label: hotkeyLabel(v) }),
+    keep_preview: async (audio, transcripts) => ({ ok: true, ...demoKeepList({ audio, transcripts }) }),
     save_settings: async (v) => {
-      const was = atOn();
-      Object.assign(settings.values, v);
+      const was = atOn(), { keep_ok: ok, ...rest } = v, picked = Object.entries(KEEP).filter(([, key]) => key in v);
+      if (picked.length) {  // dictado-8db4, like window.save_settings: refused with its list until it carries that list's yes
+        const list = demoKeepList(Object.fromEntries(picked.map(([k, key]) => [k, v[key]])));
+        if (list.asks.some((k) => ok?.[k] !== list.yes[k])) return { ok: false, needs_keep_ok: true, keep: list };
+        for (const [k, key] of picked) demoYes[k] = Number(v[key]);
+        settings.keep_pending = settings.keep_pending.filter((k) => !picked.some(([p]) => p === k));
+      }
+      Object.assign(settings.values, rest);
       if (atOn() && !was) atApply();  // dictado-ng5i.1: switched on, the rules tag past meetings at once
       return { ok: true, restarting: true };
     },
@@ -1150,7 +1172,7 @@ function updInstalling(on, n) {  // the full-window Installing screen: no button
   if (on === upd.installing) return;
   upd.installing = on;
   o.hidden = !on;
-  $(".shell")?.toggleAttribute("inert", on);
+  $(".shell")?.toggleAttribute("inert", on || !$("#keep-ask").hidden);
   if (on) { $("#upd-ask").hidden = true; o.focus?.(); }
 }
 function updBlock(e) {  // window capture: before every other handler
@@ -2902,18 +2924,26 @@ function dirty() {
   $("#savebar").hidden = !changed;
   $("#savebar-text").textContent = "You have unsaved changes.";
 }
-async function save() {
+async function save(keepOk) {  // keepOk: the yes of the list just shown, only from its button (dictado-8db4)
   const btn = $("#save");
   btn.disabled = true;
   const v = formValues();
   const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => JSON.stringify(saved[k]) !== JSON.stringify(x)));
   let r;
-  try { r = await api.save_settings(changed, true); }  // true: from here the meeting list is saved, never following (dictado-f9wr)
+  try { r = await api.save_settings(keepOk ? { ...changed, keep_ok: keepOk } : changed, true); }  // true: from here the meeting list is saved, never following (dictado-f9wr)
   catch (e) { r = { ok: false, error: String(e) }; }
   finally { btn.disabled = false; }
+  if (r.needs_keep_ok) {  // nothing was saved: a new or shorter keep time shows what goes first
+    keepAsk(r.keep, () => save(r.keep.yes), () => {
+      for (const k of r.keep.asks) $(keepPick[k]).value = saved[KEEP[k]];
+      dirty();
+    });
+    return;
+  }
   if (!r.ok) { toast(`Couldn't save: ${r.error}`); return; }
   saved = v;
   $("#savebar").hidden = true;
+  if (Object.values(KEEP).some((k) => k in changed)) keepAgain();
   if ("insights" in changed) $("#nav-insights").hidden = !v.insights;
   if ("theme" in changed) applyTheme(v.theme);
   if ("meet_langs" in changed || "meet_lang" in changed) {  // the Meetings page offers them at once
@@ -2983,6 +3013,80 @@ const keepPick = { audio: "#f-keep-audio", transcripts: "#f-keep-transcripts" };
 function keepRow(s) {
   for (const [kind, key] of Object.entries(KEEP)) fillSelect($(keepPick[kind]), s.options.keep_times[key], s.values[key]);
   keepPending(s.keep_pending || [], s.values);
+  $("#keep-see").onclick = keepSee;
+}
+async function keepAgain() {
+  const s = await api.get_settings().catch(() => null);
+  if (s) keepPending(s.keep_pending || [], s.values);
+}
+async function keepSee() {  // the days are set already and only the yes is missing
+  const k = await api.keep_preview(saved.keep_audio_days, saved.keep_transcripts_days).catch(() => ({ ok: false }));
+  if (!k.ok) { toast("Couldn't make the list. Try again in a moment."); return; }
+  if (!k.asks.length) { keepAgain(); return; }
+  keepAsk(k, async () => {
+    const days = Object.fromEntries(k.asks.map((x) => [KEEP[x], saved[KEEP[x]]]));
+    const r = await api.save_settings({ ...days, keep_ok: k.yes }).catch(() => ({ ok: false, error: "try again in a moment" }));
+    if (r.needs_keep_ok) toast("The list changed meanwhile. Open it again.");
+    else toast(r.ok ? "Saved." : `Couldn't save: ${r.error}`);
+    keepAgain();
+  }, () => {});
+}
+const keepSize = (n) => (n < 5e5 ? "under 1 MB" : gb(n));
+const keepDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const KEEP_WORDS = {  // what each keep time deletes, in words
+  audio: { count: (n) => plural(n, "recording", "recordings"), head: "Recordings", none: "No recording",
+    goes: "Only the audio goes. The transcripts and your notes stay.", later: "the audio of each recording" },
+  transcripts: { count: (n) => plural(n, "meeting", "meetings"), head: "Meetings", none: "No meeting",
+    goes: "The whole meeting goes: transcript, notes and audio.", later: "each meeting" },
+};
+/* The list and the yes. `k` is window.save_settings' or keep_preview's list; `yes` runs only from the button, and
+   everything else (Keep them, Escape, a click outside) is `no`. */
+function keepAsk(k, yes, no) {
+  const box = $("#keep-ask"), go = $("#keep-ask-yes"), kinds = ["transcripts", "audio"].filter((x) => k.asks.includes(x));
+  const both = kinds.length > 1, full = kinds.filter((x) => k[x].length), sum = (x) => k[x].reduce((t, m) => t + m.bytes, 0);
+  const age = (x) => [...$(keepPick[x]).options].find((o) => o.value === String(k.days[x]))?.textContent || `${k.days[x]} days`;
+  const what = full.map((x) => KEEP_WORDS[x].count(k[x].length)).join(" and ");
+  $("#keep-ask-title").textContent = full.length ? `Delete ${what}?` : "Nothing is that old yet";
+  $("#keep-ask-sub").textContent = !full.length ? `${kinds.map((x, i) => `${i ? KEEP_WORDS[x].none.toLowerCase() : KEEP_WORDS[x].none} is older than ${age(x)}`).join(" and ")}, so nothing goes now.`
+    : both ? `${k[full[0]].length === 1 && full.length === 1 ? "It takes" : "Together they take"} ${keepSize(full.reduce((t, x) => t + sum(x), 0))}.`
+    : `${KEEP_WORDS[kinds[0]].count(k[kinds[0]].length)} ${k[kinds[0]].length === 1 ? "is" : "are"} older than ${age(kinds[0])} and ${k[kinds[0]].length === 1 ? "takes" : "take"} ${keepSize(sum(kinds[0]))}. ${KEEP_WORDS[kinds[0]].goes}`;
+  $("#keep-ask-after").textContent = `${full.length ? "This can't be undone. " : ""}From now on ${both ? "each one" : KEEP_WORDS[kinds[0]].later} goes by itself when it gets that old.${full.length ? "" : " That can't be undone."}`;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  $("#keep-ask-list").replaceChildren(...(full.length ? kinds : []).map((x) => {
+    const g = el("section", "keep-group"); g.dataset.kind = x;
+    if (both) {
+      const h = el("div", "keep-group-head");
+      h.append(el("h3", "", `${KEEP_WORDS[x].head} older than ${age(x)}`), el("p", "", k[x].length ? KEEP_WORDS[x].goes : "None yet."));
+      g.append(h);
+    }
+    const ul = el("ul", "keep-items");
+    ul.append(...k[x].map((m) => {
+      const li = el("li", "keep-item"), t = el("span", "keep-title", m.title || "Untitled");
+      t.title = t.textContent;
+      li.append(t, el("span", "keep-date", keepDate(m.created)), el("span", "keep-size", keepSize(m.bytes)));
+      return li;
+    }));
+    g.append(ul);
+    return g;
+  }));
+  $(".upd-ask-icon", box).classList.toggle("warn", full.length > 0);
+  go.textContent = full.length ? `Delete ${what}` : "Turn it on";
+  go.classList.toggle("btn-danger", full.length > 0); go.classList.toggle("btn-primary", !full.length);
+  const close = (then) => {
+    box.hidden = true; document.removeEventListener("keydown", esc, true);
+    $(".shell")?.toggleAttribute("inert", upd.installing);
+    $(keepPick[k.asks[0]]).focus();
+    then();
+  };
+  const esc = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(no); } };
+  document.addEventListener("keydown", esc, true);
+  go.onclick = () => close(yes);
+  $("#keep-ask-no").onclick = () => close(no);
+  box.onclick = (e) => { if (e.target === box) close(no); };
+  box.hidden = false;
+  $(".shell")?.toggleAttribute("inert", true);
+  $("#keep-ask-list").scrollTop = 0;
+  $("#keep-ask-no").focus();
 }
 function keepPending(kinds, values) {  // set, but nobody said yes to the list; a kind that has its yes does run
   const on = Object.keys(KEEP).filter((k) => values[KEEP[k]] !== "0");
@@ -3547,7 +3651,7 @@ async function boot() {
   $("#settings").addEventListener("change", dirty);
   $("#settings").addEventListener("input", (e) => { if (e.target.id === "f-vocabulary" || e.target.id === "f-calendar" || e.target.closest(".snip") || e.target.closest(".rep")) dirty(); });  // savebar while typing words
   $("#settings").addEventListener("submit", (e) => e.preventDefault());
-  $("#save").onclick = save;
+  $("#save").onclick = () => save();
   $("#discard").onclick = renderSettings;
   $("#mic-test").onclick = () => (mic.on ? stopMicTest() : startMicTest());
   $("#f-mic").addEventListener("change", async () => { if (mic.on) { await micStop(); startMicTest(); } });
@@ -3596,6 +3700,9 @@ async function boot() {
   if (params.get("demo") === "1" && params.get("retrymenu") === "1") setTimeout(() => $(".h-retry button")?.click(), 300);  // screenshot
   if (params.get("demo") === "1" && params.get("models") === "scroll") setTimeout(() => $("#m-rows").scrollIntoView(), 300);  // screenshot
   if (params.get("demo") === "1" && params.get("addlangs")) setTimeout(() => { sx.langs.push(...params.get("addlangs").split(",")); paintLangs(); }, 300);  // screenshot
+  if (params.get("demo") === "1" && params.get("keep") === "list") setTimeout(() => {  // screenshot: the list, both kinds (dictado-8db4)
+    $("#f-keep-audio").value = "14"; $("#f-keep-transcripts").value = "365"; dirty(); save();
+  }, 100);
   if (params.get("demo") === "1" && params.get("dirty") === "1") {  // screenshot of the save bar
     $("#f-sounds").checked = !$("#f-sounds").checked; dirty();
   }
