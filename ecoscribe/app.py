@@ -26,6 +26,7 @@ KEEP_AUDIO = 20  # dictations whose audio stays for Retry in History (dictado-a2
 KEEP_UNHEARD_S = 10.0  # a recording this long with no words found in it is kept for Retry too (dictado-las5)
 UNHEARD = object()  # what _process returns for one of those
 SR = 16000
+CLARITY_MAX_S = 30.0  # dictado-bl1a: longer ones get no clarity score (one Whisper window; past it the pass starts over)
 PASTE_KEYS = "⌘V" if sys.platform == "darwin" else "Ctrl+V"  # dictado-cd2: the Mac's own words
 UNDO_KEYS = "⌘Z" if sys.platform == "darwin" else "Ctrl+Z"
 UNDO_S = 60.0  # dictado-ost: "scratch that" alone undoes the last paste this long after it, in the same window
@@ -368,8 +369,11 @@ class App:
 
     def _clarity(self, res, audio, words) -> dict | None:
         """dictado-9jc.1: how clearly this dictation was heard, from a second look after the paste. Only
-        with Insights on, and never while another dictation waits: that one would wait ~0.3 s."""
+        with Insights on, and never while another dictation waits: that one would wait ~0.3 s. A long or
+        mixed-language one gets none: it would be transcribed all over again, and the next dictation waits."""
         if not getattr(self.cfg.ui, "insights", False) or not hasattr(self.engine, "word_confidence"):
+            return None
+        if len(audio) > CLARITY_MAX_S * SR or "+" in (res.lang or ""):
             return None
         with self._lock:
             if self._pending:

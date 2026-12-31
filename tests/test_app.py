@@ -1,6 +1,7 @@
 import json
 import threading
 import time
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -431,6 +432,34 @@ def test_no_clarity_pass_when_insights_is_off_or_a_dictation_is_waiting(tmp_path
     app.on_action("toggle"); app.on_action("toggle")  # the second waits while the first is transcribed
     assert wait(lambda: len(out) == 2) and wait(lambda: len(eng.scored) == 1)
     assert eng.scored == ["en"]  # only the last one, once nothing was waiting
+    app.shutdown()
+
+
+@pytest.mark.parametrize("seconds, lang, scored", [
+    (31.0, "en", []),        # long: the pass would transcribe all of it again
+    (5.0, "es+en", []),      # mixed: the same
+    (30.0, "en", ["en"]),    # one window, one language: still scored
+    (5.0, "en", ["en"]),
+])
+def test_a_long_or_mixed_dictation_gets_no_clarity_pass(tmp_path, seconds, lang, scored):
+    """dictado-bl1a: that pass kept the speech engine busy, and the next dictation had to wait for it."""
+    class Eng(ScoringEngine):
+        def transcribe(self, audio):
+            return replace(super().transcribe(audio), lang=lang)
+    eng = Eng()
+    app, out = make(tmp_path, rec=FakeRecorder(seconds), eng=eng)
+    app.cfg.ui.insights = True
+    checked, real = threading.Event(), app._clarity
+
+    def clarity(*a):
+        try:
+            return real(*a)
+        finally:
+            checked.set()
+    app._clarity = clarity
+    app.on_action("toggle"); app.on_action("toggle")
+    assert checked.wait(5) and len(out) == 1
+    assert eng.scored == scored
     app.shutdown()
 
 
