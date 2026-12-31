@@ -18,7 +18,7 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import __version__, autotags, commands, config, diarize, hotkeys, export, ipc, meetings, paths, search, sessions, status, tomlw
+from . import __version__, autotags, commands, config, databox, diarize, hotkeys, export, ipc, meetings, paths, search, sessions, status, tomlw
 from .languages import (ALL as ALL_LANGS, BASE as BASE_LANGS, available, fit_meeting_lang, meeting_langs, meeting_options,
                         saved_meeting_langs, valid_extra, valid_meeting_lang, valid_meeting_list)
 from .routing import LANG_NAMES
@@ -1301,7 +1301,7 @@ class Api:
     def copy_transcript(self, name: str, kind: str = "text") -> dict:
         s = self.get_session(name)
         meta = sessions.read_meta(self._session(name))
-        text = export.for_claude(meta, s["segments"], s["notes"], self._me()) if kind == "claude" \
+        text = databox.mark(export.for_claude(meta, s["segments"], s["notes"], self._me())) + "\n" if kind == "claude" \
             else export.summary_prompt(meta, s["segments"], s["notes"], self._me()) if kind == "summary" else export.to_txt(s["segments"])
         self._copy(text)
         return {"ok": True, "chars": len(text)}

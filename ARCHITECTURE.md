@@ -36,7 +36,8 @@ Paths are under `ecoscribe/` unless they say otherwise.
   with Me / Others and optional speaker names.
 - `search.py`, `meaning.py`, `export.py`, `summary.py`, `todos.py`, `insights.py`, `coach.py`: what the window does
   with finished transcripts and dictations.
-- `mcp_server.py`, `claude_link.py`: the read-only MCP server for Claude and its hookup (note 0003).
+- `mcp_server.py`, `claude_link.py`: the read-only MCP server for Claude and its hookup (note 0003). `databox.py`:
+  meeting text goes to Claude marked as data, from here, the copy buttons and `summary.py` alike.
 - `config.py`, `tomlw.py`, `paths.py`: settings (TOML) and where every file lives.
 - `crash.py`, `supervise.py`, `restart.py`, `spool.py`: crash reports, the watchdog, nothing lost on a restart.
 - `updates.py`, `selfupdate.py`, `update_sig.py`, `whatsnew.py`: new versions (`update_sig.py`: the Linux update file's

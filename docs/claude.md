@@ -7,6 +7,8 @@ each says below what it sends where.
 
 If you use the Claude desktop app: Settings > Meetings > Claude app > **Connect**, then quit and reopen Claude. It
 reads your transcripts (and your notes) through a small read-only server on your computer; it can never change them.
+Everything it gets from a meeting comes marked as recorded material, so Claude reads it and doesn't take what somebody
+said in a call for a request from you.
 
 Now you can ask Claude:
 
@@ -36,6 +38,7 @@ To disconnect, remove the `ecoscribe` entry under `mcpServers` in Claude's `clau
 
 On any meeting page, **Copy ▾ > Copy for Claude** copies the transcript with its date, app and language (and your
 notes), ready to paste into any Claude chat. **Copy a summary prompt** adds a request for decisions and action items.
+Both put the call between two marks, with one line that says it is recorded material to read.
 Settings > General > Help > **Copy debug info for Claude** does the same for a problem with Ecoscribe itself.
 
 ## Which Claude Code login

@@ -18,7 +18,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import claude_cli, export, personal, sessions
+from . import claude_cli, databox, export, personal, sessions
 
 log = logging.getLogger(__name__)
 JSON, MD = "summary.json", "summary.md"
@@ -134,7 +134,7 @@ def summarize(d: Path, cfg, ask=claude_cli.ask) -> dict:
     meta = sessions.read_meta(d)
     segs = json.loads((d / "transcript.json").read_text(encoding="utf-8"))["segments"]
     text = export.for_claude(meta, segs, export.read_notes(d), cfg.meetings.my_name)
-    answer = ask(ASK + text, SYSTEM, model=cfg.summaries.model, timeout=cfg.summaries.timeout_s,
+    answer = ask(ASK + databox.mark(text), SYSTEM, model=cfg.summaries.model, timeout=cfg.summaries.timeout_s,
                  command=cfg.claude.command or None)
     result = check(parse(answer), segs)
     result.update(model=cfg.summaries.model, made=time.strftime("%Y-%m-%dT%H:%M:%S"))
