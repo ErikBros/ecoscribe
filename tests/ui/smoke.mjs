@@ -1546,5 +1546,149 @@ async function load(query) {
   check(window.__remembered === "ajustes", "Settings at once: " + window.__remembered);
   check(errors.length === 0, "no errors");
 }
+{ // dictado-gb25: the app isn't running: the Meetings page shows no live card from it, and offers Start
+  const { window, doc, errors } = await load("page=reuniones&state=stopped");
+  for (let i = 0; i < 60 && (doc.querySelector("#r-off")?.hidden ?? true); i++) await sleep(25);
+  const off = doc.querySelector("#r-off");
+  check(doc.querySelector("#r-now").hidden && !!off && !off.hidden, "stopped: no Recording card, the stopped card instead");
+  check(doc.querySelector("#r-off-title")?.textContent === "Ecoscribe isn't running"
+    && doc.querySelector("#r-off-line")?.textContent === "Start it to finish saving the meeting.", "the stopped card says it, and that a meeting waits: " + doc.querySelector("#r-off-line")?.textContent);
+  check(!!off && !off.querySelector(".r-now-wave, .r-rec-dot, #r-now-stop, #r-now-open"), "the stopped card has no waveform, red dot, Watch live or Stop");
+  check(doc.querySelector("#r-start").disabled && doc.querySelector("#r-start").title === "Start Ecoscribe first", "Record meeting is off while stopped, and says why");
+  const b = doc.querySelector("#r-off-start");
+  check(b?.textContent === "Start Ecoscribe" && !b.disabled, "the stopped card offers Start Ecoscribe");
+  b?.click(); await sleep(50);
+  check(window.__started === 1 && b.disabled && doc.querySelector("#toast").textContent === "Starting Ecoscribe…", "Start Ecoscribe starts the app, once");
+  check(errors.length === 0, "no errors");
+  const quiet = await load("page=reuniones&state=stopped&rec=0");
+  const api = quiet.window.__ecoscribe.api, list = api.list_sessions;
+  api.list_sessions = async (q, t) => { const o = await list(q, t); return { ...o, state: { ...o.state, left: false } }; };
+  await sleep(1100);
+  check(quiet.doc.querySelector("#r-off-line")?.textContent === "Start it to record meetings. Your meetings are kept.",
+    "nothing mid-way: the card says the meetings are kept: " + quiet.doc.querySelector("#r-off-line")?.textContent);
+  const run = await load("page=reuniones");
+  for (let i = 0; i < 60 && run.doc.querySelector("#r-now").hidden; i++) await sleep(25);
+  check(!run.doc.querySelector("#r-now").hidden && (run.doc.querySelector("#r-off")?.hidden ?? true)
+    && run.doc.querySelector("#r-now-title").textContent === "Recording" && run.doc.querySelector("#r-start").title === "",
+    "running: the Recording card as before, no stopped card");
+}
+{ // dictado-gb25: meetings left mid-way read Paused while the app isn't running; their page has no live controls
+  const { doc, errors } = await load("page=reuniones&state=stopped");
+  for (let i = 0; i < 60 && !doc.querySelector("#r-list .r-row"); i++) await sleep(25);
+  const chipOf = (name) => doc.querySelector(`#r-list .r-row[data-name="${name}"] .r-chip`);
+  const rec = chipOf("2026-10-05_1400_retro"), file = chipOf("2026-10-05_1130_podcast");
+  check(rec?.textContent === "Paused" && file?.textContent === "Paused", "the recording meeting and the running file read Paused: " + rec?.textContent + " / " + file?.textContent);
+  check(rec?.title === "Ecoscribe isn't running. It goes on when Ecoscribe starts.", "Paused says why on hover");
+  check(![...doc.querySelectorAll("#r-list .r-chip")].some((c) => /Recording|Saving|Transcribing/.test(c.textContent)), "no row reads Recording, Saving or Transcribing");
+  check(chipOf("2026-10-03_1000_fallo")?.textContent === "Failed", "a failed meeting keeps its chip");
+  check(errors.length === 0, "no errors");
+  const page = await load("page=reuniones/2026-10-05_1400_retro&state=stopped");
+  for (let i = 0; i < 80 && !page.doc.querySelector("#r-segs li"); i++) await sleep(25);
+  const pd = page.doc, shown = (sel) => !!pd.querySelector(sel) && !pd.querySelector(sel).hidden;
+  check(pd.querySelector("#r-d-status").textContent === "Paused", "the open meeting reads Paused: " + pd.querySelector("#r-d-status").textContent);
+  check(!shown("#r-d-live-actions") && !shown("#r-src") && !shown("#r-d-progress"), "a paused meeting has no Stop, language picker, sources or progress");
+  check(shown("#r-d-paused") && /^Paused: Ecoscribe isn't running\. It goes on when Ecoscribe starts\.$/.test(pd.querySelector("#r-d-paused .r-live-note")?.textContent || "")
+    && pd.querySelector("#r-d-paused-start")?.textContent === "Start Ecoscribe", "the paused line says it and offers Start Ecoscribe");
+  check(pd.querySelectorAll("#r-segs li").length > 0, "the text already written stays readable");
+  pd.querySelector("#r-d-paused-start")?.click(); await sleep(50);
+  check(page.window.__started === 1 && pd.querySelector("#r-d-paused-start").disabled, "Start Ecoscribe on the paused page starts the app");
+  const file2 = await load("page=reuniones/2026-10-05_1130_podcast&state=stopped");
+  for (let i = 0; i < 60 && (file2.doc.querySelector("#r-d-paused")?.hidden ?? true); i++) await sleep(25);
+  check(!(file2.doc.querySelector("#r-d-paused")?.hidden ?? true) && file2.doc.querySelector("#r-d-progress").hidden, "a paused file shows the paused line, no moving percentage");
+  check(page.errors.length === 0 && file2.errors.length === 0, "no errors");
+}
+{ // dictado-gb25: the sidebar's Stopped card offers Start on History, Settings and Insights; Home keeps its hero button
+  const shownBtn = (d) => { const x = d.querySelector("#side-start"); return !!x && !x.hidden && x.textContent === "Start Ecoscribe"; };
+  for (const q of ["page=historial", "page=ajustes", "page=insights&insights=1"]) {
+    const { window, doc, errors } = await load(q + "&state=stopped");
+    for (let i = 0; i < 60 && !shownBtn(doc); i++) await sleep(25);
+    check(shownBtn(doc), `${q} stopped: the sidebar offers Start Ecoscribe`);
+    doc.querySelector("#side-start")?.click(); await sleep(50);
+    check(window.__started === 1 && doc.querySelector("#side-start")?.disabled === true, `${q}: the sidebar's Start starts the app`);
+    const run = await load(q);
+    await sleep(200);
+    check(!shownBtn(run.doc), `${q} running: no Start button in the sidebar`);
+    check(errors.length === 0 && run.errors.length === 0, "no errors");
+  }
+  const { window: hw, doc: home } = await load("page=inicio&state=stopped");
+  await sleep(200);
+  check(!shownBtn(home) && home.querySelector("#hero-actions button")?.textContent === "Start Ecoscribe", "Home: the hero's Start only, as before");
+  await hw.__ecoscribe.show("historial");
+  check(shownBtn(home), "leaving Home for History shows the sidebar's Start at once");
+}
+{ // dictado-gb25: an open window follows the app stopping and starting again within 3 s, without reopening
+  const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(50); return f(); };  // 3 s at most
+  const vis = (d, sel) => !!d.querySelector(sel) && !d.querySelector(sel).hidden;
+  const recChip = (d) => d.querySelector('#r-list .r-row[data-name="2026-10-05_1400_retro"] .r-chip')?.textContent;
+  for (const search of [false, true]) {
+    const { window, doc, errors } = await load("page=reuniones");
+    await until(() => vis(doc, "#r-now"));
+    const where = search ? "with the search box focused" : "on the list";
+    if (search) { doc.querySelector("#r-search").focus(); check(doc.activeElement === doc.querySelector("#r-search"), "the search box has focus"); }
+    window.__demoState = "stopped";
+    check(await until(() => !vis(doc, "#r-now") && vis(doc, "#r-off") && recChip(doc) === "Paused"),
+      `${where}: the app stops, the live card goes and the stopped card shows, rows Paused: ` + recChip(doc));
+    window.__demoState = "ready";
+    check(await until(() => vis(doc, "#r-now") && !vis(doc, "#r-off") && recChip(doc) === "Recording"),
+      `${where}: the app is back, the live card returns and Paused goes: ` + recChip(doc));
+    check(errors.length === 0, "no errors");
+  }
+  const { window, doc, errors } = await load("page=reuniones/2026-10-05_1400_retro");
+  await until(() => vis(doc, "#r-d-live-actions"));
+  window.__demoState = "stopped";
+  check(await until(() => vis(doc, "#r-d-paused") && !vis(doc, "#r-d-live-actions") && doc.querySelector("#r-d-status").textContent === "Paused"),
+    "on the open meeting: the app stops, the page turns Paused with no Stop");
+  window.__demoState = "ready";
+  check(await until(() => !vis(doc, "#r-d-paused") && vis(doc, "#r-d-live-actions") && doc.querySelector("#r-d-status").textContent === "Recording"),
+    "on the open meeting: the app is back, Stop and Recording return");
+  check(errors.length === 0, "no errors");
+}
+{ // dictado-gb25: with the search box focused the list is searched again only when the app stops or starts, not every second
+  const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(50); return f(); };
+  const { window, doc, errors } = await load("page=reuniones");
+  await until(() => !doc.querySelector("#r-now").hidden);
+  doc.querySelector("#r-search").focus();
+  const api = window.__ecoscribe.api, list = api.list_sessions;
+  let calls = 0;
+  api.list_sessions = async (q, t) => { calls += 1; return list(q, t); };
+  await sleep(2300);
+  check(calls === 0, "search box focused, nothing changed: the meetings aren't searched again: " + calls);
+  window.__demoState = "stopped";
+  await until(() => !doc.querySelector("#r-off").hidden);
+  await sleep(1200);
+  check(calls === 1, "the app stops: the rows are read once: " + calls);
+  check(errors.length === 0, "no errors");
+}
+{ // dictado-gb25: a row's tag box is open: the list isn't rebuilt, but the live card and the chips still follow the app
+  const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(50); return f(); };
+  const { window, doc, errors } = await load("page=reuniones");
+  await until(() => doc.querySelector("#r-list .r-row") && !doc.querySelector("#r-now").hidden);
+  const add = doc.querySelector("#r-list .r-row .r-row-tag-add");
+  add?.click(); await sleep(50);
+  const box = doc.activeElement;
+  check(box?.tagName === "INPUT" && !!box.closest("#r-list"), "a row's tag box is open and has focus");
+  box.value = "pla";
+  const recChip = () => doc.querySelector('#r-list .r-row[data-name="2026-10-05_1400_retro"] .r-chip')?.textContent;
+  window.__demoState = "stopped";
+  check(await until(() => doc.querySelector("#r-now").hidden && !doc.querySelector("#r-off").hidden && recChip() === "Paused"),
+    "tag box open: the app stops, the live card goes and the stopped card shows, rows Paused: " + recChip());
+  check(box.isConnected && doc.activeElement === box && box.value === "pla", "the open tag box keeps its text and focus");
+  check(errors.length === 0, "no errors");
+}
+{ // dictado-gb25: a start that never comes up: every Start Ecoscribe button can be pressed again after 10 s
+  for (const [q, sel] of [["page=reuniones", "#r-off-start"], ["page=reuniones/2026-10-05_1400_retro", "#r-d-paused-start"], ["page=historial", "#side-start"]]) {
+    const { window, doc, errors } = await load(q + "&state=stopped");
+    const b = doc.querySelector(sel);
+    for (let i = 0; i < 60 && b.closest("[hidden]"); i++) await sleep(25);
+    const real = window.setTimeout, late = [];
+    window.setTimeout = (f, ms, ...a) => (ms === 10000 ? late.push(f) : real(f, ms, ...a));
+    b.click(); await sleep(50);
+    check(b.disabled && late.length === 1, `${sel}: off right after the press`);
+    late.forEach((f) => f());
+    check(!b.disabled, `${sel}: still stopped 10 s later, it can be pressed again`);
+    window.setTimeout = real;
+    check(errors.length === 0, "no errors");
+  }
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

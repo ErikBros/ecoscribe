@@ -211,6 +211,7 @@ function demoApi() {
   const S = (name, title, mins, status, extra = {}) => ({ name, title, created: iso(mins), status, lang: "sv", lang_name: "Swedish",
     duration_s: 1860, source: "meeting", pct: null, error: null, slow: false, ...extra });
   const rec = params.get("rec") !== "0";
+  const demoState = () => window.__demoState ?? params.get("state");  // a test flips the app's state on an open page
   // dictado-4vms: invented tags on a few meetings; ?tags=0: nobody has tagged anything yet
   const tg = (...t) => (params.get("tags") === "0" ? [] : t);
   // dictado-fnnr: each call's calendar event (only the mock reads it), invented; ownco.example is the user's own company
@@ -326,11 +327,17 @@ function demoApi() {
     return { segs, counts, rep };
   };
   const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
-  const mstate = () => ({ meeting: rec && find("2026-10-05_1400_retro")?.status === "recording"
-    ? { name: "2026-10-05_1400_retro", app: "ms-teams", lang: "sv", started: iso(12), status: "recording" } : null, job: null, queue: [] });
+  // dictado-gb25: &state=stopped, or window.__demoState set by a test, is an app that isn't running: nothing live, and
+  // the meetings it left mid-way are paused (like Api.meetings_state and Api._row)
+  const stoppedNow = () => demoState() === "stopped";
+  const MID_WAY = new Set(["recording", "stopping", "finalizing", "running", "downloading"]);
+  const row = (x) => (x && stoppedNow() && MID_WAY.has(x.status) ? { ...x, paused: true } : x);
+  const mstate = () => (stoppedNow() ? { meeting: null, job: null, queue: [], app: "stopped", left: sess.some((x) => MID_WAY.has(x.status)) }
+    : { meeting: rec && find("2026-10-05_1400_retro")?.status === "recording"
+      ? { name: "2026-10-05_1400_retro", app: "ms-teams", lang: "sv", started: iso(12), status: "recording" } : null, job: null, queue: [], app: "running" });
   return {
     list_sessions: async (q, tag) => ({ state: mstate(), tags: tagCounts(), items: sess.filter((s) => (!tag || hasTag(s, tag))
-      && (!q || [s.title, ...(s.tags || [])].some((x) => x.toLowerCase().includes(q.toLowerCase())))) }),
+      && (!q || [s.title, ...(s.tags || [])].some((x) => x.toLowerCase().includes(q.toLowerCase())))).map(row) }),
     set_tags: async (n, tags) => {  // like sessions.normalize_tags, and another meeting's spelling wins
       const known = sess.filter((x) => x.name !== n).flatMap((x) => x.tags || []), out = [];
       for (let t of tags) {
@@ -343,7 +350,7 @@ function demoApi() {
       find(n).tags = out; window.__tags = out;
       return { ok: true, tags: out, offer: added.length ? atOffer(n, added[added.length - 1]) : null };
     },
-    get_session: async (n) => ({ session: find(n), segments: find(n)?.status !== "done" ? [] : segsFor(n), autotag: atSuggest(n),
+    get_session: async (n) => ({ session: row(find(n)), segments: find(n)?.status !== "done" ? [] : segsFor(n), autotag: atSuggest(n),
       exports: ["transcript.txt"], notes: notes[n] || "", summary: find(n)?.summary === "done" ? SUMMARY : null }),
     autotag_title: async (n, tag) => {
       if (!atOn()) return { ok: false, error: "Auto tags are off. Turn them on in Settings > Meetings." };
@@ -426,7 +433,7 @@ function demoApi() {
       liveN += 1;
       const lines = [];
       for (let i = since; i < liveN; i++) { const x = SEGS[i % SEGS.length], k = Math.floor(i / SEGS.length) * 30; lines.push({ ...x, t0: x.t0 + k, t1: x.t1 + k }); }
-      return { lines, next: Math.max(since, liveN), session: find(n), notes: notes[n] || "", autotag: atSuggest(n) };
+      return { lines, next: Math.max(since, liveN), session: row(find(n)), notes: notes[n] || "", autotag: atSuggest(n) };
     },
     meetings_state: async () => mstate(),
     start_meeting: async () => ({ ok: true, dir: "C:/x/2026-10-05_1400_retro" }),
@@ -476,11 +483,11 @@ function demoApi() {
         return { ok: true, to: [], via: "calendar", day: (find(name)?.created || "2026-10-05").slice(0, 10), chars: 9000 };
       return { ok: true, to: params.get("noguests") === "1" ? [] : ["ana@example.com", "bo@example.com"], inline: false, chars: 9000, via: "draft" };
     },
-    get_status: async () => (params.get("state") === "stopped" ? { state: "stopped", alive: false, version: "1.1.0" }
-      : { state: params.get("state") || "ready", alive: true, device: "cuda", model: "large-v3-turbo", mic: "Microphone (Anker PowerConf C20", languages: settings.values.languages.split(","), hotkey: "rctrl", version: "1.1.0",
+    get_status: async () => (demoState() === "stopped" ? { state: "stopped", alive: false, version: "1.1.0" }
+      : { state: demoState() || "ready", alive: true, device: "cuda", model: "large-v3-turbo", mic: "Microphone (Anker PowerConf C20", languages: settings.values.languages.split(","), hotkey: "rctrl", version: "1.1.0",
           ...(params.get("gpurt") === "downloading" ? { device: "cpu", gpu_runtime: { state: "downloading", version: 1, done: 214e6, total: 476e6 } }
             : params.get("gpurt") === "failed" ? { device: "cpu", gpu_runtime: { state: "failed", version: 1, error: "no connection", retry_s: 300 } } : {}) }),
-    start_app: async () => ({ ok: true }),
+    start_app: async () => { window.__started = (window.__started || 0) + 1; return { ok: true }; },
     remember_page: async (p) => { window.__remembered = p; return true; },
     restart_app: async () => ({ ok: true }),
     get_settings: async () => {
@@ -675,6 +682,7 @@ async function show(page) {
   if (current === "ajustes" && page !== "ajustes") await stopMicTest();
   current = page;
   $("#side-status").hidden = page === "inicio";  // Home's hero says it (dictado-9jf)
+  paintSideStart();
   for (const p of PAGES) $(`#page-${p}`).hidden = p !== page;
   for (const b of $$(".nav-item")) b.classList.toggle("active", b.dataset.page === page);
   if (page === "inicio") await renderInicio();
@@ -978,6 +986,7 @@ async function refreshStatus() {
   side.hidden = current === "inicio";  // Home's hero says it: status once per screen (dictado-9jf)
   $("#ver").textContent = `v${s.version || ""}`;
   paintFacts(s, state);  // the sidebar card, on every page (dictado-6oe.3)
+  paintSideStart();
   if (current === "inicio") paintHero(s, state, short, long);
 }
 function paintFacts(s, state) {
@@ -1009,6 +1018,19 @@ function engineTitle(rt) {
   if (rt.state === "failed") return `GPU part not downloaded: ${rt.error || "unknown error"}. Ecoscribe tries again by itself.`;
   return "";
 }
+// dictado-gb25: the sidebar's Stopped card offers Start on every page but Home, whose hero has the button
+function paintSideStart() {
+  const b = $("#side-start"), off = lastStatus?.state === "stopped";
+  if (off && b.hidden) b.disabled = false;  // a fresh stop: the last Start press is over
+  b.hidden = !off || current === "inicio";
+}
+// Every Start Ecoscribe button: Home's hero, the sidebar, the Meetings card and a paused meeting (dictado-gb25)
+// A start that never comes up leaves nothing to repaint the button, so it can be pressed again after 10 s
+async function startApp(b) {
+  b.disabled = true;
+  setTimeout(() => { b.disabled = false; }, 10000);
+  await api.start_app(); toast("Starting Ecoscribe…");
+}
 function paintHero(s, state, short, long) {
   $(".hero").dataset.state = state;
   $("#hero-title").textContent = long;
@@ -1017,7 +1039,7 @@ function paintHero(s, state, short, long) {
   if (state === "stopped") {
     const b = document.createElement("button");
     b.className = "btn btn-primary"; b.textContent = "Start Ecoscribe";
-    b.onclick = async () => { b.disabled = true; await api.start_app(); toast("Starting Ecoscribe…"); };
+    b.onclick = () => startApp(b);
     actions.append(b);
   } else if (state === "error") {
     const b = document.createElement("button");
@@ -1401,14 +1423,18 @@ function fmtT(s) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
 }
+// dictado-gb25: a meeting or file left mid-way while the app isn't running (Api._row's `paused`)
+const PAUSED_TITLE = "Ecoscribe isn't running. It goes on when Ecoscribe starts.";
 function statusText(row) {
+  if (row.paused) return "Paused";
   const t = R_STATUS[row.status] || row.status || "";
   if (row.status === "running" && row.pct != null) return `${t} ${row.pct} %`;
   return t;
 }
 function chip(el, row) {
   el.textContent = statusText(row);
-  el.dataset.status = row.status || "";
+  el.dataset.status = row.paused ? "paused" : row.status || "";
+  el.title = row.paused ? PAUSED_TITLE : "";
 }
 async function renderReuniones() {
   if (r.open) return renderDetail(r.open);
@@ -1416,12 +1442,12 @@ async function renderReuniones() {
   let out;
   try { out = await api.list_sessions($("#r-search").value, r.tag); } catch (e) { return; }
   const o = r.rowTag;  // a row's tag box is open (dictado-ng5i.2): keep it with its text, caret and focus; repaint once it closes
-  if (o && o.input.isConnected && (document.activeElement === o.input || !document.hasFocus())) return;
+  if (o && o.input.isConnected && (document.activeElement === o.input || !document.hasFocus())) return paintFollow(out);
   if (o) closeRowTag();
   const inUse = out.tags || [];
   if (r.tag && !inUse.some((t) => same(t.name, r.tag))) { r.tag = ""; return renderReuniones(); }  // its last meeting lost the tag
   paintTagFilter(inUse);
-  paintNow(out.state);
+  paintNow(out.state); r.app = out.state.app;
   const list = $("#r-list");
   list.innerHTML = "";
   let day = null;
@@ -1647,7 +1673,20 @@ function dayLabel(iso) {
   return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 }
 function timeOf(iso) { const d = new Date(iso || 0); return isNaN(d) ? "" : d.toTimeString().slice(0, 5); }
+const R_OFF_TITLE = "Start Ecoscribe first";
 function paintNow(state) {
+  // dictado-gb25: the app isn't running, so nothing it left in meetings.json is live: no Recording card, no Stop
+  const off = !!state && state.app === "stopped";
+  const offCard = $("#r-off"), offStart = $("#r-off-start");
+  if (off && offCard.hidden) offStart.disabled = false;  // a fresh stop: the last Start press is over
+  offCard.hidden = !off;
+  $("#r-start").title = off ? R_OFF_TITLE : "";
+  if (off) {
+    $("#r-now").hidden = true;
+    $("#r-start").disabled = true;
+    $("#r-off-line").textContent = state.left ? "Start it to finish saving the meeting." : "Start it to record meetings. Your meetings are kept.";
+    return;
+  }
   const m = state && state.meeting;
   $("#r-now").hidden = !m;
   const stopping = !!m && (m.status === "stopping" || m.status === "finalizing");
@@ -1871,7 +1910,10 @@ async function renderDetail(name) {
     s.speakers === "pending" ? "speakers: waiting to start" : "",
     s.speakers === "failed" ? "couldn't tell the speakers apart" : "",
     s.recognised?.length ? `recognised by voice: ${s.recognised.join(", ")}` : ""].filter(Boolean).join(" · ");
-  const recording = s.status === "recording";
+  const recording = s.status === "recording" && !s.paused;  // paused: no Stop, language or sources (dictado-gb25)
+  const paused = $("#r-d-paused");
+  if (s.paused && paused.hidden) $("#r-d-paused-start").disabled = false;  // a fresh stop: the last Start press is over
+  paused.hidden = !s.paused;
   if (recording && document.activeElement !== $("#r-d-lang")) {
     const dl = $("#r-d-lang");
     if (s.lang && ![...dl.options].some((o) => o.value === s.lang)) {  // a language outside the user's list (dictado-607)
@@ -1883,7 +1925,7 @@ async function renderDetail(name) {
   renderSources(recording);
   if (!recording) $("#r-jump").hidden = true;
   $("#r-d-done-actions").hidden = s.status !== "done";
-  const working = s.status === "running" || s.status === "queued" || s.status === "new" || s.status === "downloading";
+  const working = !s.paused && (s.status === "running" || s.status === "queued" || s.status === "new" || s.status === "downloading");
   $("#r-d-progress").hidden = !working;
   if (working) {
     $("#r-d-progress-fill").style.width = `${s.pct || 0}%`;
@@ -1910,7 +1952,7 @@ async function renderDetail(name) {
   const n = $("#r-segs").childElementCount;
   $("#r-segs-empty").hidden = n > 0;
   $("#r-segs-empty-text").textContent = s.status === "failed" ? `Failed: ${s.error || "unknown error"}`
-    : recording ? "Listening: the first text arrives in a few seconds." : working ? "The text appears when it finishes." : "This session has no text.";
+    : recording ? "Listening: the first text arrives in a few seconds." : s.paused ? "No text yet." : working ? "The text appears when it finishes." : "This session has no text.";
 }
 /* the Replace list on a saved transcript (dictado-9lo): offered when it would change something, one Undo after */
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -1984,8 +2026,28 @@ function rPoll() {
     try {
       if (r.open) { if (ACTIVE.has(r.status) || r.status === null || r.speakers === "pending" || r.speakers === "running") await renderDetail(r.open); }
       else if (document.activeElement !== $("#r-search")) await renderReuniones();
+      else await rFollowApp();
     } finally { r.busy = false; }
   }, 1000);
+}
+// dictado-gb25: the list isn't rebuilt while the search box or a row's tag box has focus, but the live card and the
+// chips still follow the app stopping or starting. The rows are read again only when that changes: with words in the
+// search box a read is a full search
+async function rFollowApp() {
+  let st, out;
+  try {
+    st = await api.meetings_state();
+    if (st.app !== r.app) out = await api.list_sessions($("#r-search").value, r.tag);
+  } catch (e) { return; }
+  if (out) paintFollow(out); else paintNow(st);
+}
+function paintFollow(out) {
+  paintNow(out.state); r.app = out.state.app;
+  const rows = new Map(out.items.map((x) => [x.name, x]));
+  for (const li of $$("#r-list .r-row")) {
+    const row = rows.get(li.dataset.name), st = $(".r-chip", li);
+    if (row && st) chip(st, row);
+  }
 }
 async function rStart() {
   $("#r-start").disabled = true;
@@ -2034,6 +2096,9 @@ function rWire() {
   $("#home-file").onclick = async () => { const out = await api.pick_files(); if (out.paths && out.paths.length) { await show("reuniones"); rImport(out.paths); } };
   $("#recent-all").onclick = (e) => { e.preventDefault(); show("historial"); };
   $("#r-now-stop").onclick = rStop;
+  $("#r-off-start").onclick = () => startApp($("#r-off-start"));
+  $("#side-start").onclick = () => startApp($("#side-start"));
+  $("#r-d-paused-start").onclick = () => startApp($("#r-d-paused-start"));
   document.addEventListener("click", (e) => {  // the Copy and ··· menus: close after a choice or a click elsewhere
     for (const m of $$("details.menu[open]")) if (!m.contains(e.target) || e.target.closest(".menu-item")) m.open = false;
   });

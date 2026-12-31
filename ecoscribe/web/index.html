@@ -43,6 +43,7 @@
     <div class="side-card">  <!-- what Home's facts were (dictado-6oe.3) -->
       <div class="side-status" id="side-status"><span class="dot"></span><span class="side-status-text">Checking…</span></div>
       <div class="side-off" id="side-off" hidden>Mic, language and engine show here once it runs.</div>
+      <button class="btn btn-primary btn-sm side-start" id="side-start" hidden>Start Ecoscribe</button>  <!-- dictado-gb25 -->
       <div class="side-facts">
         <span title="Microphone"><span class="sr">Mic: </span><span id="fact-mic">…</span></span>
         <span><span class="sr">Languages: </span><span id="fact-lang"></span></span>
@@ -145,6 +146,11 @@
           <button class="btn btn-ghost btn-sm" id="r-now-open">Watch live</button>
           <button class="btn btn-sm r-stop" id="r-now-stop">Stop</button>
         </div>
+        <div class="card r-now r-off" id="r-off" hidden>  <!-- dictado-gb25: the app isn't running, nothing here is live -->
+          <span class="r-off-dot" aria-hidden="true"></span>
+          <div class="r-now-text"><strong id="r-off-title">Ecoscribe isn't running</strong><span class="muted small" id="r-off-line"></span></div>
+          <button class="btn btn-primary btn-sm" id="r-off-start">Start Ecoscribe</button>
+        </div>
         <div class="r-tags" id="r-tags" role="group" aria-label="Show the meetings with a tag" hidden></div>  <!-- dictado-4vms -->
         <ol class="history r-list" id="r-list"></ol>
         <datalist id="r-row-tag-known"></datalist>  <!-- a row's + Tag suggestions (dictado-ng5i.2) -->
@@ -181,6 +187,10 @@
           <label class="r-lang"><span class="muted small">Language</span>
             <select id="r-d-lang" aria-label="Meeting language"></select></label>
           <button class="btn r-stop" id="r-d-stop">Stop</button>
+        </div>
+        <div class="r-d-actions" id="r-d-paused" hidden>  <!-- dictado-gb25: left mid-way while the app isn't running -->
+          <span class="r-off-dot" aria-hidden="true"></span><span class="r-live-note">Paused: Ecoscribe isn't running. It goes on when Ecoscribe starts.</span>
+          <button class="btn btn-primary btn-sm" id="r-d-paused-start">Start Ecoscribe</button>
         </div>
         <!-- what the meeting records, live (dictado-s1a); app.js puts it in the Stop row -->
         <div class="r-src" id="r-src" hidden aria-label="What Ecoscribe is recording">
