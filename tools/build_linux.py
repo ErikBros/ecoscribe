@@ -4,8 +4,9 @@
 
 1. PyInstaller: packaging/linux/ecoscribe-linux.spec -> build/linux/dist/Ecoscribe (onedir)
 2. no cuBLAS in it: those libraries are the Linux GPU runtime pack the app downloads once (dictado-dbae.2)
-3. the tarball: Ecoscribe-<version>-linux-x86_64/ with app/, install.sh, VERSION and the icon
-4. --install: runs its install.sh for this user (~/.local/share/ecoscribe/app/<version>, the current link)
+3. the built app checks a known signature (`Ecoscribe --signature-check`), as it must for its own updates
+4. the tarball: Ecoscribe-<version>-linux-x86_64/ with app/, install.sh, VERSION and the icon
+5. --install: runs its install.sh for this user (~/.local/share/ecoscribe/app/<version>, the current link)
 
 Built on the oldest Linux it should run on (CI: ubuntu-22.04): PyInstaller bundles the libraries it finds, which
 need that glibc or newer.
@@ -106,6 +107,10 @@ def main(argv=None) -> int:
     if bad:
         print("system libraries in the app (they must come from the user's system):", *bad, sep="\n  ",
               file=sys.stderr)
+        return 1
+    if subprocess.run([str(dist / "Ecoscribe"), "--signature-check"], timeout=120).returncode != 0:
+        print("the built app can't check an update's signature, so it could never update itself (cryptography missing "
+              "or broken in the build)", file=sys.stderr)
         return 1
     root = stage(dist, ver)
     out = pack(root, ver)

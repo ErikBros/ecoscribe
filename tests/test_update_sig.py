@@ -114,3 +114,50 @@ def test_the_reasons_are_plain_words():
 def test_the_apps_own_key():
     assert update_sig.PUBLIC_KEYS == ("uQvHYq4cfsvlNh5u/VTmSboE/7cdva2x/hzjPz2QNTc=",)
     assert all(len(base64.b64decode(k)) == 32 for k in update_sig.PUBLIC_KEYS)
+
+
+# ---------------- the built app can do it (`Ecoscribe --signature-check`) ----------------
+def test_self_check_accepts_the_known_signature_and_refuses_a_changed_one(monkeypatch, capsys):
+    assert update_sig.self_check() == 0
+    assert "works" in capsys.readouterr().out
+    monkeypatch.setattr(update_sig, "_signed_text", lambda data, keys: json.loads(data)["statement"])  # a check that accepts anything
+    assert update_sig.self_check() == 1
+
+
+def test_self_check_fails_without_the_library(monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "cryptography.exceptions", None)
+    assert update_sig.self_check() == 1
+    assert "can't check" in capsys.readouterr().out
+
+
+def test_the_app_has_the_flag(monkeypatch):
+    from ecoscribe import __main__ as entry
+    from ecoscribe import winutil
+    ended = []
+
+    def stop(code):
+        ended.append(code)
+        raise SystemExit(code)
+    monkeypatch.setattr(winutil, "hard_exit", stop)
+    with pytest.raises(SystemExit):
+        entry.main(["--signature-check"])
+    assert ended == [0]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the Linux build")
+@pytest.mark.parametrize("code", [0, 1])
+def test_the_linux_build_stops_when_its_app_cannot_check(tmp_path, monkeypatch, code):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("build_linux", Path(__file__).parent.parent / "tools" / "build_linux.py")
+    bl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bl)
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "Ecoscribe").write_text(f'#!/bin/sh\n[ "$1" = --signature-check ] && exit {code}\nexit 9\n')
+    (dist / "Ecoscribe").chmod(0o755)
+    staged = []
+    monkeypatch.setattr(bl, "pyinstaller", lambda ver: dist)
+    monkeypatch.setattr(bl, "stage", lambda *a: staged.append(a) or tmp_path)
+    monkeypatch.setattr(bl, "pack", lambda root, ver: Path(__file__))
+    assert bl.main([]) == code and bool(staged) is (code == 0)

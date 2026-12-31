@@ -23,6 +23,9 @@ SUFFIX = ".sig"
 FORMAT = 1
 MAX_SIZE = 4096  # a .sig is about 400 bytes
 PUBLIC_KEYS = ("uQvHYq4cfsvlNh5u/VTmSboE/7cdva2x/hzjPz2QNTc=",)  # raw 32 bytes, base64
+# A published example (RFC 8032, section 7.1, test 2) for self_check: public half, text, signature.
+EXAMPLE = ("PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=", "r",
+           "kqAJqfDUyrhyDoILX2QlQKKye1QWUD+Ps3YiI+vbadoIWsHkPhWZbkWPNhPQ8R2MOHsurrQwKu6wDSkWErsMAA==")
 FIELDS = {"name": str, "version": str, "size": int, "sha256": str}
 
 
@@ -82,3 +85,25 @@ def check(data: bytes, want: dict, current: str | None, keys=None) -> dict:
     if current is not None and not updates.is_newer(st["version"], current):
         raise Refused("it isn't newer than the version you have")
     return st
+
+
+def self_check() -> int:
+    """`Ecoscribe --signature-check`: 0 when this build can check a signature (a published example is accepted, the same
+    example with other text is refused), else 1. tools/build_linux.py runs it on every build."""
+    public_half, known_text, signature = EXAMPLE
+
+    def accepted(text: str) -> bool:
+        data = json.dumps({"statement": text, "signature": signature, "key": key_id(public_half)}).encode()
+        return _signed_text(data, (public_half,)) == text
+    try:
+        good = accepted(known_text)
+    except Refused as e:
+        print(f"signature check: {e}")
+        return 1
+    try:
+        bad = accepted("s")
+    except Refused:
+        bad = False
+    works = good and not bad
+    print("signature check: works" if works else "signature check: gives wrong answers")
+    return 0 if works else 1

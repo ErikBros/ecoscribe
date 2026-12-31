@@ -22,6 +22,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=["tzdata", "dateutil.rrule", "dateutil.tz", "webview.platforms.qt", "qtpy",
                    *collect_submodules("ecoscribe.platform.linux"), "evdev", "jeepney", "jeepney.io.blocking",
+                   "cryptography.hazmat.primitives.asymmetric.ed25519",  # update_sig.py imports it when it checks
                    "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore", "PySide6.QtWebChannel",
                    "PySide6.QtDBus"],
     excludes=["torch", "tensorflow", "matplotlib", "pandas", "scipy", "IPython", "pytest", "PyInstaller",
