@@ -549,3 +549,28 @@ def test_the_list_has_title_date_and_size_oldest_first(home):
     got = keep.due(home.root, 14, 0, now=home.t)
     assert [(x["title"], x["bytes"]) for x in got] == [("Older", 500), ("Newer", 500)]
     assert got[0]["created"].startswith("2026-05-16")
+
+
+def test_a_meeting_without_its_audio_still_works_everywhere(home):
+    from ecoscribe import mcp_server, search, summary, todos
+    from ecoscribe.window import Api
+    day = datetime(2026, 5, 6, 10, 0)
+    d = home.meeting("Harbour call", (NOW - day).days, app="signal", duration_s=60.0)
+    (d / "summary.json").write_text(json.dumps({"todos": [{"text": "Book the boat", "checked": True}], "decisions": []}),
+                                    encoding="utf-8")
+    home.agree(audio=7)
+    assert home.sweep()["audio"] == 1
+    cfg = config.load(home.config)
+    api = Api(data_dir=home.data, config_path=home.config, signal_reload=lambda: True, copy=lambda s: None,
+              downloads=home.data / "dl")
+    assert api.get_session(d.name)["segments"] and api.list_sessions("invented")["items"][0]["name"] == d.name
+    assert api.copy_transcript(d.name, "claude")["ok"] and api.save_export(d.name, "srt")["ok"]
+    assert api.rename_session(d.name, "New title")["ok"] and api.rename_speaker(d.name, "Me", "Ana")["ok"]
+    idx = search.open_index(home.root)
+    assert idx.session_ids("invented") == {d.name}
+    idx.close()
+    assert "invented" in mcp_server.read_meeting(home.root, d.name)
+    assert todos.week(home.root, cfg, day.date())["count"] == 1
+    assert summary.summarize(d, cfg, ask=lambda *a, **k: '{"summary": "short"}')["total"] == 0
+    assert "Version:" in api.debug_info()
+    assert api.delete_session(d.name)["ok"] and not d.exists()

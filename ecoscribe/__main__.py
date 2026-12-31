@@ -375,6 +375,8 @@ def _start_meetings(cfg, data, ui, root, log, app=None, config_path=None):
     sweeper = Sweeper(cfg, ctl.root, ipc.spawn)
     from . import meaning
     meaning_sweeper = meaning.Sweeper(cfg, ctl.root, ipc.spawn)
+    from . import keep
+    keeper = keep.Sweeper(data, cfg_path, ctl.root)  # dictado-8db4: the keep times; reads the settings file itself
     from . import todos
     collector = todos.Collector(cfg, ctl.root, data / todos.DIR)
 
@@ -387,6 +389,7 @@ def _start_meetings(cfg, data, ui, root, log, app=None, config_path=None):
                 log.info("summary ready %s", Path(d).name)
                 ui.prompt("summary", str(d), None)  # dictado-nl5: Open goes to the meeting, summary on top
             meaning_sweeper.tick(busy | ({str(sweeper.dir)} if sweeper.proc is not None else set()))
+            ctl.sweep(keeper, [sweeper.dir] if sweeper.proc is not None else (), meaning_sweeper.reading)
             week = collector.tick()
             if week:  # dictado-xuu: Sunday evening, once
                 ui.prompt("todos", todos.count_line(week), None)

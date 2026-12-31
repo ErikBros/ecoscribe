@@ -177,3 +177,15 @@ def test_many_meetings_stay_quick(tmp_path):
     t = time.monotonic()
     gone(debug_privacy.scrub(log, data, names=()))
     assert time.monotonic() - t < 2.0
+
+
+def test_an_imported_files_name_stays_hidden_once_its_audio_is_gone(tmp_path):
+    """dictado-8db4: a keep time removed the audio, and with it the file the name was read from."""
+    from ecoscribe import keep
+    data = tmp_path / "data"
+    d = session(data / "transcripts", "Fjordby", audio=("Plonkwist interview.m4a",))
+    line = "could not decode 'Plonkwist interview' at 12 s"
+    assert keep.remove_audio(d) and not list((d / "audio").iterdir())
+    assert debug_privacy.scrub(line, data, names=()) == "could not decode '<title>' at 12 s"
+    sessions.write_meta(d, audio_files=3)  # a meta edited by hand never stops the copy
+    assert "at 12 s" in debug_privacy.scrub(line, data, names=())
