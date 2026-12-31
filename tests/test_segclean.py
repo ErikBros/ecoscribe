@@ -46,3 +46,11 @@ def test_drop_silent_keeps_segments_past_the_audio():
 def test_greek_subtitle_credit_dropped_anywhere():
     segs = [{"text": "Υπότιτλοι AUTHORWAVE"}, {"text": "Καλημέρα. Υπότιτλοι AUTHORWAVE"}]
     assert segclean.clean_segments(segs) == [{"text": "Καλημέρα."}]
+
+
+def test_rejected_is_what_whisper_itself_gave_up_on():
+    from types import SimpleNamespace as NS
+    assert segclean.rejected(NS(text="x", avg_logprob=-1.8, compression_ratio=1.1))
+    assert segclean.rejected(NS(text="x", avg_logprob=-0.3, compression_ratio=3.0))
+    assert not segclean.rejected(NS(text="x", avg_logprob=-1.0, compression_ratio=2.4))
+    assert not segclean.rejected(NS(text="x"))  # an engine that gives no scores loses nothing

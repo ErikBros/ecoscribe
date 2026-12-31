@@ -43,6 +43,12 @@ def clean_segments(segments: list[dict]) -> list[dict]:
     return out
 
 
+def rejected(seg) -> bool:
+    """Whisper's own verdict on a segment it decoded: too unsure or too repetitive at every temperature (its
+    default limits). It returns the last attempt anyway: on a quiet or noisy chunk, words in random scripts."""
+    return getattr(seg, "avg_logprob", 0.0) < -1.0 or getattr(seg, "compression_ratio", 0.0) > 2.4
+
+
 def _rms(x: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(x, dtype=np.float64)))) if len(x) else 0.0
 
