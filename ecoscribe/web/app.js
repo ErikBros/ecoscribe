@@ -596,6 +596,9 @@ function getApi() {
 }
 
 /* ---------------------------------------------------------------- helpers */
+// Text for a piece of HTML: every name from outside the page (a device, app, model, language, key, error) goes through
+// this, or into textContent; it shows as typed, in an attribute too
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function toast(msg, ms = 2600) {
   const el = $("#toast");
   el.textContent = msg;
@@ -1086,8 +1089,7 @@ async function paintTip(s) {
   if (!ok.length) return;
   const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
   const t = ok[day % ok.length];
-  const key = hotkeyLabel(s.hotkey).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  $("#home-tip-text").innerHTML = `<strong>Tip</strong> · ${t.html(key)}`;
+  $("#home-tip-text").innerHTML = `<strong>Tip</strong> · ${t.html(esc(hotkeyLabel(s.hotkey)))}`;
   box.dataset.tip = t.id;
   $("#home-tip-x").onclick = () => { hidden.add(t.id); store("ecoscribe.tips.hidden", JSON.stringify([...hidden])); paintTip(s); };
 }
@@ -2759,16 +2761,16 @@ async function renderModelsPage() {
     const going = p.running && p.models[m.name] && !g.ready;
     const total = g.total || m.size;
     const pct = going && g.done ? Math.min(99, Math.round((100 * g.done) / total)) : 0;
-    const tag = m.required ? '<span class="s-tag req">In use</span>' : `<span class="s-tag">${modelTag(m)}</span>`;
+    const tag = m.required ? '<span class="s-tag req">In use</span>' : `<span class="s-tag">${esc(modelTag(m))}</span>`;
     const state = m.ready ? `${gb(m.disk || m.size)} on this computer` : going ? (g.done ? `Downloading: ${gb(g.done)} of ${gb(total)}` : "Waiting…")
       : `Not downloaded · ${gb(m.size)}`;
-    const act = m.ready ? `<button type="button" class="btn btn-ghost btn-sm" data-del="${m.name}">Delete</button>`
-      : going ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-get="${m.name}">Download</button>`;
-    return `<div class="row m-row"><span class="row-text"><span class="row-label">${m.label} ${tag}</span>
-      <span class="muted small">${m.use}</span>
+    const act = m.ready ? `<button type="button" class="btn btn-ghost btn-sm" data-del="${esc(m.name)}">Delete</button>`
+      : going ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-get="${esc(m.name)}">Download</button>`;
+    return `<div class="row m-row"><span class="row-text"><span class="row-label">${esc(m.label)} ${tag}</span>
+      <span class="muted small">${esc(m.use)}</span>
       ${going ? `<div class="s-progress"><div style="width:${pct}%"></div></div>` : ""}
       <span class="muted small">${state}</span></span>${act}</div>`;
-  }).join("") + (p.error ? `<p class="muted small m-err">Download stopped: ${p.error}</p>` : "");
+  }).join("") + (p.error ? `<p class="muted small m-err">Download stopped: ${esc(p.error)}</p>` : "");
   $$("#m-rows [data-get]").forEach((b) => (b.onclick = async () => { await api.setup_models_start([b.dataset.get]); renderModelsPage(); watchModelsPage(); }));
   $$("#m-rows [data-del]").forEach((b) => (b.onclick = async () => {
     if (!confirm("Delete this model? It downloads again the next time it's needed.")) return;
@@ -3220,7 +3222,7 @@ async function paintSetup() {
   if (step === "shortcut") paintKey();
   if (step === "try") {
     $$(".s-keyname").forEach((el) => (el.textContent = sKey()));
-    $("#s-try-sub").innerHTML = (sx.hold ? "Hold " : "Tap ") + `<strong class="s-keyname">${sKey()}</strong>` +
+    $("#s-try-sub").innerHTML = (sx.hold ? "Hold " : "Tap ") + `<strong class="s-keyname">${esc(sKey())}</strong>` +
       (sx.hold ? ", say something, and let go." : ", say something, and tap it again.");
     setTimeout(() => $("#s-try-box").focus(), 50);
   }
@@ -3233,8 +3235,8 @@ async function paintPerms() {
   const why = { microphone: "So Ecoscribe can hear you", accessibility: "So it can type into any app",
     input: "So the dictation key works everywhere" };
   $("#s-perms").innerHTML = info.permissions.map((p) => `<div class="s-row">
-      <div class="s-row-text"><strong>${p.label}</strong><span class="muted small">${why[p.key] || ""}</span></div>
-      ${p.granted ? '<span class="s-ok">✓ On</span>' : `<button type="button" class="btn btn-ghost btn-sm" data-perm="${p.key}">${p.ask ? "Allow" : "Open settings"}</button>`}
+      <div class="s-row-text"><strong>${esc(p.label)}</strong><span class="muted small">${why[p.key] || ""}</span></div>
+      ${p.granted ? '<span class="s-ok">✓ On</span>' : `<button type="button" class="btn btn-ghost btn-sm" data-perm="${esc(p.key)}">${p.ask ? "Allow" : "Open settings"}</button>`}
     </div>`).join("");
   $$("#s-perms [data-perm]").forEach((b) => (b.onclick = async () => { await api.open_permission(b.dataset.perm); paintPerms(); }));
 }
@@ -3251,10 +3253,10 @@ function paintLinuxAccess(info) {
   const action = (p) => p.granted ? '<span class="s-ok">✓ On</span>'
     : p !== first ? '<span class="muted small">Not yet</span>'
     : sx.relogin ? '<span class="s-note">Fixed. Log out and back in to finish.</span>'
-    : p.ask ? `<button type="button" class="btn btn-primary btn-sm" data-fix="${p.key}">Fix it</button>`
+    : p.ask ? `<button type="button" class="btn btn-primary btn-sm" data-fix="${esc(p.key)}">Fix it</button>`
     : '<span class="muted small">Not yet</span>';
   $("#s-perms").innerHTML = info.permissions.map((p) => `<div class="s-row">
-      <div class="s-row-text"><strong>${p.label}</strong><span class="muted small">${why[p.key] || ""}</span></div>
+      <div class="s-row-text"><strong>${esc(p.label)}</strong><span class="muted small">${why[p.key] || ""}</span></div>
       ${action(p)}</div>`).join("");
   $("#s-diy").hidden = !info.fix_command;
   $("#s-cmd").textContent = info.fix_command || "";
@@ -3271,12 +3273,12 @@ function paintLinuxAccess(info) {
 
 function paintLangs() {  // the chosen languages as chips (✕ removes one), and Add a language
   const all = Object.fromEntries([...sx.cfg.options.languages, ...sx.cfg.options.all_languages].map((o) => [o.value, o.label]));
-  $("#s-langs").innerHTML = sx.langs.map((c) => `<span class="s-lchip"><span>${all[c] || c}</span>${sx.langs.length > 1
-    ? `<button type="button" class="s-chip-x" data-x="${c}" aria-label="Remove ${all[c] || c}">✕</button>` : ""}</span>`).join("");
+  $("#s-langs").innerHTML = sx.langs.map((c) => `<span class="s-lchip"><span>${esc(all[c] || c)}</span>${sx.langs.length > 1
+    ? `<button type="button" class="s-chip-x" data-x="${esc(c)}" aria-label="Remove ${esc(all[c] || c)}">✕</button>` : ""}</span>`).join("");
   $$("#s-langs [data-x]").forEach((b) => (b.onclick = () => { sx.langs = sx.langs.filter((c) => c !== b.dataset.x); paintLangs(); }));
   const rest = Object.entries(all).filter(([c]) => !sx.langs.includes(c));
   const common = S_COMMON.filter((c) => all[c] && !sx.langs.includes(c)).map((c) => [c, all[c]]);
-  const opt = ([c, l]) => `<option value="${c}">${l}</option>`;
+  const opt = ([c, l]) => `<option value="${esc(c)}">${esc(l)}</option>`;
   $("#s-lang-more").innerHTML = '<option value="">Add a language…</option>'
     + (common.length ? `<optgroup label="Common">${common.map(opt).join("")}</optgroup>` : "")
     + `<optgroup label="All languages">${rest.sort((x, y) => x[1].localeCompare(y[1])).map(opt).join("")}</optgroup>`;
@@ -3315,9 +3317,9 @@ function renderModels(p) {
     const tag = modelTag(m) || "Needed for your languages";
     const state = ready ? "Ready" : queued ? "Waiting…" : going ? (g.done ? `${gb(g.done)} of ${gb(total)}` : "Starting…") : gb(m.size);
     return `<div class="s-row s-model${ready ? " ready" : ""}">
-      <input type="checkbox" data-model="${m.name}" ${sx.want.has(m.name) || ready ? "checked" : ""} ${m.required || ready || p.running ? "disabled" : ""} aria-label="${m.label}">
-      <div class="s-row-text"><strong>${m.label} <span class="s-tag${m.required ? " req" : ""}">${tag}</span></strong>
-        <span class="muted small">${m.use}</span>
+      <input type="checkbox" data-model="${esc(m.name)}" ${sx.want.has(m.name) || ready ? "checked" : ""} ${m.required || ready || p.running ? "disabled" : ""} aria-label="${esc(m.label)}">
+      <div class="s-row-text"><strong>${esc(m.label)} <span class="s-tag${m.required ? " req" : ""}">${esc(tag)}</span></strong>
+        <span class="muted small">${esc(m.use)}</span>
         <div class="s-progress"><div style="width:${pct}%"></div></div>
         <span class="muted small">${state}</span></div>
       ${ready ? '<span class="s-ok">✓</span>' : ""}
@@ -3349,8 +3351,7 @@ function watchModels() {
 
 async function paintMic() {
   const mics = sx.cfg.options.mics;
-  $("#s-mic").innerHTML = mics.map((m) => `<option value="${m.value}">${m.label}</option>`).join("");
-  $("#s-mic").value = sx.mic;
+  fillSelect($("#s-mic"), mics, sx.mic);
   $("#s-mic").onchange = async () => { sx.mic = $("#s-mic").value; await micStop(); paintMic(); };
   const bars = $$("#s-bars i");
   await micStart(sx.mic, (lvl) => {
@@ -3385,14 +3386,14 @@ async function paintSummary() {
   const ready = info.models.map((m) => (m.ready || (p.models[m.name] || {}).ready ? m.label
     : p.running && p.models[m.name] ? `${m.label} (still downloading)` : "")).filter(Boolean);
   const micLabel = (sx.cfg.options.mics.find((m) => m.value === sx.mic) || {}).label || DEFAULT_MIC;
-  const rows = [
-    ["Languages", sx.langs.map((c) => lab[c] || c).join(", ")],
-    ["Speech models", ready.join(" + ") || "Download when first needed"],
-    ["Dictation key", `${sx.hold ? "Hold" : "Tap"} <kbd class="key">${sKey()}</kbd>`],
-    ["Microphone", micLabel],
+  const rows = [  // each value is HTML (the keycap): names through esc
+    ["Languages", esc(sx.langs.map((c) => lab[c] || c).join(", "))],
+    ["Speech models", esc(ready.join(" + ")) || "Download when first needed"],
+    ["Dictation key", `${sx.hold ? "Hold" : "Tap"} <kbd class="key">${esc(sKey())}</kbd>`],
+    ["Microphone", esc(micLabel)],
   ];
   const off = info.permissions.filter((x) => !x.granted).map((x) => x.label);  // Mac: the key stays dead without them
-  if (off.length) rows.push(["Permissions", `Still off: ${off.join(", ")}. Turn them on in System Settings.`, false]);
+  if (off.length) rows.push(["Permissions", `Still off: ${esc(off.join(", "))}. Turn them on in System Settings.`, false]);
   $("#s-summary").innerHTML = rows.map(([k, v, ok = true]) => `<div class="s-row"><div class="s-row-text"><strong>${k}</strong><span class="muted small">${v}</span></div>${ok ? '<span class="s-ok">✓</span>' : ""}</div>`).join("");
 }
 

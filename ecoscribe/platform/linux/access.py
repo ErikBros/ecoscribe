@@ -14,6 +14,8 @@ import shlex
 import shutil
 import subprocess
 
+from ... import private
+
 log = logging.getLogger(__name__)
 
 KEYS = ("keyboard", "typing")
@@ -63,7 +65,8 @@ def fix(user: str | None = None, run=subprocess.run) -> dict:
     user = user or os.environ.get("USER") or os.getlogin()
     try:
         from .desktop import system_env  # {T}: pkexec's agent and the shell get the system's libraries
-        r = run(["pkexec", "sh", "-c", fix_script(user)], capture_output=True, text=True, timeout=300, env=system_env())
+        r = run(["pkexec", "sh", "-c", fix_script(user)], capture_output=True, text=True, timeout=300, env=system_env(),
+                umask=private.child_umask())
     except Exception:
         log.exception("keyboard access fix failed")
         return {"ok": False, "cancelled": False, "relogin": False, "command": COMMAND}

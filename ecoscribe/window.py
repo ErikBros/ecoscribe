@@ -18,7 +18,7 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import __version__, autotags, commands, config, diarize, hotkeys, export, ipc, meetings, paths, search, sessions, status, tomlw
+from . import __version__, autotags, commands, config, databox, diarize, hotkeys, export, ipc, meetings, paths, private, search, sessions, status, tomlw
 from .languages import (ALL as ALL_LANGS, BASE as BASE_LANGS, available, fit_meeting_lang, meeting_langs, meeting_options,
                         saved_meeting_langs, valid_extra, valid_meeting_lang, valid_meeting_list)
 from .routing import LANG_NAMES
@@ -1301,7 +1301,7 @@ class Api:
     def copy_transcript(self, name: str, kind: str = "text") -> dict:
         s = self.get_session(name)
         meta = sessions.read_meta(self._session(name))
-        text = export.for_claude(meta, s["segments"], s["notes"], self._me()) if kind == "claude" \
+        text = databox.mark(export.for_claude(meta, s["segments"], s["notes"], self._me())) + "\n" if kind == "claude" \
             else export.summary_prompt(meta, s["segments"], s["notes"], self._me()) if kind == "summary" else export.to_txt(s["segments"])
         self._copy(text)
         return {"ok": True, "chars": len(text)}
@@ -1391,7 +1391,7 @@ class Api:
         title = sessions.read_meta(d).get("title") or "transcript"
         out = self._export_dir()
         try:
-            out.mkdir(parents=True, exist_ok=True)  # one click, no dialog (the user, 2026-10-05)
+            private.export_folder(out)  # one click, no dialog (the user, 2026-10-05)
         except OSError:
             return {"ok": False, "error": f"Can't write to {out}: pick another folder in Settings › Meetings."}
         base = f"{d.name[:16]}_{sessions.slug(title)}"
@@ -1399,6 +1399,7 @@ class Api:
         while dest.exists():
             dest, n = out / f"{base}-{n}.{fmt}", n + 1
         shutil.copyfile(src, dest)
+        private.exported(dest)
         self._last_export = dest
         return {"ok": True, "path": str(dest), "name": dest.name, "folder": out.name or str(out)}
 
@@ -1459,7 +1460,7 @@ class Api:
         d = self._crash_dir(name)
         if d is None:
             return {"ok": False, "error": "Report not found"}
-        self._copy(debug_privacy.scrub(crash.for_claude(d), self._data_dir))
+        self._copy(debug_privacy.scrub(crash.for_claude(d), self._data_dir, root=self._root()))
         crash.mark_seen(d, "user")
         return {"ok": True}
 
@@ -1477,8 +1478,8 @@ class Api:
 
     def debug_info(self) -> str:
         """Settings > Troubleshooting > Copy debug info for Claude: everything to start debugging, and nothing
-        personal (dictado-4w7f.6): no user name or folder path, only the settings that differ from the defaults,
-        lists as counts."""
+        personal (dictado-4w7f.6): no user name or folder path, no meeting title, only the settings that differ from
+        the defaults, lists as counts."""
         from . import __version__, crash, debug_privacy
         d = self._data_dir
 
@@ -1505,8 +1506,11 @@ class Api:
         for name, n in logs:
             parts += [f"## {name} (last {n} lines)", "```", tail(name, n), "```", ""]
         for p in live[-2:]:
-            parts += [f"## {p.name}", "```", p.read_text(encoding="utf-8", errors="replace")[:5000], "```", ""]
-        return debug_privacy.scrub("\n".join(parts), d)
+            text = p.read_text(encoding="utf-8", errors="replace")
+            if len(text) > 5000:  # whole lines, as in crash.for_claude
+                text = text[:5000].rpartition("\n")[0]
+            parts += [f"## {p.name}", "```", text, "```", ""]
+        return debug_privacy.scrub("\n".join(parts), d, root=self._root())
 
     def copy_debug_info(self) -> dict:
         self._copy(self.debug_info())

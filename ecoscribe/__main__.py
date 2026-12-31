@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, hotkeys, models, paths, winutil
+from . import __version__, hotkeys, models, paths, private, winutil
 from .engine import dictation_model
 
 
@@ -410,6 +410,7 @@ def _start_meetings(cfg, data, ui, root, log, app=None, config_path=None):
 
 
 def main(argv=None) -> int:
+    private.start()  # first: every file from here on is the user's alone
     argv_in = argv
     try:  # dictado-c9u: the Dictado folders become the Ecoscribe ones, before anything opens a file there
         renamed = paths.migrate_all()
@@ -546,6 +547,10 @@ def main(argv=None) -> int:
     except Exception:
         log.exception("bad config, using defaults")
         cfg = config_mod.Config()
+    if not args.test and sys.platform != "win32":  # what is there already gets the same file modes
+        from . import sessions
+        private.tighten_later(data, sessions.root_dir(cfg.transcribe.root),
+                              None if args.config else paths.config_path())
     from . import meetui
     meetui.use_langs(cfg)  # the meeting languages (dictado-f9wr)
     if cfg.ui.debug_log:  # Settings > Troubleshooting > Detailed logging (t0u.37)

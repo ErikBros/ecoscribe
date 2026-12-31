@@ -48,7 +48,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import __version__, update_sig, updates
+from . import __version__, private, update_sig, updates
 
 log = logging.getLogger(__name__)
 
@@ -371,6 +371,7 @@ def _popen(args: list[str]):
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | 0x01000000  # BREAKAWAY_FROM_JOB
     return subprocess.Popen(args, close_fds=True, creationflags=flags, stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            umask=private.child_umask(),
                             start_new_session=sys.platform != "win32")  # the Mac: outlives the app too
 
 

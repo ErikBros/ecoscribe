@@ -44,7 +44,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import debug_privacy
+from . import debug_privacy, private
 
 log = logging.getLogger(__name__)
 TAIL = 300
@@ -152,7 +152,7 @@ def make_report(data: Path, pid: int, code: int | None, log_path: Path, config_p
     (d / "log-tail.txt").write_text(tail, encoding="utf-8")
     for name in ("status.json",):
         if (data / name).exists():
-            shutil.copy2(data / name, d / name)
+            private.copy_in(data / name, d / name)
     if config_path and Path(config_path).exists():  # the calendar link is a secret: never in a report
         cfg = Path(config_path).read_text(encoding="utf-8", errors="replace")
         (d / "config.toml").write_text(re.sub(r'(?m)^(calendar_url\s*=\s*).*$', r'\1"<removed>"', cfg), encoding="utf-8")
@@ -222,11 +222,11 @@ def _read_text(p: Path) -> str:
 
 
 def claude_report(report_dir: Path, version: str, events: list[dict], health_counts: dict,
-                  names: tuple[str, ...] | None = None) -> Path:
+                  names: tuple[str, ...] | None = None, root: Path | None = None) -> Path:
     """report-for-claude.md in the give-up folder: allowlisted facts only, safe for a colleague to send.
     events: the crashes the watchdog kept, oldest first, each {t, code, frozen, report (its folder)}.
     health_counts: this version's health.json entry. names: words never to write (default: this PC's
-    user and machine names)."""
+    user and machine names). root: the recordings folder the user picked (its meetings' titles never go in)."""
     d = Path(report_dir)
     names = _who() if names is None else tuple(names)
     lines = ["# Ecoscribe report for Claude", "",
@@ -253,7 +253,7 @@ def claude_report(report_dir: Path, version: str, events: list[dict], health_cou
                   safe_trace(_read_text(snap).strip()[:6000], names), "```", ""]
     out = d / CLAUDE_REPORT
     text = "\n".join(lines)
-    text = debug_privacy.scrub(text, home="~", names=names, mark="<name>")  # belt and braces
+    text = debug_privacy.scrub(text, d.parent.parent, home="~", names=names, mark="<name>", root=root)  # belt and braces
     out.write_text(text, encoding="utf-8")
     return out
 
@@ -371,8 +371,14 @@ def for_claude(d: Path) -> str:
     d = Path(d)
     text = (d / "report.md").read_text(encoding="utf-8", errors="replace")
     tail = (d / "log-tail.txt").read_text(encoding="utf-8", errors="replace") if (d / "log-tail.txt").exists() else ""
+    # Whole lines only: half a folder name or half a title is one debug_privacy.scrub can't know
+    last = next((ln for ln in reversed(tail.splitlines()) if ln.strip()), "")
+    if last:
+        text = re.sub(r"(?m)^- Last log line: `.*$", lambda m: f"- Last log line: `{last}`", text, count=1)
+    if len(tail) > 8000:
+        tail = tail[-8000:].partition("\n")[2] or last
     return (f"Ecoscribe crashed. Please find the cause. Report folder: {d}\n\n{text}\n"
-            f"## Last log lines\n\n```\n{tail[-8000:]}\n```\n")
+            f"## Last log lines\n\n```\n{tail}\n```\n")
 
 
 def clean_live(data: Path, alive_pids: set[int]) -> None:

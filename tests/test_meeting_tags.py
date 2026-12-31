@@ -8,6 +8,7 @@ import pytest
 
 from ecoscribe import mcp_server, sessions
 from ecoscribe.window import Api
+from tests.test_mcp import body
 
 
 @pytest.fixture
@@ -128,7 +129,7 @@ def _call(root, tool, **args):
                                   "params": {"name": tool, "arguments": args}}) + "\n").encode())
     out = io.BytesIO()
     mcp_server.serve(inp, out, root)
-    return json.loads(json.loads(out.getvalue().decode())["result"]["content"][0]["text"])
+    return json.loads(body(json.loads(out.getvalue().decode())["result"]))
 
 
 def test_mcp_list_meetings_filters_by_tag_and_shows_tags(tmp_path):

@@ -77,6 +77,11 @@ stays off unless you want it. Turned off again, accessibility goes back to how i
 | KDE only: a window rule that gives the title bar the Light or Dark picked in Settings, when it differs from the desktop's | `~/.config/kwinrulesrc`, the rule "Ecoscribe: the title bar follows its Light or Dark setting" |
 | The speaker add-on | `~/.local/share/ecoscribe-speakers` |
 
+Only your own account on this computer can open your recordings, transcripts, history and settings. A file you download
+from Ecoscribe gets the same access as any other file you save. If you set another folder for recordings
+(`[transcribe] root` in `config.toml`), only Ecoscribe's own files in it are closed off; the folder and everything else
+in it stay as they are.
+
 To remove Ecoscribe: quit it, then delete `~/.local/share/ecoscribe/app`,
 `~/.local/share/applications/ecoscribe.desktop` and `~/.config/autostart/ecoscribe.desktop` (and the other two
 folders above to remove your history and settings too).

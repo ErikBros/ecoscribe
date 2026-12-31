@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ... import private
+
 log = logging.getLogger(__name__)
 
 WEBVIEW_GUI = "qt"  # pywebview on QtWebEngine (PySide6), Chromium like WebView2 (decision 0007)
@@ -33,7 +35,7 @@ def system_env(env=None, frozen: bool | None = None) -> dict:
 
 def startfile(path: str) -> None:
     """os.startfile on Windows: the default app for a file, the file manager for a folder."""
-    subprocess.Popen(["xdg-open", str(path)], start_new_session=True, env=system_env(),
+    subprocess.Popen(["xdg-open", str(path)], start_new_session=True, env=system_env(), umask=private.child_umask(),
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -53,7 +55,7 @@ def reveal(path: str, run=subprocess.run, popen=None) -> None:
         log.info("FileManager1 call failed: opening the folder", exc_info=True)
     folder = str(Path(path).parent if Path(path).is_file() or not Path(path).exists() else path)
     (popen or subprocess.Popen)(["xdg-open", folder], start_new_session=True, env=system_env(),
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                umask=private.child_umask(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def _gvariant_str(s: str) -> str:

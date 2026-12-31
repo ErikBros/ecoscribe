@@ -9,6 +9,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from . import databox
 from .routing import LANG_NAMES
 
 
@@ -110,6 +111,7 @@ def to_srt(segments: list[dict]) -> str:
 
 
 def for_claude(meta: dict, segments: list[dict], notes: str = "", me: str = "") -> str:
+    """The call as text; whoever hands it to an AI puts it through databox.mark."""
     head = [f"Transcript: {meta.get('title', '')}", f"Date: {_date(meta)}", f"App: {_app(meta)}",
             f"Duration: {_duration(meta.get('duration_s'))}", f"Language: {_lang(meta)}"]
     people = (meta.get("calendar") or {}).get("attendees")
@@ -131,8 +133,8 @@ NOTES_ASK = (" I took notes during the call (My notes, below the header): use th
 
 
 def summary_prompt(meta: dict, segments: list[dict], notes: str = "", me: str = "") -> str:
-    """Copy summary prompt: the request on top, then the same text as Copy for Claude."""
-    return SUMMARY_ASK + (NOTES_ASK if notes else "") + "\n\n" + for_claude(meta, segments, notes, me)
+    """Copy summary prompt: the request on top, then the same text as Copy for Claude, marked as data."""
+    return SUMMARY_ASK + (NOTES_ASK if notes else "") + "\n\n" + databox.mark(for_claude(meta, segments, notes, me)) + "\n"
 
 
 GENERIC = re.compile(r"(Me|Others|Yo|Otros|Speaker \d+)")  # labels nobody named: left out of a shared file's name

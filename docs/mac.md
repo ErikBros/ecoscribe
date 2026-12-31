@@ -63,6 +63,11 @@ Settings > General.
 | Settings, history, transcripts, crash reports | `~/Library/Application Support/Ecoscribe` |
 | Speaker add-on (optional) | `Ecoscribe Speakers.app` in Applications |
 
+Only your own account on this Mac can open your recordings, transcripts, history and settings. A file you download
+from Ecoscribe gets the same access as any other file you save. If you set another folder for recordings
+(`[transcribe] root` in `config.toml`), only Ecoscribe's own files in it are closed off; the folder and everything else
+in it stay as they are.
+
 ## 5. Not on the Mac yet
 
 Each has a ticket; [FEATURES.md](../FEATURES.md) has the full table.

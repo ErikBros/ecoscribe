@@ -201,13 +201,23 @@ class Supervisor:
         self.waiting_since = self.clock()
         return "ok"
 
+    def _picked_root(self) -> Path | None:
+        """The recordings folder from the settings, when the user picked one: its meetings' titles stay out."""
+        from . import config
+        try:
+            root = config.load(self.config_path).transcribe.root if self.config_path else ""
+        except Exception:
+            log.exception("settings not read for the report")
+            return None
+        return Path(root) if root else None
+
     def _tell(self, report: Path) -> None:
         """The give-up, said once: the report for Claude, then the message. Neither failing stops the give-up;
         without the report the message points at the report folder."""
         path = report
         try:
             path = crash.claude_report(report, self.version, self.events,
-                                       crash.health(self.data).get(self.version or "?", {}))
+                                       crash.health(self.data).get(self.version or "?", {}), root=self._picked_root())
         except Exception:
             log.exception("no report for Claude in %s", report)
         try:

@@ -1730,5 +1730,59 @@ async function load(query) {
     check(errors.length === 0, "no errors");
   }
 }
+{ // dictado-9zeo.6: a device, model, language or key name is text in the page, whatever characters it has
+  const { window, doc, errors } = await load("page=inicio");
+  const odd = (n) => `${n} <img src=x onerror="window.__ran=1">" &amp; '<b>`;
+  const api = window.__ecoscribe.api, get = api.get_settings, info = api.setup_info;
+  const mic = odd("Mic");
+  api.get_settings = async () => {
+    const s = await get();
+    s.options.mics = [{ value: "", label: odd("Default") }, { value: mic, label: mic }];
+    s.options.all_languages = [...s.options.all_languages, { value: 'x"y', label: odd("Lang") }];
+    s.values.languages += ',x"y'; s.values.hotkey = "f13+<img src=x onerror=1>";
+    return s;
+  };
+  const model = { name: odd("m"), label: odd("Model"), use: odd("Use"), tag: odd("Tag"), size: 1e9, required: false, ready: true, disk: 1e9 };
+  api.setup_info = async (l) => ({ ...(await info(l)), models: [model, { ...model, name: "n2", ready: false, checked: false }],
+    permissions: [{ key: odd("key"), label: odd("Perm"), granted: false, ask: true }] });
+  api.models_info = async () => ({ models: [model, { ...model, name: odd("m2"), ready: false }] });
+  api.setup_models_progress = async () => ({ models: {}, running: false, error: odd("Error") });
+  const marks = () => doc.querySelectorAll("[onerror]").length + doc.querySelectorAll("#s-mic b, #s-summary b, #s-perms b, #s-models b, #s-langs b, #m-rows b").length;
+  const next = doc.querySelector("#s-next"), on = () => doc.querySelector(".sstep.on")?.dataset.step;
+  const go = async (step) => { for (let i = 0; i < 80 && on() !== step; i++) { if (!next.disabled) next.click(); await sleep(50); } await sleep(50); };
+  await window.__ecoscribe.openSetup(true);
+  check(on() === "permissions" && doc.querySelector("#s-perms strong").textContent === odd("Perm"), "a permission's name shows as typed");
+  check(doc.querySelector("#s-perms [data-perm]").dataset.perm === odd("key"), "its button keeps the exact key");
+  await go("languages");
+  check([...doc.querySelectorAll("#s-langs .s-lchip span")].some((e) => e.textContent === odd("Lang")), "a language's name shows as typed");
+  check([...doc.querySelectorAll("#s-langs [data-x]")].some((b) => b.dataset.x === 'x"y'), "its remove button keeps the exact code");
+  await go("models");
+  check(doc.querySelector("#s-models strong").textContent.startsWith(odd("Model")) && doc.querySelector("#s-models [data-model]").dataset.model === odd("m")
+    && doc.querySelector("#s-models .s-tag").textContent === odd("Tag"), "a model's name shows as typed, its box keeps the exact one");
+  await go("mic");
+  const sel = doc.querySelector("#s-mic");
+  check(sel.options.length === 2 && sel.options[1].textContent === mic && sel.options[1].value === mic, "a mic's name shows as typed: " + sel.options[1]?.textContent);
+  sel.value = mic; sel.dispatchEvent(new window.Event("change")); await sleep(50);
+  check(sel.value === mic, "the mic can be picked");
+  let sent = {};
+  const save = api.save_settings;
+  api.save_settings = async (x) => { Object.assign(sent, x); return save(x); };
+  await go("shortcut");
+  check(sent.mic === mic, "picking it saves the exact name: " + JSON.stringify(sent));
+  await go("try");
+  check(doc.querySelector("#s-try-sub .s-keyname").textContent === doc.querySelector("#s-key").textContent && !doc.querySelector("#s-try-sub img"), "the key's name is text in the try step");
+  await go("done");
+  const sum = doc.querySelector("#s-summary").textContent;
+  check(on() === "done" && [mic, odd("Lang"), odd("Model"), odd("Perm")].every((t) => sum.includes(t)), "the summary shows every name as typed");
+  check(doc.querySelectorAll("#s-summary kbd.key").length === 1, "the summary keeps its keycap");
+  check(marks() === 0, "no name became part of the page's own code (setup)");
+  window.__ecoscribe.closeSetup?.();
+  await window.__ecoscribe.show("ajustes/models"); await sleep(200);
+  const row = doc.querySelector("#m-rows .m-row");
+  check(row && row.querySelector(".row-label").textContent.startsWith(odd("Model")) && row.querySelector("[data-del]").dataset.del === odd("m")
+    && doc.querySelector("#m-rows .m-err").textContent.includes(odd("Error")), "Speech models shows names and errors as typed");
+  check(marks() === 0 && !window.__ran, "no name became part of the page's own code (settings)");
+  check(errors.length === 0, "no errors: " + errors.join("; "));
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);
