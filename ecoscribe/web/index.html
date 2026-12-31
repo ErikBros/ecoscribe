@@ -168,6 +168,7 @@
         </header>
         <input class="r-title" id="r-d-title" aria-label="Title" maxlength="120">
         <div class="muted small r-d-meta" id="r-d-meta"></div>
+        <div class="muted small r-d-gone" id="r-d-gone" hidden></div>  <!-- a keep time deleted the audio (dictado-8db4) -->
         <div class="r-d-tags" id="r-d-tags" role="group" aria-label="Tags">  <!-- dictado-4vms: the meeting's own labels -->
           <span class="r-d-taglist" id="r-d-taglist"></span>
           <input class="vc-add r-tag-add" id="r-tag-add" list="r-tag-known" placeholder="Add tag" maxlength="40" autocomplete="off" spellcheck="false"
@@ -212,12 +213,14 @@
               <button type="button" class="menu-item" id="r-email" title="A draft in your mail program, to the people in the calendar invite. You read it and press Send. No invite: Google Calendar opens on that day, for the event's Email guests button.">Email participants <span>a draft in your mail program</span></button>
             </div></details>
           <details class="menu"><summary class="btn btn-ghost btn-sm" aria-label="More: download, open folder, delete">···</summary>
-            <div class="menu-pop menu-right">
+            <div class="menu-pop">
               <span class="menu-label">Download</span>
               <button type="button" class="menu-item" data-fmt="txt">Text (.txt)</button>
               <button type="button" class="menu-item" data-fmt="md">Markdown (.md)</button>
               <button type="button" class="menu-item" data-fmt="srt">Subtitles (.srt)</button>
               <button type="button" class="menu-item" id="r-folder">Open folder</button>
+              <button type="button" class="menu-item menu-check" id="r-voices" role="checkbox" aria-checked="true"><b class="menu-text">Remember voices from this meeting</b>
+                <span id="r-voices-why" hidden></span><svg class="menu-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
               <button type="button" class="menu-item danger" id="r-delete">Delete</button>
             </div></details>
         </div>
@@ -570,7 +573,7 @@
             <span class="muted small" id="voices-help">Name a speaker once and later calls know that voice. Kept on this PC only.</span></span>
             <input type="checkbox" class="switch" name="voice_memory" id="f-voice-memory"></label>
           <div class="row"><span class="row-text"><span class="row-label" id="nv-apps-label">Not in these apps</span>  <!-- dictado-8db4 -->
-            <span class="muted small">Their calls teach no voice and recognise none. Voices already known stay.</span>
+            <span class="muted small">Their calls teach and recognise no voice. Known voices stay.</span>
             <span class="nr-chips" id="nv-apps" aria-labelledby="nv-apps-label"></span>
             <span class="muted small" id="nv-apps-empty">None. Voices are remembered in every app.</span></span>
             <select id="nv-app-add" aria-label="Add an app where voices aren't remembered"></select></div>

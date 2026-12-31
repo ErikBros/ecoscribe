@@ -1706,6 +1706,63 @@ async function load(query) {
     check(!shot.doc.querySelector("#keep-ask").hidden && shot.doc.querySelectorAll(".keep-item").length === 12, "keep=list opens the pop-up for a screenshot");
   }
 }
+{ // the meeting page (dictado-8db4): voices from this meeting, the line about deleted audio, Delete's question
+  const M = "page=reuniones/2026-10-05_0915_planering";
+  const open = async (query) => {
+    const x = await load(query); await sleep(200);
+    x.item = x.doc.querySelector("#r-voices"); x.gone = x.doc.querySelector("#r-d-gone");
+    x.reopen = async (name = "2026-10-05_0915_planering") => { await x.window.__ecoscribe.show("reuniones"); await x.window.__ecoscribe.show("reuniones/" + name); await sleep(120); };
+    return x;
+  };
+  {
+    const { window, doc, item, reopen, errors } = await open(M);
+    const menu = item.closest("details");
+    check(menu.contains(doc.querySelector("#r-delete")) && item.querySelector(".menu-text").textContent === "Remember voices from this meeting", "the ··· menu has Remember voices from this meeting");
+    check(item.getAttribute("role") === "checkbox" && item.getAttribute("aria-checked") === "true" && !item.disabled && doc.querySelector("#r-voices-why").hidden, "it is ticked and can be pressed while voices are remembered");
+    let sent = null;
+    const api = window.__ecoscribe.api, orig = api.set_session_voices;
+    api.set_session_voices = async (...a) => { sent = a; return orig(...a); };
+    item.click(); await sleep(60);
+    check(JSON.stringify(sent) === '["2026-10-05_0915_planering",false]' && item.getAttribute("aria-checked") === "false", "pressing it saves it off: " + JSON.stringify(sent));
+    await reopen();
+    check(doc.querySelector("#r-voices").getAttribute("aria-checked") === "false" && !doc.querySelector("#r-voices").disabled, "still off after the page is opened again");
+    await reopen("2026-10-04_1600_kund");
+    check(doc.querySelector("#r-voices").getAttribute("aria-checked") === "true", "another meeting keeps its own");
+    await reopen(); doc.querySelector("#r-voices").click(); await sleep(60);
+    check(JSON.stringify(sent) === '["2026-10-05_0915_planering",true]' && doc.querySelector("#r-voices").getAttribute("aria-checked") === "true" && errors.length === 0, "pressing it again turns it on");
+    api.set_session_voices = async () => ({ ok: false, error: "It's off in Settings › Meetings." });
+    doc.querySelector("#r-voices").click(); await sleep(60);
+    check(doc.querySelector("#r-voices").getAttribute("aria-checked") === "true" && /off in Settings/.test(doc.querySelector("#toast").textContent), "a save that failed says so and leaves the tick");
+  }
+  for (const [q, why] of [["voices=all", "Remember voices is off in Settings"], ["voices=app", "Off for this app in Settings"]]) {
+    const { doc, item } = await open(`${M}&${q}`);
+    check(item.disabled && item.getAttribute("aria-checked") === "false" && !doc.querySelector("#r-voices-why").hidden && doc.querySelector("#r-voices-why").textContent === why,
+      `${q}: it can't be pressed and says why: ` + doc.querySelector("#r-voices-why").textContent);
+  }
+  {
+    const { window, doc, gone } = await open(`${M}&audio=deleted`);
+    check(!gone.hidden && /^Audio deleted on \d+ \w+ \d{4}, as set in Settings\.$/.test(gone.textContent), "audio a keep time deleted: one line with the date: " + gone.textContent);
+    let asked = ""; window.confirm = (t) => { asked = t; return false; };
+    doc.querySelector("#r-delete").click(); await sleep(60);
+    check(asked === "Delete this transcript? This can't be undone.", "Delete doesn't mention audio that isn't there: " + asked);
+  }
+  {
+    const none = await open(`${M}&audio=none`);
+    check(none.gone.hidden, "no audio for another reason: nothing is said");
+    const { window, doc, gone } = await open(M);
+    let asked = ""; window.confirm = (t) => { asked = t; return false; };
+    doc.querySelector("#r-delete").click(); await sleep(60);
+    check(gone.hidden && asked === "Delete this transcript and its audio? This can't be undone.", "with audio there is no line, and Delete mentions it: " + asked);
+    const api = window.__ecoscribe.api, orig = api.get_session;  // it goes while the page is open
+    api.get_session = async (n) => { const o = await orig(n); return { ...o, session: { ...o.session, audio: false, audio_removed: "2026-10-20T10:00:00" } }; };
+    doc.querySelector("#r-delete").click(); await sleep(60);
+    check(asked === "Delete this transcript? This can't be undone." && !gone.hidden, "audio that went while the page was open: the question and the line follow");
+  }
+  for (const [what, q] of [["a live meeting", "page=reuniones/2026-10-05_1400_retro&rec=1&audio=deleted"], ["a file being written down", "page=reuniones/2026-10-05_1130_podcast&audio=deleted"], ["a failed one", "page=reuniones/2026-10-03_1000_fallo&audio=deleted"]]) {
+    const { gone, doc } = await open(q);
+    check(gone.hidden && !doc.querySelector("#r-detail-view").hidden, `${what} says nothing about audio`);
+  }
+}
 { // Linux: a select opens a list drawn in the page (dictado-bbjb); Windows and the Mac keep the native one
   const { window, doc, errors } = await load("page=ajustes&sec=meetings&linux=1");
   for (let i = 0; i < 40 && !doc.querySelector("#f-meet-mode option"); i++) await sleep(25);

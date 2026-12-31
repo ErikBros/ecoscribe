@@ -351,6 +351,9 @@ function demoApi() {
   const stoppedNow = () => demoState() === "stopped";
   const MID_WAY = new Set(["recording", "stopping", "finalizing", "running", "downloading"]);
   const row = (x) => (x && stoppedNow() && MID_WAY.has(x.status) ? { ...x, paused: true } : x);
+  // dictado-8db4: audio=deleted a keep time took the audio, audio=none it has none; voices=all / app: off in Settings
+  const demoQuiet = new Set(), demoOff = (n) => (["all", "app"].includes(params.get("voices")) ? params.get("voices") : demoQuiet.has(n) ? "meeting" : null);
+  const kept = (x) => x && ({ ...x, audio: !["deleted", "none"].includes(params.get("audio")), audio_removed: params.get("audio") === "deleted" ? iso(60 * 24 * 14) : null, voices_off: demoOff(x.name) });
   const mstate = () => (stoppedNow() ? { meeting: null, job: null, queue: [], app: "stopped", left: sess.some((x) => MID_WAY.has(x.status)) }
     : { meeting: rec && find("2026-10-05_1400_retro")?.status === "recording"
       ? { name: "2026-10-05_1400_retro", app: "ms-teams", lang: "sv", started: iso(12), status: "recording" } : null, job: null, queue: [], app: "running" });
@@ -369,7 +372,9 @@ function demoApi() {
       find(n).tags = out; window.__tags = out;
       return { ok: true, tags: out, offer: added.length ? atOffer(n, added[added.length - 1]) : null };
     },
-    get_session: async (n) => ({ session: row(find(n)), segments: find(n)?.status !== "done" ? [] : segsFor(n), autotag: atSuggest(n),
+    set_session_voices: async (n, on) => { if (["all", "app"].includes(demoOff(n))) return { ok: false, error: "It's off in Settings › Meetings." };
+      if (on) demoQuiet.delete(n); else demoQuiet.add(n); return { ok: true, voices_off: demoOff(n) }; },
+    get_session: async (n) => ({ session: kept(row(find(n))), segments: find(n)?.status !== "done" ? [] : segsFor(n), autotag: atSuggest(n),
       exports: ["transcript.txt"], notes: notes[n] || "", summary: find(n)?.summary === "done" ? SUMMARY : null }),
     autotag_title: async (n, tag) => {
       if (!atOn()) return { ok: false, error: "Auto tags are off. Turn them on in Settings > Meetings." };
@@ -452,7 +457,7 @@ function demoApi() {
       liveN += 1;
       const lines = [];
       for (let i = since; i < liveN; i++) { const x = SEGS[i % SEGS.length], k = Math.floor(i / SEGS.length) * 30; lines.push({ ...x, t0: x.t0 + k, t1: x.t1 + k }); }
-      return { lines, next: Math.max(since, liveN), session: row(find(n)), notes: notes[n] || "", autotag: atSuggest(n) };
+      return { lines, next: Math.max(since, liveN), session: kept(row(find(n))), notes: notes[n] || "", autotag: atSuggest(n) };
     },
     meetings_state: async () => mstate(),
     start_meeting: async () => ({ ok: true, dir: "C:/x/2026-10-05_1400_retro" }),
@@ -1436,7 +1441,7 @@ const R_STATUS = {
   running: "Transcribing", downloading: "Downloading model", done: "Ready", failed: "Failed",
 };
 const r = { open: null, next: 0, timer: null, status: null, segs: 0, busy: false, speakers: null, names: {},
-  tag: params.get("rtag") || "", rowTag: null, tagsKey: null, tags: [], tagsShown: null, offer: null, suggest: null, suggestRaw: null, suggestKey: null, suggestGone: new Set() };  // ?rtag=: a demo shot with a tag picked
+  tag: params.get("rtag") || "", rowTag: null, tagsKey: null, tags: [], tagsShown: null, offer: null, suggest: null, suggestRaw: null, suggestKey: null, suggestGone: new Set(), audio: false, keptAt: 0 };  // ?rtag=: a demo shot with a tag picked
 const ACTIVE = new Set(["recording", "finalizing", "stopping", "queued", "new", "running", "downloading"]);
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 function rLang() { return $("#r-lang").value || R_LANGS[0][0]; }
@@ -1898,6 +1903,19 @@ async function renderSources(recording) {
     $("#r-src-fix").hidden = !bad.device && bad.kind !== "mic";
   }
 }
+const VOICES_WHY = { all: "Remember voices is off in Settings", app: "Off for this app in Settings" };
+function paintKept(s) {  // dictado-8db4: the audio a keep time deleted, and whether this meeting's voices are remembered
+  const gone = s.status === "done" && !s.audio && !!s.audio_removed;
+  r.audio = !!s.audio; r.keptAt = Date.now();
+  $("#r-d-gone").hidden = !gone;
+  if (gone) $("#r-d-gone").textContent = `Audio deleted on ${new Date(s.audio_removed).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}, as set in Settings.`;
+  paintVoices(s.voices_off || null);
+}
+function paintVoices(off) {
+  const b = $("#r-voices"), why = VOICES_WHY[off];
+  b.setAttribute("aria-checked", String(!off)); b.disabled = !!why;
+  $("#r-voices-why").hidden = !why; $("#r-voices-why").textContent = why || "";
+}
 async function renderDetail(name) {
   $("#r-list-view").hidden = true; $("#r-detail-view").hidden = false;
   const live = r.status === null || r.status === "recording" || r.status === "stopping" || r.status === "finalizing";
@@ -1938,6 +1956,7 @@ async function renderDetail(name) {
     s.speakers === "pending" ? "speakers: waiting to start" : "",
     s.speakers === "failed" ? "couldn't tell the speakers apart" : "",
     s.recognised?.length ? `recognised by voice: ${s.recognised.join(", ")}` : ""].filter(Boolean).join(" · ");
+  paintKept(s);
   const recording = s.status === "recording" && !s.paused;  // paused: no Stop, language or sources (dictado-gb25)
   const paused = $("#r-d-paused");
   if (s.paused && paused.hidden) $("#r-d-paused-start").disabled = false;  // a fresh stop: the last Start press is over
@@ -2046,13 +2065,20 @@ function notesWire() {
     }, 600);
   });
 }
+async function rKept() {  // a finished meeting left open: its audio, or all of it, can go meanwhile (dictado-8db4)
+  if (!r.audio || Date.now() - r.keptAt < 30000) return;
+  r.keptAt = Date.now();
+  const name = r.open;
+  try { const s = (await api.get_session(name)).session; if (r.open === name) paintKept(s); }
+  catch (e) { if (r.open === name) await renderDetail(name); }  // gone: it says so and goes back to the list
+}
 function rPoll() {
   clearInterval(r.timer);
   r.timer = setInterval(async () => {
     if (current !== "reuniones" || r.busy) return;  // a slow call must not run twice and append lines twice
     r.busy = true;
     try {
-      if (r.open) { if (ACTIVE.has(r.status) || r.status === null || r.speakers === "pending" || r.speakers === "running") await renderDetail(r.open); }
+      if (r.open) { if (ACTIVE.has(r.status) || r.status === null || r.speakers === "pending" || r.speakers === "running") await renderDetail(r.open); else await rKept(); }
       else if (document.activeElement !== $("#r-search")) await renderReuniones();
       else await rFollowApp();
     } finally { r.busy = false; }
@@ -2184,8 +2210,16 @@ function rWire() {
   $("#r-replace-go").onclick = replaceApply;
   $("#r-replace-undo").onclick = replaceUndo;
   $("#r-replace-later").onclick = () => paintReplace(null);
+  $("#r-voices").onclick = async () => {  // dictado-8db4
+    const on = $("#r-voices").getAttribute("aria-checked") !== "true";
+    const out = await api.set_session_voices(r.open, on).catch(() => ({ ok: false }));
+    if (!out.ok) { toast(out.error || "Couldn't save it."); return; }
+    paintVoices(out.voices_off);
+    toast(on ? "Voices from this meeting are remembered." : "Voices from this meeting aren't remembered. The ones already known stay.");
+  };
   $("#r-delete").onclick = async () => {
-    if (!confirm("Delete this transcript and its audio? This can't be undone.")) return;
+    try { paintKept((await api.get_session(r.open)).session); } catch (e) { /* as last shown */ }  // the audio may have gone since (dictado-8db4)
+    if (!confirm(`Delete this transcript${r.audio ? " and its audio" : ""}? This can't be undone.`)) return;
     const out = await api.delete_session(r.open);
     if (!out.ok) { toast(out.error); return; }
     r.open = null; toast("Deleted."); renderReuniones();
@@ -3683,6 +3717,7 @@ async function boot() {
   if (params.get("demo") === "1" && params.get("replaced") === "1") setTimeout(() => $("#r-replace-go")?.click(), 500);  // screenshot (dictado-9lo)
   if (params.get("demo") === "1" && params.get("newopen") === "1") setTimeout(() => $("#new-more")?.click(), 400);  // screenshot (dictado-3zfe)
   if (params.get("demo") === "1" && params.get("showme")) setTimeout(() => document.querySelectorAll(".new-show")[Number(params.get("showme")) - 1]?.click(), 400);  // screenshot (dictado-3zfe)
+  if (params.get("demo") === "1" && params.get("more") === "1") setTimeout(() => { const m = $("#r-delete")?.closest("details"); if (m) m.open = true; }, 500);  // screenshot (dictado-8db4)
   if (params.get("demo") === "1" && params.get("slack") === "1") setTimeout(() => $("#r-slack")?.click(), 500);  // screenshot (dictado-pnuy)
   if (params.get("demo") === "1" && params.get("email") === "1") setTimeout(() => $("#r-email")?.click(), 500);  // screenshot (dictado-qxr)
   if (params.get("demo") === "1" && params.get("offer") === "1") setTimeout(() => {  // screenshot: a tag just added offers the series (dictado-fnnr)
