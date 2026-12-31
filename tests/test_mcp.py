@@ -41,6 +41,11 @@ def call(root, tool, **args):
     return r[0]["result"]
 
 
+def _when(d) -> str:
+    """A session folder's date and time, as the debrief names the call."""
+    return f"{d.name[:10]} {d.name[11:13]}:{d.name[13:15]}"
+
+
 def body(answer) -> str:
     """What a tool answer (or its text) holds: the part between its data marks, or all of it when it has none."""
     text = answer if isinstance(answer, str) else answer["content"][0]["text"]
@@ -238,7 +243,7 @@ def test_debrief_my_call_prompt(tmp_path):
     make(tmp_path, "prueba e2e", 7)
     res = _get(tmp_path, name="debrief_call")["result"]
     text = res["messages"][0]["content"]["text"]
-    assert res["messages"][0]["role"] == "user" and new.name in res["description"]
+    assert res["messages"][0]["role"] == "user" and res["description"] == f"Debrief of the call of {_when(new)}"
     assert "one ticket per to-do" in text and "Create nothing yet" in text and "ready to paste" in text
     assert "Never open my mailbox or calendar" in text
     assert text.index("Create nothing yet") < text.index("## To-dos") < text.index("releasen")
@@ -323,7 +328,7 @@ def test_debrief_my_last_call_with_a_tag(tmp_path):
     arg = {x["name"]: x for x in r[0]["result"]["prompts"]}["debrief_call"]["arguments"][1]
     assert arg["name"] == "tag" and arg["required"] is False and "latest finished call" in arg["description"]
     res = _get(tmp_path, name="debrief_call", arguments={"tag": "CUSTOMER A"})["result"]
-    assert kickoff.name in res["description"] and "Kickoff" in res["messages"][0]["content"]["text"]
+    assert res["description"] == f"Debrief of the call of {_when(kickoff)}" and "Kickoff" in res["messages"][0]["content"]["text"]
     assert "Team sync" in _get(tmp_path, name="debrief_call")["result"]["messages"][0]["content"]["text"]
     err = _get(tmp_path, name="debrief_call", arguments={"tag": "Pilot"})["error"]
     assert err["code"] == -32602 and "Pilot" in err["message"]

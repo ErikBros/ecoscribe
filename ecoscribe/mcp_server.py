@@ -297,7 +297,8 @@ def debrief(root: Path, sid: str = "", tag: str = "") -> dict:
     No id: the latest finished call, with the tag when one is given (dictado-rsk8)."""
     sid = str(sid or "").strip() or _latest_call(root, tag)
     text = read_meeting(root, sid)
-    return {"description": f"Debrief of {sid}",
+    when = re.match(r"(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})", sid)  # by date and time: the title stays inside the marks
+    return {"description": "Debrief of the call of {} {}:{}".format(*when.groups()) if when else "Debrief of a call",
             "messages": [{"role": "user", "content": {"type": "text",
                                                      "text": f"{DEBRIEF}\n\n---\n\n{databox.mark(text)}"}}]}
 
