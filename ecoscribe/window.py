@@ -1278,11 +1278,11 @@ class Api:
             names.pop(label, None)
         sessions.write_meta(d, speaker_names=names)
         export.write_all(d, self._me())
-        if new and new != label and self._load().meetings.voice_memory:
+        from . import voices
+        if new and new != label and voices.on_for(self._load().meetings, sessions.read_meta(d)):  # dictado-8db4
             try:  # t0u.32: this voice is `new` from now on, in later calls too
                 emb = json.loads((d / "voices.json").read_text(encoding="utf-8")).get(label)
                 if emb:
-                    from . import voices
                     voices.learn(self._data_dir / "voices.json", new, emb)
             except (OSError, ValueError):
                 pass
