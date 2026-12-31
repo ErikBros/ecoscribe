@@ -2,7 +2,8 @@
 files 0600. The one owner of file modes. `start()` is the first line of every process of the app, so a file is private
 from the moment it exists. What leaves the app keeps the modes the user's other programs give: a download
 (`export_folder`, `exported`) and the programs the app starts (`child_umask`). Windows: a user's folders are the
-user's own there already, and nothing here runs. Files from before get the same modes at each start (`tighten_later`)."""
+user's own there already, and nothing here runs. Files from before lose the
+group's and others' access at each start (`tighten_later`)."""
 from __future__ import annotations
 
 import json
@@ -76,7 +77,7 @@ def _usual(p: Path, mode: int) -> None:
         pass
 
 
-# --- files from before: the same modes, once at each start ---
+# --- files from before, once at each start ---
 
 APART = ("app", "models", "runtime")  # in the data folder: the program, the models (they can be hard links into the
 #                                       shared model cache) and the graphics libraries: nothing of the user's
@@ -91,8 +92,7 @@ def tighten(data: Path, recordings: Path, settings: Path | None = None) -> dict:
     index files in it are touched, never the folder itself."""
     n = {"changed": 0, "failed": 0}
     data, recordings = Path(data).resolve(), Path(recordings).resolve()
-    home = Path.home().resolve()
-    ours = data != home and data not in home.parents  # a data folder set to something odd: leave it
+    ours = _may_close(data)  # a data folder set to something odd: leave it
     if ours:
         _tree(data, n, skip=APART)
     if not (ours and recordings.is_relative_to(data)) and recordings.is_dir():
@@ -101,9 +101,16 @@ def tighten(data: Path, recordings: Path, settings: Path | None = None) -> dict:
                 _tighten_one(e.path, n)
             elif e.is_dir(follow_symlinks=False) and _is_session(Path(e.path)):
                 _tree(e.path, n)
-    if settings is not None:
+    if settings is not None and _may_close(Path(settings).parent.resolve()):
+        _tighten_one(Path(settings).parent.resolve(), n)  # closed, it closes off what else the user keeps in it
         _tighten_one(settings, n)
     return n
+
+
+def _may_close(folder: Path) -> bool:
+    """Never the home folder or one above it (`folder` with its links resolved: /home is a link on some systems)."""
+    home = Path.home().resolve()
+    return folder != home and folder not in home.parents
 
 
 def tighten_later(data: Path, recordings: Path, settings: Path | None = None) -> threading.Thread:

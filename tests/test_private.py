@@ -267,7 +267,7 @@ def test_the_home_folder_and_above_are_never_touched(tmp_path, loose, monkeypatc
     (tmp_path / "link").symlink_to(tmp_path / "home")  # /home is a link on some systems
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "link" / "someone")
     for data in (home, home.parent, tmp_path / "link" / "someone", tmp_path / "link"):
-        assert private.tighten(data, data / "transcripts") == {"changed": 0, "failed": 0}, data
+        assert private.tighten(data, data / "transcripts", data / "config.toml") == {"changed": 0, "failed": 0}, data
     monkeypatch.setattr(os, "chmod", lambda *a, **k: pytest.fail("chmod under /"))
     monkeypatch.setattr(os, "scandir", lambda *a: pytest.fail("looked under /"))
     assert private.tighten(Path("/"), tmp_path / "none") == {"changed": 0, "failed": 0}
@@ -312,11 +312,13 @@ def test_a_recording_goes_on_while_it_runs(old_data):
 
 
 def test_at_the_start_it_runs_in_the_background_and_logs_only_counts(old_data, tmp_path, caplog):
-    cfg = tmp_path / "config.toml"
+    cfg = tmp_path / "conf" / "ecoscribe" / "config.toml"
+    cfg.parent.mkdir(parents=True)
     cfg.write_text("[ui]\n")
     with caplog.at_level("INFO"):
         t = private.tighten_later(old_data, old_data / "transcripts", cfg)
         t.join(20)
+    assert mode(cfg.parent) == 0o700 and mode(cfg.parent.parent) == 0o755  # the settings folder, not the one above it
     assert t.daemon and mode(cfg) == 0o600 and mode(old_data / "ecoscribe.log") == 0o600
     assert len(caplog.records) == 1 and "garden" not in caplog.text and str(tmp_path) not in caplog.text
 
