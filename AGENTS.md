@@ -108,7 +108,7 @@ bd close <id>         # Complete work
 ## Linux and Mac in step
 
 - `python3 tools/in_step.py` runs at every session start (SessionStart hook): tickets pulled, green or
-  day-old PRs, releases missing the `.dmg` or the Linux tarball, installed versions on both computers, safety
+  day-old PRs, releases missing the `.dmg`, the Linux tarball or its signature file, installed versions on both computers, safety
   (git hooks, gitleaks, local names file, mass-delete guard, private tickets repo). A `STOP:` line comes first: fix it.
 - Windows is frozen at 1.32.0 ([decision 0009](docs/decisions/0009-windows-frozen.md)): no Windows build, test or
   release, and no "Windows download" tickets. The Windows code stays, untested.
