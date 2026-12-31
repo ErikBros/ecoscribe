@@ -8,6 +8,10 @@
 #
 # Secrets (set once from the Mac): MAC_SIGNING_P12 (base64 .p12 with the key and certificate) and
 # MAC_SIGNING_PASSWORD. They live only in a temporary keychain for this run, which is deleted at the end.
+#
+# Three jobs (dictado-9zeo.5; tests/test_workflows.py holds the rules): `build` installs packages, from the lock files with
+# hashes, and builds the app unsigned; `sign` has the secrets, installs nothing and only signs that app and makes the .dmg
+# (the app travels as a tar, which keeps its links and exec bits); `attach` may write to the release.
 name: mac-release
 on:
   release:
@@ -24,8 +28,10 @@ on:
       - packaging/macos/**
       - requirements-mac.txt
       - requirements-mac.lock.txt
+      - requirements-build.txt
+      - requirements-build-tools.lock.txt
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: mac-release-${{ github.event.release.tag_name || inputs.tag || github.ref }}
   cancel-in-progress: false
@@ -35,13 +41,16 @@ env:
   EXPECTED_SIGNING_SHA1: 6AFF9B00609FFF3F9045164D774708667B05A14E
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
 jobs:
-  dmg:
+  build:
     runs-on: macos-15
     timeout-minutes: 45
+    outputs:
+      skip: ${{ steps.have.outputs.skip }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           ref: ${{ env.TAG || github.sha }}
+          persist-credentials: false
       - name: Release tag matches the app version
         if: env.TAG != ''
         run: |
@@ -62,23 +71,59 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       # uv, like the Mac's own build: it has Python 3.12.13 for arm64 (setup-python doesn't)
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         if: steps.have.outputs.skip != 'true'
         with:
+          version: "0.11.15"
+          checksum: 7e5b336108f8576eda1939920ca0a805b4a9a3c3d3eb2f6140e38b7092fbe4f3  # uv-aarch64-apple-darwin.tar.gz
           python-version: "3.12.13"
           activate-environment: true
-          enable-cache: true
-          cache-dependency-glob: requirements-mac.lock.txt
+          enable-cache: false
       - name: Install
         if: steps.have.outputs.skip != 'true'
-        # the same versions as the Mac's own build (requirements-mac.lock.txt), so an update never brings a
-        # differently built app; PyInstaller pinned to the Mac's too
+        # the same versions as the Mac's own build, PyInstaller too, so an update never brings a differently built app;
+        # proxy-tools is published only as source: the first lock brings what builds it
         run: |
-          uv pip install -r requirements-mac.lock.txt pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.8
+          uv pip install --require-hashes --only-binary :all: -r requirements-build-tools.lock.txt
+          uv pip install --require-hashes --no-build-isolation --only-binary :all: --no-binary proxy-tools \
+            -r requirements-mac.lock.txt
           python --version
+      - name: Build the app, not signed
+        if: steps.have.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          python tools/build_mac.py --unsigned
+          tar -cf build/mac/Ecoscribe-app.tar -C build/mac/dist Ecoscribe.app
+      - name: Hand the app to the signing job
+        if: steps.have.outputs.skip != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: Ecoscribe-app
+          path: build/mac/Ecoscribe-app.tar
+          if-no-files-found: error
+          retention-days: 3
+  sign:
+    needs: build
+    if: needs.build.outputs.skip != 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: ${{ env.TAG || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: Ecoscribe-app
+          path: ${{ runner.temp }}/built
+      - name: Unpack the app outside the checkout
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/app"
+          tar -xf "$RUNNER_TEMP/built/Ecoscribe-app.tar" -C "$RUNNER_TEMP/app"
+          [ "$(ls -A "$RUNNER_TEMP/app")" = Ecoscribe.app ]
       - name: Signing keychain (temporary)
         id: sign
-        if: steps.have.outputs.skip != 'true'
         env:
           MAC_SIGNING_P12: ${{ secrets.MAC_SIGNING_P12 }}
           MAC_SIGNING_PASSWORD: ${{ secrets.MAC_SIGNING_PASSWORD }}
@@ -104,26 +149,46 @@ jobs:
             echo "signing identity is '${sha:-none}', expected $EXPECTED_SIGNING_SHA1: stopping so the Mac keeps its permissions"
             exit 1; }
           echo "identity=$sha" >> "$GITHUB_OUTPUT"
-      - name: Build and sign
-        if: steps.have.outputs.skip != 'true'
-        run: python tools/build_mac.py --identity "${{ steps.sign.outputs.identity }}"
+      - name: Sign and make the .dmg
+        env:
+          IDENTITY: ${{ steps.sign.outputs.identity }}
+        run: python3 tools/build_mac.py --sign-only "$RUNNER_TEMP/app/Ecoscribe.app" --identity "$IDENTITY"
       - name: Check the signature
-        if: steps.have.outputs.skip != 'true'
         run: |
           set -euo pipefail
-          app=build/mac/dist/Ecoscribe.app
+          app="$RUNNER_TEMP/app/Ecoscribe.app"
           codesign --verify --deep --strict "$app"
           codesign -dvv "$app" 2>&1 | grep -E '^(Identifier|Authority)='
           codesign -dvv "$app" 2>&1 | grep -qx 'Authority=Dictado Local Signing'
           ls -l build/mac/Ecoscribe-*.dmg
-      - name: Attach the .dmg to the release
-        if: steps.have.outputs.skip != 'true' && env.TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "build/mac/Ecoscribe-${TAG#v}.dmg" --repo "$GITHUB_REPOSITORY"
+      - name: Hand the .dmg to the last job
+        if: env.TAG != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: Ecoscribe-dmg
+          path: build/mac/Ecoscribe-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
       - name: Remove the signing keychain
         if: always()
         run: |
           kc="$RUNNER_TEMP/ecoscribe-signing.keychain-db"
           if [ -e "$kc" ]; then security delete-keychain "$kc"; fi
           rm -f "$RUNNER_TEMP/identity.p12"
+  attach:
+    needs: sign
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: Ecoscribe-dmg
+          path: ${{ runner.temp }}/built
+      - name: Attach the .dmg to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/built/Ecoscribe-${TAG#v}.dmg" --repo "$GITHUB_REPOSITORY"
