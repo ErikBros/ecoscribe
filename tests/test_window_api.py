@@ -706,3 +706,230 @@ def test_swedish_put_in_the_file_by_hand_stays_a_meeting_language(tmp_path, from
     c = config.load(cfg)
     assert c.whisper.extra_languages == ["es"] and c.meetings.languages == ["en", "sv"]
     assert _meet(api)[0] == ["en", "sv"]
+
+
+# ---------- dictado-8db4: keep times and voices, the window's side ----------
+class Kept:
+    """The window's API over invented meetings in a temporary folder, and the background app's sweeper beside it."""
+
+    def __init__(self, tmp_path):
+        from datetime import datetime
+
+        from ecoscribe import keep
+        self.data, self.root, self.cfg = tmp_path / "data", tmp_path / "calls", tmp_path / "cfg" / "config.toml"
+        self.data.mkdir()
+        self.restarts = []
+        c = config.Config()
+        c.transcribe.root = str(self.root)
+        tomlw.save(c, self.cfg)
+        self.api = Api(data_dir=self.data, config_path=self.cfg, startup_mod=FakeStartup(), list_mic_names=lambda: [],
+                       signal_reload=lambda: self.restarts.append(1) or True)
+        self.now, self.t = datetime.now(), [time.time()]
+        self.sweeper = keep.Sweeper(self.data, self.cfg, self.root, clock=lambda: self.t[0])
+
+    def meeting(self, title, days, **meta):
+        from datetime import timedelta
+
+        from ecoscribe import sessions
+        d = sessions.create(title, "en", "meeting", self.root, now=self.now - timedelta(days=days))
+        (d / "audio" / "mix.flac").write_bytes(b"x" * 50)
+        (d / "transcript.json").write_text(json.dumps({"segments": [{"t0": 0, "t1": 1, "text": "invented", "speaker": "Speaker 1"}]}))
+        sessions.write_meta(d, **{"status": "done", "app": "signal", **meta})
+        return d
+
+    def save(self, yes=None, **values):
+        return self.api.save_settings({**values, **({"keep_ok": yes} if yes else {})}, True)
+
+    def agree(self, **values):
+        return self.save(yes=self.save(**values)["keep"]["yes"], **values)
+
+    def days(self):
+        m = config.load(self.cfg).meetings
+        return m.keep_audio_days, m.keep_transcripts_days
+
+    def sweep(self):
+        n = self.sweeper.runs
+        self.t[0] += 3601
+        while self.sweeper.runs == n:
+            self.sweeper.tick()
+        return self.sweeper.last
+
+    def files(self):
+        return sorted(str(p) for p in self.root.rglob("*") if p.is_file())
+
+
+@pytest.fixture
+def kept(tmp_path):
+    return Kept(tmp_path)
+
+
+def test_a_first_keep_time_is_refused_with_its_list_and_nothing_saved(kept):
+    kept.meeting("Old", 20)
+    was, text = kept.files(), kept.cfg.read_text()
+    r = kept.save(keep_audio_days="14", my_name="Ana")
+    assert r["ok"] is False and r["needs_keep_ok"] and r["keep"]["asks"] == ["audio"]
+    assert [x["title"] for x in r["keep"]["audio"]] == ["Old"] and r["keep"]["transcripts"] == []
+    assert kept.cfg.read_text() == text and kept.restarts == [] and not (kept.data / "keep.json").exists()
+    kept.sweep()
+    assert kept.files() == was
+
+
+def test_the_yes_must_be_for_these_days_and_this_folder(kept):
+    yes = kept.save(keep_audio_days="14")["keep"]["yes"]
+    text = kept.cfg.read_text()
+    for wrong in ({**yes, "audio": 7}, {**yes, "audio": 30}, {**yes, "audio": "14"}, {"audio": 14}, {**yes, "folder": "/elsewhere"},
+                  {"transcripts": 14, "folder": yes["folder"]}, True, "yes"):
+        assert kept.save(yes=wrong, keep_audio_days="14")["needs_keep_ok"], wrong
+    assert kept.cfg.read_text() == text and not (kept.data / "keep.json").exists()
+    assert kept.save(yes=yes, keep_audio_days="14") == {"ok": True, "restarting": False} and kept.days() == (14, 0)
+
+
+def test_the_yes_lets_the_background_app_delete_and_the_window_never_does(kept):
+    old, new = kept.meeting("Old", 20), kept.meeting("New", 3)
+    was = kept.files()
+    assert kept.agree(keep_audio_days="14")["ok"]
+    kept.api.get_settings(), kept.api.keep_preview("14", "0"), kept.api.list_sessions(), kept.api.get_session(old.name)
+    assert kept.files() == was
+    assert kept.sweep()["audio"] == 1
+    assert not (old / "audio" / "mix.flac").exists() and (new / "audio" / "mix.flac").exists()
+
+
+def test_a_shorter_time_asks_and_a_longer_one_does_not(kept):
+    assert kept.agree(keep_audio_days="30")["ok"]
+    assert kept.save(keep_audio_days="14")["needs_keep_ok"] and kept.days() == (30, 0)
+    assert kept.agree(keep_audio_days="14")["ok"]
+    assert kept.save(keep_audio_days="30")["ok"] and kept.days() == (30, 0)
+    kept.meeting("Old", 40)
+    assert kept.sweep()["audio"] == 1  # and it goes on by itself
+    assert kept.save(keep_audio_days="14")["needs_keep_ok"]  # 30 back to 14 asks again
+
+
+def test_forever_stops_it_and_turning_it_on_again_asks_again(kept):
+    kept.agree(keep_audio_days="14")
+    assert kept.save(keep_audio_days="0")["ok"] and kept.days() == (0, 0)
+    kept.meeting("Old", 40)
+    assert kept.sweep()["audio"] == 0
+    assert kept.save(keep_audio_days="14")["needs_keep_ok"] and kept.save(keep_audio_days="90")["needs_keep_ok"]
+
+
+def test_from_days_typed_by_hand_any_number_asks(kept):
+    c = config.load(kept.cfg)
+    c.meetings.keep_audio_days = 20
+    tomlw.save(c, kept.cfg)
+    s = kept.api.get_settings()
+    assert s["keep_pending"] == ["audio"] and s["values"]["keep_audio_days"] == "20"
+    assert {"value": "20", "label": "20 days"} in s["options"]["keep_times"]["keep_audio_days"]
+    for days in ("30", "14", "365"):
+        assert kept.save(keep_audio_days=days)["needs_keep_ok"]
+    got = kept.api.keep_preview("20", "0")  # the line's button: the list for the days that are there
+    assert got["asks"] == ["audio"]
+    assert kept.save(yes=got["yes"], keep_audio_days="20")["ok"] and kept.api.get_settings()["keep_pending"] == []
+
+
+def test_nothing_old_enough_still_asks_once(kept):
+    kept.meeting("New", 1)
+    r = kept.save(keep_audio_days="14")
+    assert r["needs_keep_ok"] and r["keep"]["audio"] == []
+    assert kept.save(yes=r["keep"]["yes"], keep_audio_days="14")["ok"]
+    assert kept.save(keep_audio_days="14")["ok"]  # saved again: not a change, no question
+
+
+def test_another_setting_neither_asks_nor_changes_a_keep_time(kept):
+    c = config.load(kept.cfg)
+    c.meetings.keep_audio_days = 20  # typed by hand, no yes
+    tomlw.save(c, kept.cfg)
+    assert kept.save(my_name="Ana")["ok"] and kept.days() == (20, 0)
+    assert kept.api.save_settings({"mic": "", "hotkey": "f13"})["ok"] and kept.days() == (20, 0)  # setup's saves
+    assert not (kept.data / "keep.json").exists()
+    kept.save(keep_audio_days="0")
+    kept.agree(keep_audio_days="14")
+    was = (kept.data / "keep.json").read_text()
+    assert kept.save(sounds=False)["ok"] and kept.api.save_settings({"languages": "en"})["ok"]
+    assert kept.days() == (14, 0) and (kept.data / "keep.json").read_text() == was
+
+
+def test_a_save_refused_for_another_reason_stores_no_yes(kept):
+    yes = kept.save(keep_audio_days="14")["keep"]["yes"]
+    r = kept.save(yes=yes, keep_audio_days="14", hotkey="ralt")
+    assert not r["ok"] and "needs_keep_ok" not in r
+    r = kept.save(yes=yes, keep_audio_days="14", meet_mode="nonsense")
+    assert not r["ok"] and not (kept.data / "keep.json").exists() and kept.days() == (0, 0)
+
+
+@pytest.mark.parametrize("bad", ["-1", "13", "abc", "14.5", None, True, [14], "99999999999"])
+def test_a_keep_time_the_picker_does_not_have_is_refused(kept, bad):
+    r = kept.save(keep_audio_days=bad)
+    assert not r["ok"] and "needs_keep_ok" not in r and kept.days() == (0, 0)
+    assert not kept.api.keep_preview(bad, "0")["ok"]
+
+
+def test_both_keep_times_in_one_list(kept):
+    kept.meeting("Oldest", 400)
+    kept.meeting("Old", 20)
+    r = kept.save(keep_audio_days="14", keep_transcripts_days="365")["keep"]
+    assert r["asks"] == ["audio", "transcripts"]
+    assert [x["title"] for x in r["transcripts"]] == ["Oldest"] and [x["title"] for x in r["audio"]] == ["Old"]
+    assert r["audio"][0]["bytes"] == 50 and r["transcripts"][0]["bytes"] > 50
+    kept.save(yes={**r["yes"], "transcripts": 180}, keep_audio_days="14", keep_transcripts_days="365")
+    assert kept.days() == (0, 0)  # one of the two isn't agreed to: neither is saved
+    assert kept.save(yes=r["yes"], keep_audio_days="14", keep_transcripts_days="365")["ok"]
+    assert kept.api.keep_preview("7", "365")["asks"] == ["audio"]
+    assert [x["title"] for x in kept.api.keep_preview("7", "365")["audio"]] == ["Old"]  # Oldest goes whole anyway
+
+
+def test_the_list_leaves_out_what_is_in_use(kept):
+    d = {n: kept.meeting(n, 40) for n in ("meeting", "job", "next_meeting", "queue", "later", "idle")}
+    (kept.data / "meetings.json").write_text(json.dumps(
+        {**{k: {"dir": str(d[k])} for k in ("meeting", "job", "next_meeting")}, "queue": [str(d["queue"])],
+         "later": [str(d["later"])]}))
+    assert [x["title"] for x in kept.save(keep_audio_days="14")["keep"]["audio"]] == ["idle"]
+
+
+def test_a_yes_left_over_is_forgotten_when_settings_opens_at_forever(kept):
+    kept.agree(keep_audio_days="14")
+    text = kept.cfg.read_text()
+    kept.cfg.write_text(text.replace("keep_audio_days = 14", "keep_audio_days = 0"))
+    kept.api.get_settings()
+    kept.cfg.write_text(text)
+    assert kept.api.get_settings()["keep_pending"] == ["audio"]
+
+
+def test_the_two_app_lists_are_apart(kept):
+    assert kept.save(no_voice_apps=["Signal", "msteams", "signal"]) == {"ok": True, "restarting": False}
+    v = kept.api.get_settings()["values"]
+    assert v["no_voice_apps"] == ["signal", "teams"] and v["not_call_apps"] == []
+    kept.save(not_call_apps=["slack"])
+    v = kept.api.get_settings()["values"]
+    assert v["no_voice_apps"] == ["signal", "teams"] and v["not_call_apps"] == ["slack"]
+    assert not kept.save(no_voice_apps="signal")["ok"]
+
+
+def test_the_meetings_own_voice_switch(kept):
+    from ecoscribe import sessions
+    d = kept.meeting("Call", 1)
+    page = lambda: kept.api.get_session(d.name)["session"]  # noqa: E731
+    assert page()["voices_off"] is None
+    assert kept.api.set_session_voices(d.name, False) == {"ok": True, "voices_off": "meeting"}
+    assert page()["voices_off"] == "meeting" and kept.api.get_live(d.name)["session"]["voices_off"] == "meeting"
+    assert kept.api.set_session_voices(d.name, True)["voices_off"] is None and page()["voices_off"] is None
+    kept.save(no_voice_apps=["signal"])
+    assert page()["voices_off"] == "app" and not kept.api.set_session_voices(d.name, True)["ok"]
+    kept.save(voice_memory=False)
+    assert page()["voices_off"] == "all" and not kept.api.set_session_voices(d.name, False)["ok"]
+    assert sessions.read_meta(d)["voice_memory"] is True
+
+
+def test_the_page_knows_the_audio_from_the_files(kept):
+    d = kept.meeting("Old", 20)
+    page = lambda: kept.api.get_session(d.name)["session"]  # noqa: E731
+    assert page()["audio"] is True and page()["audio_removed"] is None
+    kept.agree(keep_audio_days="14")
+    kept.sweep()
+    assert page()["audio"] is False and page()["audio_removed"][:4].isdigit()
+    other = kept.meeting("No audio", 1)
+    (other / "audio" / "mix.flac").unlink()
+    got = kept.api.get_session(other.name)["session"]
+    assert got["audio"] is False and got["audio_removed"] is None  # gone for another reason: nothing to say
+    from ecoscribe import sessions
+    sessions.write_meta(d, status="failed")
+    assert page()["audio_removed"] is None

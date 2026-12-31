@@ -71,13 +71,14 @@ def agreed(data: Path, cfg, root: Path) -> dict:
     return out
 
 
-def asks(data: Path, cfg, root: Path, new: dict) -> list[str]:
+def asks(data: Path, cfg, root: Path, new: dict, same: bool = False) -> list[str]:
     """The kinds in `new` ({kind: days}) that need a yes on their list before they are saved: the first keep time, a
-    shorter one, and any other than today's when today's was never agreed to. Forever never asks."""
+    shorter one, and any other than today's when today's was never agreed to. Forever never asks. `same`: also the ones
+    that keep today's days but have no yes for them (days typed by hand)."""
     ok, out = agreed(data, cfg, root), []
     for kind, days in new.items():
         now = config.keep_days(getattr(cfg.meetings, KINDS[kind]))
-        if days and days != now and not (kind in ok and days > now):
+        if days and (days != now or same) and not (kind in ok and days >= now):
             out.append(kind)
     return out
 

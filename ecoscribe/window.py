@@ -18,7 +18,7 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import __version__, autotags, commands, config, databox, diarize, hotkeys, export, ipc, meetings, paths, private, search, sessions, status, tomlw
+from . import __version__, autotags, commands, config, databox, diarize, hotkeys, export, ipc, keep, meetings, paths, private, search, sessions, status, tomlw
 from .languages import (ALL as ALL_LANGS, BASE as BASE_LANGS, available, fit_meeting_lang, meeting_langs, meeting_options,
                         saved_meeting_langs, valid_extra, valid_meeting_lang, valid_meeting_list)
 from .routing import LANG_NAMES
@@ -321,6 +321,8 @@ class Api:
                 "screen_names": c.text.screen_names, "read_inside_windows": c.text.read_inside_windows,  # dbae.16
                 "hold_to_talk": c.hotkey.hold_to_talk, "numpad_enter": c.hotkey.numpad_enter, "voice_memory": c.meetings.voice_memory,
                 "auto_tags": c.meetings.auto_tags,  # dictado-ng5i.1
+                "no_voice_apps": list(c.meetings.no_voice_apps),  # dictado-8db4, and the keep times in days
+                **{key: str(getattr(c.meetings, key)) for key in keep.KINDS.values()},
                 "not_call_apps": list(c.meetings.not_call_apps), "not_calls": list(c.meetings.not_calls),  # p49p.3
                 "calendar_url": c.meetings.calendar_url, "my_name": c.meetings.my_name, "debug_log": c.ui.debug_log,
                 "update_check": c.ui.update_check, "auto_update": c.ui.auto_update, "theme": c.ui.theme,
@@ -331,6 +333,7 @@ class Api:
                 "per_app_styles": c.text.per_app_styles,
                 "app_styles": _app_style_rows(c.text.app_styles),
             },
+            "keep_pending": self._keep_pending(c),  # dictado-8db4: days in the file that nobody said yes to
             "speakers_addon": diarize.addon_exe().is_file(),
             "auto_update_supported": sys.platform in ("win32", "darwin"),  # dictado-nmo: Inno Setup / the .dmg
             "voice_command_list": _voice_command_list(c.text.voice_phrases),
@@ -350,9 +353,54 @@ class Api:
                 + ([] if int(c.meetings.grace_s) in dict(MEET_ENDS)  # a value typed into config.toml stays selectable
                    else [{"value": str(int(c.meetings.grace_s)), "label": f"{int(c.meetings.grace_s)} seconds"}]),
                 "meet_langs": [{"value": v, "label": l} for v, l in meeting_options(meeting_langs(c))],  # dictado-f9wr
+                "keep_times": {key: self._keep_choices(getattr(c.meetings, key)) for key in keep.KINDS.values()},
             },
             "can_startup": self._startup.app_command() is not None,
         }
+
+    # ---------------- keep times (dictado-8db4, keep.py): the window shows the list and stores the yes, never deletes ----
+    @staticmethod
+    def _keep_choices(days: int) -> list[dict]:
+        """The picker's choices, and a number typed into config.toml so it stays selectable."""
+        more = [] if days in dict(keep.CHOICES) else [(days, "1 day" if days == 1 else f"{days} days")]
+        return [{"value": str(v), "label": label} for v, label in sorted(keep.CHOICES + more)]
+
+    def _keep_pending(self, c) -> list[str]:
+        """The keep times that are set but delete nothing, for want of a yes. A leftover yes for other days goes too."""
+        keep.settle(self._data_dir, self._config_path, wait_s=0.2)
+        ok = keep.agreed(self._data_dir, c, sessions.root_dir(c.transcribe.root))
+        return [k for k, key in keep.KINDS.items() if getattr(c.meetings, key) and k not in ok]
+
+    @staticmethod
+    def _keep_value(value, now: int) -> int:
+        """A picker's value; ValueError on anything the picker doesn't have."""
+        days = int(str(value))
+        if days != now and days not in dict(keep.CHOICES):
+            raise ValueError("keep time")
+        return days
+
+    def _keep_new(self, c, values: dict) -> dict:
+        return {k: self._keep_value(values[key], getattr(c.meetings, key)) for k, key in keep.KINDS.items() if key in values}
+
+    def _keep_list(self, c, new: dict) -> dict:
+        """What these keep times ({kind: days}) would delete now, only the kinds that need a yes. `yes` is what the page
+        sends back with the red button: exactly these days, for this recordings folder."""
+        root = sessions.root_dir(c.transcribe.root)
+        asked = keep.asks(self._data_dir, c, root, new, same=True)
+        # a meeting that goes whole isn't on the audio list, also when the transcripts' time was agreed to before
+        whole = new.get("transcripts", keep.agreed(self._data_dir, c, root).get("transcripts", 0))
+        rows = keep.due(root, new["audio"] if "audio" in asked else 0, whole, self._in_use())
+        return {"asks": asked, "days": {k: new[k] for k in asked},
+                **{k: [r for r in rows if r["kind"] == k] if k in asked else [] for k in keep.KINDS},
+                "yes": {**{k: new[k] for k in asked}, "folder": keep.folder_id(root)}}
+
+    def keep_preview(self, audio_days, transcripts_days) -> dict:
+        c = self._load()
+        try:
+            new = self._keep_new(c, {keep.KINDS["audio"]: audio_days, keep.KINDS["transcripts"]: transcripts_days})
+        except ValueError as e:
+            return {"ok": False, "error": f"invalid value: {e}"}
+        return {"ok": True, **self._keep_list(c, new)}
 
     def get_theme(self) -> dict:
         """dictado-u9h: the Appearance choice, read when the window opens."""
@@ -392,8 +440,11 @@ class Api:
         return {"ok": True, "value": k, "label": hotkeys.command_label(k, dict_key)}
 
     def save_settings(self, values: dict, from_settings: bool = False) -> dict:
-        """`from_settings`: the Settings page's own Save, which shows the meeting languages; setup's saves don't."""
+        """`from_settings`: the Settings page's own Save, which shows the meeting languages; setup's saves don't.
+        A new or shorter keep time (dictado-8db4) is refused, with its list and nothing saved, until `values` carries
+        `keep_ok`: the `yes` of that list, for exactly these days."""
         c = self._load()
+        root, keep_new, keep_yes = sessions.root_dir(c.transcribe.root), {}, []
         # dictado-f9wr: the meeting list stops following the dictation languages at the first Settings save, and
         # before any save that would drop a built-in language put in extra_languages by hand (valid_extra)
         if not saved_meeting_langs(c) and (from_settings or (
@@ -482,6 +533,9 @@ class Api:
                 c.meetings.calendar_url = url
             if "not_call_apps" in values:  # dictado-p49p.3: Never record, apps
                 c.meetings.not_call_apps = _app_list(values["not_call_apps"])
+            if "no_voice_apps" in values:  # dictado-8db4: Remember voices, not in these apps
+                c.meetings.no_voice_apps = _app_list(values["no_voice_apps"])
+            keep_new = self._keep_new(c, values)
             if "not_calls" in values:  # dictado-p49p.3: Never record, words in a browser window's title
                 c.meetings.not_calls = _word_list(values["not_calls"])
             if "my_name" in values:
@@ -510,7 +564,24 @@ class Api:
                     setattr(getattr(c, section), name, bool(values[key]))
         except ValueError as e:
             return {"ok": False, "error": f"invalid value: {e}"}
-        tomlw.save(c, self._config_path)
+        if keep_new:  # last: a save refused for another reason stores no yes
+            said = values.get("keep_ok") if isinstance(values.get("keep_ok"), dict) else {}
+            need = keep.asks(self._data_dir, c, root, keep_new, same=bool(said))
+            keep_yes = [k for k in need if said.get(k) == keep_new[k] and said.get("folder") == keep.folder_id(root)]
+            if keep_yes != need:
+                return {"ok": False, "needs_keep_ok": True, "keep": self._keep_list(c, keep_new)}
+            keep_yes += keep.agreed(self._data_dir, c, root)  # a longer time than one already agreed to
+            for k, days in keep_new.items():
+                setattr(c.meetings, keep.KINDS[k], days)
+            try:
+                with keep.locked(self._data_dir):
+                    tomlw.save(c, self._config_path)
+                    keep.write_yes(self._data_dir, c, root, [k for k in keep_yes if k in keep_new])
+            except (OSError, TimeoutError):
+                log.exception("keep times not saved")
+                return {"ok": False, "error": "Couldn't save it. Try again in a moment."}
+        else:
+            tomlw.save(c, self._config_path)
         if c.meetings.auto_tags and not was_auto_tags:  # dictado-ng5i.1: switched on, the rules tag past meetings now
             try:
                 self._autotag_catch_up(sessions.list_sessions(self._root()))
@@ -522,7 +593,8 @@ class Api:
                 self._startup.enable(cmd)
             elif not values["startup"]:
                 self._startup.disable()
-        if set(values) <= {"theme", "auto_tags"}:  # the window applies these by itself: no restart (dictado-u9h, ng5i.1)
+        # the window applies these by itself, or the ones that use them read the file: no restart (dictado-u9h, ng5i.1, 8db4)
+        if set(values) <= {"theme", "auto_tags", "no_voice_apps", "keep_ok", *keep.KINDS.values()}:
             return {"ok": True, "restarting": False}
         restarting = bool(self._signal())
         return {"ok": True, "restarting": restarting}
@@ -753,6 +825,28 @@ class Api:
             row["paused"] = True
         return row
 
+    def _page_row(self, m: dict) -> dict:
+        """A meeting's own page also says (dictado-8db4) whether there is audio, from the files on disk; when a keep time
+        removed it; and why its voices aren't remembered: "all", "app", "meeting" or None."""
+        from . import voices
+        d = Path(m["dir"])
+        row = self._row(m, self._me(), self._app_running())
+        row["audio"] = bool(keep.audio_files(d)) or os.path.islink(d / "audio")
+        gone = m.get("audio_removed")
+        row["audio_removed"] = gone if isinstance(gone, str) and not row["audio"] and m.get("status") == "done" else None
+        row["voices_off"] = voices.off_because(self._load().meetings, m)
+        return row
+
+    def set_session_voices(self, name: str, on: bool) -> dict:
+        """The meeting page's "Remember voices from this meeting" (dictado-8db4). The main switch and the app's list win
+        over it, so it can't be pressed while one of them is off."""
+        from . import voices
+        d = self._session(name)
+        if voices.off_because(self._load().meetings, sessions.read_meta(d)) in ("all", "app"):
+            return {"ok": False, "error": "It's off in Settings › Meetings."}
+        m = sessions.write_meta(d, voice_memory=bool(on))
+        return {"ok": True, "voices_off": voices.off_because(self._load().meetings, m)}
+
     def list_sessions(self, query: str = "", tag: str = "") -> dict:
         """The search box finds a title, a tag or anything said in the call, accents and case ignored (dictado-8h8).
         `tag` keeps the meetings with that tag (case ignored); `tags` is every tag in use with its count (dictado-4vms)."""
@@ -915,7 +1009,7 @@ class Api:
             summ = json.loads((d / JSON).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        return {"session": self._row(m, self._me(), self._app_running()), "segments": export.turns(segs),  # read in turns, like the .md
+        return {"session": self._page_row(m), "segments": export.turns(segs),  # read in turns, like the .md
                 "notes": export.read_notes(d), "summary": summ, "autotag": self._autotag_suggestion(m),
                 "exports": [p.name for p in d.glob("transcript.*") if p.suffix in (".txt", ".md", ".srt")],
                 "live_only": live_only}
@@ -969,7 +1063,7 @@ class Api:
             pass
         m = sessions.read_meta(d)
         m["dir"] = str(d)
-        return {"lines": lines, "next": int(since) + len(lines), "session": self._row(m, self._me(), self._app_running()),
+        return {"lines": lines, "next": int(since) + len(lines), "session": self._page_row(m),
                 "notes": export.read_notes(d), "autotag": self._autotag_suggestion(m)}
 
     # ---------------- Google Calendar (dictado-k19) ----------------
@@ -1157,13 +1251,16 @@ class Api:
         sessions.rename(self._session(name), title)
         return {"ok": True}
 
+    def _in_use(self) -> set[str]:
+        """The meetings the background app works on or has waiting, by folder name."""
+        st = meetings.read_state(self._data_dir)
+        return {Path(x["dir"]).name for x in (st.get(k) for k in ("meeting", "job", "next_meeting")) if x} | {
+            Path(q).name for k in ("queue", "later") for q in st.get(k) or []}
+
     def _busy(self, d: Path, speakers: bool = False) -> bool:
         """Recording, transcribing or queued (or, with speakers, the speakers pass that rewrites transcript.json)."""
-        st = meetings.read_state(self._data_dir)
-        busy = {Path(x["dir"]).name for x in (st.get(k) for k in ("meeting", "job", "next_meeting")) if x}
-        busy |= {Path(q).name for q in st.get("queue", [])}
         m = sessions.read_meta(d)
-        return (d.name in busy or m.get("status") in meetings.ACTIVE
+        return (d.name in self._in_use() or m.get("status") in meetings.ACTIVE
                 or (speakers and m.get("speakers") in ("pending", "running")))
 
     def delete_session(self, name: str) -> dict:
