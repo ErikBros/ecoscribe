@@ -12,6 +12,10 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent.parent
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+_LIST, _MEETING = "page=ajustes&sec=meetings&keep=list", "page=reuniones/2026-10-05_0915_planering"
+KEEP_SHOTS = {"ajustes-guardar-lista": _LIST, "ajustes-guardar-lista-larga": f"{_LIST}&old=many", "ajustes-guardar-lista-vacia": f"{_LIST}&old=0",
+              "reunion-voces": f"{_MEETING}&more=1", "reunion-voces-apagadas": f"{_MEETING}&more=1&voices=app",
+              "reunion-sin-audio": f"{_MEETING}&audio=deleted"}
 SHOTS = {
     "inicio": "page=inicio", "historial": "page=historial", "historial-largo": "page=historial&longdict=1", "ajustes": "page=ajustes",
     "bienvenida": "page=bienvenida&welcome=1",
@@ -98,6 +102,8 @@ SHOTS = {
     # tagging from the list (dictado-ng5i.2): Client call's tag box open with text, + Tag shown on the row above as on hover
     "reuniones-fila-abierta": "page=reuniones&rowtag=2026-10-04_1600_kund",
     "reuniones-fila-abierta-oscuro": "page=reuniones&rowtag=2026-10-04_1600_kund&theme=dark",
+    # keep times (dictado-8db4): the list with both kinds, a long one, nothing old yet; the meeting page's voices switch and deleted audio
+    **{f"{k}{o}": q + t for o, t in (("", ""), ("-oscuro", "&theme=dark")) for k, q in KEEP_SHOTS.items()},
     "historial-sin-texto": "page=historial&failed=1",  # dictado-las5: a dictation that gave no text, with its Retry
     "historial-editar": "page=historial&hedit=1", "historial-aprender": "page=historial&learn=1",
     "insights": "page=insights&insights=1",
@@ -108,7 +114,9 @@ SHOTS = {
        ("ajustes-cambios", "page=ajustes&dirty=1"), ("ajustes-comandos", "page=ajustes&vc=1"),
        ("ajustes-idiomas", "page=ajustes&sec=words"))},
 }
-TALL = {"inicio-largo": "page=inicio", "ajustes-largo": "page=ajustes&dirty=1", "ajustes-frases": "page=ajustes&sc=1", "insights-largo": "page=insights&insights=1",
+TALL = {"ajustes-reuniones-siempre-largo": "page=ajustes&sec=meetings&keep=0&never=0",  # both keep times Forever, no app picked (dictado-8db4)
+        "ajustes-reuniones-sin-si-largo": "page=ajustes&sec=meetings&keep=pending", "ajustes-reuniones-largo-oscuro": "page=ajustes&sec=meetings&theme=dark",
+        "inicio-largo": "page=inicio", "ajustes-largo": "page=ajustes&dirty=1", "ajustes-frases": "page=ajustes&sc=1", "insights-largo": "page=insights&insights=1",
         "insights-largo-oscuro": "page=insights&insights=1&theme=dark", "ajustes-largo-mac": "page=ajustes&mac=1",
         # each Settings tab, whole (dictado-o955); the old Speech models and Help tabs open General
         "ajustes-dictado-largo": "page=ajustes&sec=dictation", "ajustes-palabras-largo": "page=ajustes&sec=words",

@@ -168,6 +168,7 @@
         </header>
         <input class="r-title" id="r-d-title" aria-label="Title" maxlength="120">
         <div class="muted small r-d-meta" id="r-d-meta"></div>
+        <div class="muted small r-d-gone" id="r-d-gone" hidden></div>  <!-- a keep time deleted the audio (dictado-8db4) -->
         <div class="r-d-tags" id="r-d-tags" role="group" aria-label="Tags">  <!-- dictado-4vms: the meeting's own labels -->
           <span class="r-d-taglist" id="r-d-taglist"></span>
           <input class="vc-add r-tag-add" id="r-tag-add" list="r-tag-known" placeholder="Add tag" maxlength="40" autocomplete="off" spellcheck="false"
@@ -212,12 +213,14 @@
               <button type="button" class="menu-item" id="r-email" title="A draft in your mail program, to the people in the calendar invite. You read it and press Send. No invite: Google Calendar opens on that day, for the event's Email guests button.">Email participants <span>a draft in your mail program</span></button>
             </div></details>
           <details class="menu"><summary class="btn btn-ghost btn-sm" aria-label="More: download, open folder, delete">···</summary>
-            <div class="menu-pop menu-right">
+            <div class="menu-pop">
               <span class="menu-label">Download</span>
               <button type="button" class="menu-item" data-fmt="txt">Text (.txt)</button>
               <button type="button" class="menu-item" data-fmt="md">Markdown (.md)</button>
               <button type="button" class="menu-item" data-fmt="srt">Subtitles (.srt)</button>
               <button type="button" class="menu-item" id="r-folder">Open folder</button>
+              <button type="button" class="menu-item menu-check" id="r-voices" role="checkbox" aria-checked="true"><b class="menu-text">Remember voices from this meeting</b>
+                <span id="r-voices-why" hidden></span><svg class="menu-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
               <button type="button" class="menu-item danger" id="r-delete">Delete</button>
             </div></details>
         </div>
@@ -569,8 +572,25 @@
           <label class="row toggle-row"><span class="row-text"><span class="row-label">Remember voices</span>
             <span class="muted small" id="voices-help">Name a speaker once and later calls know that voice. Kept on this PC only.</span></span>
             <input type="checkbox" class="switch" name="voice_memory" id="f-voice-memory"></label>
+          <div class="row"><span class="row-text"><span class="row-label" id="nv-apps-label">Not in these apps</span>  <!-- dictado-8db4 -->
+            <span class="muted small">No voice is saved or recognised in their calls. Known voices stay.</span>
+            <span class="nr-chips" id="nv-apps" aria-labelledby="nv-apps-label"></span>
+            <span class="muted small" id="nv-apps-empty">None. Voices are remembered in every app.</span></span>
+            <select id="nv-app-add" aria-label="Add an app where voices aren't remembered"></select></div>
           <div class="row" id="voices-row" hidden><span class="muted small" id="voices-known"></span>
             <button type="button" class="btn btn-ghost btn-sm danger" id="voices-forget">Forget all voices</button></div>
+        </div>
+
+        <div class="card group" data-sec="meetings" id="keep" data-card="keep">  <!-- dictado-8db4 -->
+          <div class="group-head"><h3>How long meetings are kept</h3><p class="muted">For meetings and the files you add. You see a list and say yes before anything is deleted.</p></div>
+          <label class="row"><span class="row-text"><span class="row-label">Keep audio for</span>
+            <span class="muted small">Then only the audio goes. Transcript and notes stay.</span></span>
+            <select name="keep_audio_days" id="f-keep-audio"></select></label>
+          <label class="row"><span class="row-text"><span class="row-label">Keep transcripts for</span>
+            <span class="muted small">Then the whole meeting goes, notes and audio too.</span></span>
+            <select name="keep_transcripts_days" id="f-keep-transcripts"></select></label>
+          <div class="row" id="keep-pending" hidden><span class="muted small" id="keep-pending-text"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="keep-see">See the list</button></div>
         </div>
 
         <div class="card group" data-sec="meetings">
@@ -787,6 +807,20 @@
   </div>
 </div>
 
+<!-- dictado-8db4: what a keep time deletes now, and the yes it needs. Escape and a click outside mean Keep them -->
+<div class="upd-ask" id="keep-ask" role="dialog" aria-modal="true" aria-labelledby="keep-ask-title" aria-describedby="keep-ask-sub keep-ask-after" hidden>
+  <div class="upd-ask-box keep-ask-box">
+    <svg class="upd-ask-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 10.5v5.5M13.5 10.5v5.5"/></svg>
+    <h2 id="keep-ask-title"></h2>
+    <p class="upd-ask-sub" id="keep-ask-sub"></p>
+    <div class="keep-ask-list" id="keep-ask-list" role="group" aria-label="What goes now" tabindex="0"></div>
+    <p class="upd-ask-sub" id="keep-ask-after"></p>
+    <div class="upd-ask-btns">
+      <button type="button" class="btn btn-ghost" id="keep-ask-no">Keep them</button>
+      <button type="button" class="btn" id="keep-ask-yes"></button>
+    </div>
+  </div>
+</div>
 <!-- dictado-9zeo.1: a new version is downloaded: install it now? Over any page; Later leaves Install now on Home -->
 <div class="upd-ask" id="upd-ask" role="dialog" aria-modal="true" aria-labelledby="upd-ask-title" aria-describedby="upd-ask-sub" hidden>
   <div class="upd-ask-box">

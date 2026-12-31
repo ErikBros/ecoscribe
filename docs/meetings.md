@@ -98,7 +98,8 @@ A box says **Transcript ready** (Open). Open the meeting from the Meetings tab:
   itself. No Slack app: Slack opens in the browser.
 - **···:** download as Text (.txt), Markdown (.md) or Subtitles (.srt), **Open folder**, **Delete**. Downloads go to
   your Downloads folder (Settings > Meetings > Downloads go to; **Use Downloads** resets it). The file is shown
-  selected in its folder.
+  selected in its folder. **Remember voices from this meeting** is in this menu too (see
+  [Who said what](#who-said-what-speaker-add-on)).
 - **Rename:** click the title and type.
 - **Replace list on a saved meeting:** when your [Replace](dictation.md#getting-names-and-words-right) list would
   change something, the meeting page says how many places match and which words. **Apply** rewrites the transcript
@@ -115,7 +116,44 @@ one-to-one call it stays "Others". The speakers pass runs during the call when t
 card's memory, on a Mac 6 GB of free memory), otherwise after it.
 
 **Remember voices** (on by default): once you've named a speaker, Ecoscribe recognises that voice in later calls and
-names them by itself. Voices are kept on your computer only; **Forget all voices** deletes them.
+names them by itself. Voices are kept on your computer only; **Forget all voices** deletes them. You can also turn it
+off for a part of your calls:
+
+- **For an app:** Settings > Meetings > Remember voices > **Not in these apps**. Pick one under **Add an app**; × on a
+  chip takes it off again, then **Save**. This list and Never record don't affect each other.
+- **For one meeting:** **···** on its page > **Remember voices from this meeting**. It can't be pressed while the main
+  switch or the app's list has it off, and says so.
+
+In those calls the speakers are still told apart and you can still name them, but no voice is saved and none is
+recognised. Voices Ecoscribe already knows stay; only **Forget all voices** deletes them.
+
+## How long meetings are kept
+
+Ecoscribe keeps everything until you delete it. To have old meetings go by themselves, set a keep time in **Settings >
+Meetings > How long meetings are kept**. There are two, each *Forever* until you change it, or 7, 14, 30, 90 or 180 days
+or 1 year:
+
+- **Keep audio for:** when a meeting or a file is older than this, its audio is deleted. The transcript, your notes, the
+  summary, tags and names stay, and the meeting's page says when the audio went.
+- **Keep transcripts for:** when a meeting or a file is older than this, all of it is deleted: transcript, notes and audio,
+  the same as **Delete** on its page.
+
+**You see a list first.** When you save a new or shorter keep time, a pop-up lists what it would delete now, with
+title, date and size, and how many there are. Nothing is deleted, and the setting isn't saved, until you press the red
+button. **Keep them**, Escape or a click outside puts the setting back. With nothing that old yet it asks once all the
+same: **Turn it on** or **Not now**. After your yes, those go within a few minutes and later ones go by themselves as
+they get old enough, while Ecoscribe runs. It can't be undone. A longer keep time doesn't ask, and *Forever* stops it;
+turning it on again asks again.
+
+**Never deleted by a keep time:**
+
+- a meeting that is recording, being saved, waiting in the queue, or having its speakers or its summary worked out;
+- the audio of a meeting that has no transcript, such as one that failed: the audio is its only copy;
+- a meeting whose date Ecoscribe can't read;
+- dictations (they have [their own rule](dictation.md)), the voices Ecoscribe knows, and files you downloaded to another folder.
+
+If the days are set but nobody has said yes to the list (typed into `config.toml` by hand, or after choosing another
+recordings folder), nothing is deleted: the card says so and **See the list** opens it.
 
 ## Meeting names from your calendar
 

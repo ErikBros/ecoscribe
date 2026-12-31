@@ -34,6 +34,8 @@ Paths are under `ecoscribe/` unless they say otherwise.
   meeting worker, recording to FLAC.
 - `transcribe.py`, `sessions.py`, `speakers.py`, `diarize.py`, `voices.py`: a session folder in, a transcript out,
   with Me / Others and optional speaker names.
+- `keep.py`: how long finished meetings keep their audio and transcript, off until the user picks a time and says yes to
+  the list; only the background app deletes, through `meetings.Controller`.
 - `search.py`, `meaning.py`, `export.py`, `summary.py`, `todos.py`, `insights.py`, `coach.py`: what the window does
   with finished transcripts and dictations.
 - `mcp_server.py`, `claude_link.py`: the read-only MCP server for Claude and its hookup (note 0003). `databox.py`:
@@ -73,6 +75,7 @@ Each one is written as something that never happens. The test or note that holds
 - No module but `window.py` imports pywebview: the window stays its own process. [`tests/test_structure.py`]
 - `paths.py` imports nothing else from the app, so anything can ask where files live. [`tests/test_structure.py`]
 - `text.py` never calls Claude: the built-in cleanup is rules only and needs no network. [`tests/test_structure.py`]
+- A keep time never deletes anything without a yes for exactly those days, nor a meeting in use. [`tests/test_keep.py`]
 - No audio or recording ever leaves the computer; speech models run locally. [note 0002]
 - The MCP server never changes a meeting. [`tests/test_mcp.py`, note 0003]
 - A ticket file, a dictation or meeting text never lands in this repo. [`tests/test_repo_hygiene.py`,

@@ -891,3 +891,170 @@ def test_discard_meeting_keeps_the_queue_as_it_was(tmp_path):
     assert c.state()["queue"] == [str(a)] and a.exists()
     c.poll()  # the job runs again, as after any meeting
     assert c.state()["job"]["dir"] == str(a) and not d.exists()
+
+
+# ---------- dictado-8db4: the keep times, through the controller ----------
+class Clock:
+    def __init__(self):
+        from datetime import datetime
+        self.t = datetime(2026, 6, 15, 12, 0).timestamp()
+
+    def __call__(self):
+        return self.t
+
+
+def old_call(tmp_path, name, days=400, **meta):
+    from datetime import datetime, timedelta
+    d = sessions.create(name, "en", "meeting", tmp_path / "tr", now=datetime(2026, 6, 15, 12, 0) - timedelta(days=days))
+    for f in ("mic", "system", "mix"):
+        (d / "audio" / f"{f}.flac").write_bytes(b"x")
+    (d / "transcript.json").write_text('{"segments": [{"t0": 0, "t1": 1, "text": "invented words", "speaker": "Me"}]}',
+                                       encoding="utf-8")
+    sessions.write_meta(d, **{"status": "done", **meta})
+    return d
+
+
+def keeping(tmp_path, clock, audio=0, transcripts=0):
+    """The settings file with keep times and the yes for them, and the app's sweeper."""
+    from ecoscribe import keep, tomlw
+    cfg, path = c_cfg(tmp_path), tmp_path / "config.toml"
+    cfg.meetings.keep_audio_days, cfg.meetings.keep_transcripts_days = audio, transcripts
+    tomlw.save(cfg, path)
+    (tmp_path / "data").mkdir(exist_ok=True)
+    keep.write_yes(tmp_path / "data", cfg, tmp_path / "tr", list(keep.KINDS))
+    return keep.Sweeper(tmp_path / "data", path, tmp_path / "tr", clock=clock)
+
+
+def swept(c, sweeper, clock, **kw):
+    n = sweeper.runs
+    clock.t += 3601
+    for _ in range(300):
+        c.sweep(sweeper, **kw)
+        if sweeper.runs > n:
+            return sweeper.last
+    raise AssertionError("the sweep never finished")
+
+
+def all_files(d):
+    return sorted(p.name for p in d.rglob("*") if p.is_file())
+
+
+def test_a_sweep_leaves_everything_in_use_alone(tmp_path):
+    """The recording, waiting, saving, running, queued and put-off ones, whatever their meta says, next to an idle old
+    call that does go."""
+    clock = Clock()
+    sweeper = keeping(tmp_path, clock, audio=7, transcripts=30)
+    c, _, _, _ = make(tmp_path, clock=clock, speakers=True)
+    used = {n: old_call(tmp_path, n) for n in ("recording", "waiting", "job", "queued", "later")}
+    proc = FakeProc([])
+    c.meeting = {"dir": used["recording"], "app": None, "lang": "en", "started": None, "proc": proc, "stopping": False}
+    c.next_meeting = {"dir": used["waiting"], "app": None, "lang": "en"}
+    c.job = {"dir": used["job"], "proc": proc, "kind": "speakers"}
+    c.queue, c.later = [used["queued"]], [used["later"]]
+    control, was = old_call(tmp_path, "control"), {n: all_files(d) for n, d in used.items()}
+    assert swept(c, sweeper, clock)["meetings"] == 1
+    assert not control.exists() and {n: all_files(d) for n, d in used.items()} == was
+    c.meeting["stopping"] = True  # saving
+    swept(c, sweeper, clock)
+    assert all_files(used["recording"]) == was["recording"]
+    c.meeting = c.next_meeting = c.job = None
+    c.queue, c.later = [], []
+    assert swept(c, sweeper, clock)["meetings"] == 5  # idle again: all of them were due
+
+
+def test_a_sweep_leaves_the_summary_and_search_workers_calls_alone(tmp_path):
+    from ecoscribe import meaning
+    from tests.test_meaning import FakeEmbedder
+    clock = Clock()
+    sweeper = keeping(tmp_path, clock, transcripts=30)
+    c, _, _, _ = make(tmp_path, clock=clock)
+    indexed = old_call(tmp_path, "indexed")
+    idx = meaning.Index(tmp_path / "tr")
+    idx.refresh(FakeEmbedder())
+    idx.close()
+    summarized, unread = old_call(tmp_path, "summarized"), old_call(tmp_path, "unread")
+    ms = meaning.Sweeper(Config(), tmp_path / "tr", None)
+    assert ms.reading() == set()  # no worker runs
+    ms.proc = FakeProc([])
+    assert ms.reading() == {summarized.name, unread.name}
+    swept(c, sweeper, clock, also=[summarized], reading=ms.reading)
+    assert not indexed.exists() and summarized.exists() and unread.exists()
+    (tmp_path / "tr" / meaning.FILE).write_bytes(b"not an index")
+    assert ms.reading() is None
+    ms.proc.rc = 0
+    swept(c, sweeper, clock, also=[summarized], reading=ms.reading)
+    assert summarized.exists() and not unread.exists()
+
+
+def test_no_sweep_once_the_app_quits(tmp_path):
+    clock = Clock()
+    sweeper = keeping(tmp_path, clock, audio=7)
+    c, _, _, _ = make(tmp_path, clock=clock)
+    d = old_call(tmp_path, "old")
+    c.shutdown(sleep=lambda s: None)
+    clock.t += 7200
+    c.sweep(sweeper)
+    assert len(all_files(d)) == 5 and sweeper.runs == 0
+
+
+def test_a_broken_sweep_never_stops_the_poll(tmp_path, caplog):
+    c, _, _, _ = make(tmp_path)
+
+    class Broken:
+        def tick(self, busy, reading):
+            raise RuntimeError("no")
+    c.sweep(Broken())
+    assert "keep times" in caplog.text
+
+
+def test_two_hundred_due_meetings_never_hold_up_the_poll(tmp_path):
+    import time
+    clock = Clock()
+    sweeper = keeping(tmp_path, clock, audio=7, transcripts=390)
+    c, _, _, _ = make(tmp_path, clock=clock)
+    for i in range(200):
+        old_call(tmp_path, f"call {i}", days=400 if i % 2 else 30)
+    clock.t += 3601
+    longest = 0.0
+    while not sweeper.runs:
+        t = time.perf_counter()
+        c.sweep(sweeper)
+        longest = max(longest, time.perf_counter() - t)
+    assert sweeper.last == {"looked": 200, "audio": 100, "meetings": 100, "failed": 0}
+    assert longest < 0.2
+
+
+def test_the_background_app_runs_the_keep_times_in_its_poll(tmp_path, monkeypatch):
+    """The real wiring in __main__: without the sweep in the poll the audio would stay for ever."""
+    import sys
+    import types
+
+    from ecoscribe import __main__ as main
+    from ecoscribe import commands, keep, meetings as m
+    clock = Clock()
+    keeping(tmp_path, clock, audio=14)
+    d, fresh = old_call(tmp_path, "old", days=15), old_call(tmp_path, "fresh", days=3)
+    side = "macos" if sys.platform == "darwin" else "linux" if sys.platform.startswith("linux") else "windows"
+    shell = types.ModuleType("shell")
+    shell.PromptWindow = lambda *a: None
+    monkeypatch.setitem(sys.modules, f"ecoscribe.platform.{side}.shell", shell)
+    monkeypatch.setattr(commands, "Watcher", lambda *a: SimpleNamespace(start=lambda: None))
+    monkeypatch.setattr(m, "Controller", lambda data, cfg, real=m.Controller: real(
+        data, cfg, spawn=Spawner(), stop_event=Event(), attach=lambda pid: None, speakers_ok=lambda: False,
+        idle=lambda: 0.0, gpu_taken=lambda pids=(): None))
+    monkeypatch.setattr(keep, "Sweeper", lambda *a, real=keep.Sweeper: real(*a, clock=clock))
+    polls = []
+    ui = SimpleNamespace(overlay=None, prompt=lambda *a: None, flash=lambda *a: None, set_meeting=lambda *a: None)
+    root = SimpleNamespace(after=lambda ms, fn: polls.append(fn))
+    cfg = c_cfg(tmp_path)
+    cfg.meetings.mode = "off"
+    main._start_meetings(cfg, tmp_path / "data", ui, root, main_log(), config_path=tmp_path / "config.toml")
+    for _ in range(120):  # two minutes of polls
+        clock.t += 1
+        polls.pop()()
+    assert all_files(d) == ["meta.json", "transcript.json"] and len(all_files(fresh)) == 5
+
+
+def main_log():
+    import logging
+    return logging.getLogger("test")

@@ -98,3 +98,126 @@ def test_naming_a_speaker_teaches_the_memory(tmp_path):
     assert voices.names(tmp_path / "data" / "voices.json") == ["Ana"]
     assert api.voices_info() == {"count": 1, "names": ["Ana"], "on": True}
     assert api.forget_voices()["ok"] and api.voices_info()["count"] == 0
+
+
+# ---------- dictado-8db4: voices switched off for an app, or for one meeting ----------
+class Pc:
+    """A temporary data folder, the real `diarize.main` with a pretend add-on, and the window's API."""
+
+    def __init__(self, tmp_path, monkeypatch, **meetings):
+        from ecoscribe import config, winutil
+        from ecoscribe.window import Api
+        self.tmp, self.mp, self.data = tmp_path, monkeypatch, tmp_path / "data"
+        self.data.mkdir(exist_ok=True)
+        monkeypatch.setenv("ECOSCRIBE_DATA_DIR", str(self.data))
+        monkeypatch.setattr(winutil, "setup_logging", lambda *a, **k: None)
+        from ecoscribe import paths
+        monkeypatch.setattr(paths, "data_dir", lambda: self.data)
+        monkeypatch.setattr(paths, "config_path", lambda: self.data / "config.toml")
+        self.cfg = config.Config()
+        self.cfg.transcribe.root = str(tmp_path / "t")
+        self.set(**meetings)
+        self.shared = self.data / "voices.json"
+        self.api = Api(data_dir=self.data, config_path=self.data / "config.toml", signal_reload=lambda: True)
+
+    def set(self, **meetings):
+        from ecoscribe import tomlw
+        for k, v in meetings.items():
+            setattr(self.cfg.meetings, k, v)
+        tomlw.save(self.cfg, self.data / "config.toml")
+
+    def call(self, app=None, emb=None, **meta):
+        """A finished call of two other voices, its speakers told apart by the real pass."""
+        d, addon = call(self.tmp, TURNS, SEGS, emb or {"SPEAKER_00": NEW, "SPEAKER_01": ANA})
+        sessions.write_meta(d, **({"app": app} if app else {}), **meta)
+        self.mp.setattr(diarize, "_run_addon", addon)
+        assert diarize.main(str(d)) == 0
+        return d
+
+
+def no_voice_files(d):
+    return not (d / "voices.json").exists() and not list(d.glob("*.voices.json"))
+
+
+def test_no_voice_is_saved_from_an_app_on_the_list(tmp_path, monkeypatch):
+    pc = Pc(tmp_path, monkeypatch, no_voice_apps=["signal"])
+    d = pc.call("signal")
+    m = sessions.read_meta(d)
+    assert m["speakers"] == "done" and m["speakers_n"] == 3  # still told apart
+    assert no_voice_files(d)
+    assert pc.api.rename_speaker(d.name, "Speaker 2", "Ana")["names"] == {"Speaker 2": "Ana"}  # names the lines
+    assert not pc.shared.exists()
+    other = pc.call("slack")  # another app still learns
+    assert (other / "voices.json").exists()
+    pc.api.rename_speaker(other.name, "Speaker 2", "Ana")
+    assert voices.names(pc.shared) == ["Ana"]
+
+
+def test_no_voice_is_recognised_from_an_app_on_the_list(tmp_path, monkeypatch):
+    pc = Pc(tmp_path, monkeypatch, no_voice_apps=["teams"])
+    voices.learn(pc.shared, "Ana", ANA)
+    m = sessions.read_meta(pc.call("ms-teams"))  # the detector's name for the same app
+    assert not m.get("speaker_names") and not m.get("speakers_recognised")
+    assert sessions.read_meta(pc.call("slack"))["speaker_names"] == {"Speaker 2": "Ana"}
+    assert sessions.read_meta(pc.call())["speaker_names"] == {"Speaker 2": "Ana"}  # no app known: the list can't match
+
+
+def test_an_older_call_teaches_nothing_once_its_app_is_off(tmp_path, monkeypatch):
+    pc = Pc(tmp_path, monkeypatch)
+    d = pc.call("signal")
+    assert (d / "voices.json").exists()  # from before the switch
+    pc.set(no_voice_apps=["signal"])
+    assert pc.api.rename_speaker(d.name, "Speaker 2", "Ana")["ok"]
+    assert not pc.shared.exists()
+
+
+def test_one_meeting_switched_off(tmp_path, monkeypatch):
+    pc = Pc(tmp_path, monkeypatch)
+    voices.learn(pc.shared, "Ana", ANA)
+    was = pc.shared.read_bytes()
+    d = pc.call("slack", voice_memory=False)
+    assert no_voice_files(d) and not sessions.read_meta(d).get("speaker_names")
+    pc.api.rename_speaker(d.name, "Speaker 1", "Tom")
+    assert pc.shared.read_bytes() == was
+
+
+def test_switched_off_while_the_pass_runs(tmp_path, monkeypatch):
+    """The switch counts when the voices would be saved, not when the pass began."""
+    Pc(tmp_path, monkeypatch)
+    d, addon = call(tmp_path, TURNS, SEGS, {"SPEAKER_00": NEW, "SPEAKER_01": ANA})
+
+    def slow(audio, out):
+        sessions.write_meta(d, voice_memory=False)
+        return addon(audio, out)
+    monkeypatch.setattr(diarize, "_run_addon", slow)
+    assert diarize.main(str(d)) == 0 and no_voice_files(d)
+
+
+def test_a_failed_pass_leaves_no_voice_of_a_switched_off_call(tmp_path, monkeypatch):
+    Pc(tmp_path, monkeypatch, no_voice_apps=["signal"])
+    d, addon = call(tmp_path, TURNS, SEGS, {"SPEAKER_00": NEW})
+    sessions.write_meta(d, app="signal")
+    monkeypatch.setattr(diarize, "_run_addon", lambda a, o: addon(a, o) or 7)
+    assert diarize.main(str(d)) == 1 and no_voice_files(d)
+
+
+def test_remembered_voices_stay(tmp_path, monkeypatch):
+    pc = Pc(tmp_path, monkeypatch)
+    voices.learn(pc.shared, "Ana", ANA)
+    was = pc.shared.read_bytes()
+    pc.set(no_voice_apps=["signal"])
+    d = pc.call("signal")
+    pc.api.rename_speaker(d.name, "Speaker 1", "Tom")
+    pc.set(voice_memory=False)
+    pc.api.rename_speaker(pc.call("slack").name, "Speaker 1", "Tom")
+    assert pc.shared.read_bytes() == was
+
+
+def test_which_switch_wins():
+    from ecoscribe.config import MeetingsCfg
+    on = MeetingsCfg(no_voice_apps=["signal"])
+    assert voices.on_for(on, {"app": "slack"}) and voices.on_for(on, {})
+    assert voices.off_because(on, {"app": "signal", "voice_memory": True}) == "app"  # the list over the meeting's own
+    assert voices.off_because(on, {"app": "slack", "voice_memory": False}) == "meeting"
+    off = MeetingsCfg(voice_memory=False, no_voice_apps=["signal"])
+    assert voices.off_because(off, {"app": "signal", "voice_memory": True}) == "all"  # the main switch over everything

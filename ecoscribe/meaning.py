@@ -150,6 +150,17 @@ def passages(segments: list[dict]) -> list[dict]:
     return out
 
 
+def transcripts(root: Path) -> dict[str, float]:
+    """{folder name: when its transcript was written} for every call that has one."""
+    root, now = Path(root), {}
+    for d in (p for p in root.iterdir() if p.is_dir()) if root.is_dir() else ():
+        try:
+            now[d.name] = (d / "transcript.json").stat().st_mtime
+        except OSError:
+            continue
+    return now
+
+
 class Index:
     """Passages and their vectors in .meaning.sqlite next to the transcripts; only a cache of them."""
 
@@ -179,13 +190,7 @@ class Index:
         return con
 
     def _now(self) -> dict[str, float]:
-        now = {}
-        for d in (p for p in self.root.iterdir() if p.is_dir()) if self.root.is_dir() else ():
-            try:
-                now[d.name] = (d / "transcript.json").stat().st_mtime
-            except OSError:
-                continue
-        return now
+        return transcripts(self.root)
 
     def stale(self) -> list[str]:
         """Sessions whose transcript is new or changed since they were indexed (newest first)."""
@@ -294,6 +299,21 @@ class Sweeper:
     def __init__(self, cfg, root: Path, spawn, clock=time.time):
         self.cfg, self.root, self.spawn, self.clock = cfg, Path(root), spawn, clock
         self.proc, self._at = None, 0.0
+
+    def reading(self) -> set[str] | None:
+        """The calls the running index worker still has to read, by folder name: a keep time leaves them alone
+        (dictado-8db4). None when that can't be told right now. Only looks at the index, never changes or rebuilds it."""
+        if self.proc is None or self.proc.poll() is not None:
+            return set()
+        try:
+            con = sqlite3.connect(f"{(self.root / FILE).absolute().as_uri()}?mode=ro", uri=True, timeout=0.05)
+            try:
+                seen = {sid: (m, model) for sid, m, model in con.execute("SELECT id, mtime, model FROM seen")}
+            finally:
+                con.close()
+            return {sid for sid, m in transcripts(self.root).items() if seen.get(sid) != (m, REVISION)}
+        except (sqlite3.Error, OSError):  # no index yet, or the worker is writing to it
+            return None
 
     def tick(self, busy: set | None = None) -> bool:
         if self.proc is not None:

@@ -152,3 +152,34 @@ def test_never_apps_have_one_name_each(tmp_path):
 def test_settings_save_keeps_one_name_per_app():
     from ecoscribe import window
     assert window._app_list(["msteams", "teams", "Zoom"]) == ["teams", "zoom"]
+
+
+# ---------- dictado-8db4: keep times, and the apps whose voices aren't remembered ----------
+def test_keep_times_are_forever_for_a_new_and_an_older_config(tmp_path):
+    p = tmp_path / "c.toml"
+    p.write_text('[meetings]\nmode = "prompt"\n', encoding="utf-8")
+    for c in (config.load(None), config.load(p)):
+        assert (c.meetings.keep_audio_days, c.meetings.keep_transcripts_days, c.meetings.no_voice_apps) == (0, 0, [])
+
+
+@pytest.mark.parametrize("raw", ['"14"', "true", "14.5", "-3", "0", "99999999999", '[14]', "14.0"])
+def test_a_keep_time_that_is_not_a_number_of_days_is_forever(tmp_path, raw):
+    p = tmp_path / "c.toml"
+    p.write_text(f"[meetings]\nkeep_audio_days = {raw}\nkeep_transcripts_days = {raw}\n", encoding="utf-8")
+    m = config.load(p).meetings
+    assert m.keep_audio_days == 0 and m.keep_transcripts_days == 0
+
+
+def test_keep_times_and_the_no_voice_list_round_trip(tmp_path):
+    p = tmp_path / "c.toml"
+    _saved(p, keep_audio_days=14, keep_transcripts_days=365, no_voice_apps=["msteams", " Signal ", "teams"])
+    m = config.load(p).meetings
+    assert (m.keep_audio_days, m.keep_transcripts_days, m.no_voice_apps) == (14, 365, ["teams", "signal"])
+
+
+def test_the_never_button_leaves_the_no_voice_list(tmp_path):
+    p = tmp_path / "c.toml"
+    _saved(p, no_voice_apps=["slack"])
+    config.add_never_app(p, "signal")
+    m = config.load(p).meetings
+    assert m.not_call_apps == ["signal"] and m.no_voice_apps == ["slack"]

@@ -91,7 +91,8 @@ def meeting_titles(*roots) -> set[str]:
             try:
                 meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
                 found |= {str(meta.get("title") or ""), str((meta.get("calendar") or {}).get("title") or "")}
-            except (OSError, ValueError, AttributeError):
+                found |= {s for f in meta.get("audio_files") or [] if (s := Path(str(f)).stem) not in _OWN_AUDIO}  # keep.py
+            except (OSError, ValueError, AttributeError, TypeError):
                 pass
             try:
                 found |= {f.stem for f in (d / "audio").iterdir() if f.stem not in _OWN_AUDIO}

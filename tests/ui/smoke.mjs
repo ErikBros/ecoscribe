@@ -1549,6 +1549,221 @@ async function load(query) {
   for (let i = 0; i < 40 && none.doc.querySelector("#nr-apps-empty").hidden; i++) await sleep(25);
   check(!none.doc.querySelector("#nr-apps-empty").hidden && !none.doc.querySelector("#nr-words .vc-chip"), "an empty list says None");
 }
+{ // Settings > Meetings > How long meetings are kept (dictado-8db4): two pickers, Forever unless the user picks
+  const { window, doc, errors } = await load("page=ajustes&sec=meetings&keep=0");
+  for (let i = 0; i < 40 && !doc.querySelector("#f-keep-audio option"); i++) await sleep(25);
+  const a = doc.querySelector("#f-keep-audio"), t = doc.querySelector("#f-keep-transcripts");
+  const labels = (sel) => [...sel.options].map((o) => o.textContent).join("|");
+  check(labels(a) === "Forever|7 days|14 days|30 days|90 days|180 days|1 year" && labels(t) === labels(a),
+    "the audio and the transcripts picker offer the same seven keep times: " + labels(a));
+  check(a.selectedOptions[0].textContent === "Forever" && t.selectedOptions[0].textContent === "Forever", "Forever is chosen by default for both");
+  check(a.closest(".card") === t.closest(".card") && a.closest(".card").dataset.sec === "meetings"
+    && a.closest(".card").querySelector("h3").textContent === "How long meetings are kept", "both pickers sit in one card in Meetings");
+  check(doc.querySelector("#keep-pending").hidden, "no line about a missing yes while both are Forever");
+  check(doc.querySelector("#savebar").hidden && errors.length === 0, "opening the page leaves nothing to save");
+  const set = await load("page=ajustes&sec=meetings");
+  await sleep(200);
+  check(set.doc.querySelector("#f-keep-audio").value === "14" && set.doc.querySelector("#f-keep-transcripts").value === "0"
+    && set.doc.querySelector("#keep-pending").hidden, "a keep time with its yes shows in the picker, without the line");
+  const wait = await load("page=ajustes&sec=meetings&keep=pending");
+  await sleep(200);
+  const line = wait.doc.querySelector("#keep-pending");
+  check(!line.hidden && /nothing is deleted yet/i.test(line.textContent) && line.querySelector("button").textContent === "See the list",
+    "days without a yes: one line says nothing is deleted yet, with a button for the list: " + line.textContent.trim());
+}
+{ // Settings > Meetings > Remember voices > Not in these apps (dictado-8db4): the Never record chips, its own list
+  const { window, doc, errors } = await load("page=ajustes&sec=meetings");
+  for (let i = 0; i < 40 && !doc.querySelector("#nv-apps .vc-chip"); i++) await sleep(25);
+  const chips = (id) => [...doc.querySelectorAll(`${id} .vc-chip`)].map((c) => c.firstChild.textContent).join("|");
+  const pick = async (id, v) => { const s = doc.querySelector(id); s.value = v; s.dispatchEvent(new window.Event("change", { bubbles: true })); await sleep(10); };
+  const never = chips("#nr-apps");
+  check(chips("#nv-apps") === "Discord" && doc.querySelector("#nv-apps-empty").hidden, "Not in these apps shows its saved app by name: " + chips("#nv-apps"));
+  const all = (id, chosen) => [...[...doc.querySelector(id).options].filter((o) => o.value).map((o) => o.textContent), ...chosen.split("|")].sort().join("|");
+  check(all("#nv-app-add", chips("#nv-apps")) === all("#nr-app-add", never), "it has the same app names as Never record");
+  check(doc.querySelector("#nv-apps .vc-chip").className === doc.querySelector("#nr-apps .vc-chip").className
+    && doc.querySelector('#nv-apps .vc-x[aria-label="Remove Discord"]'), "the same chips and × as Never record");
+  await pick("#nv-app-add", "zoom");
+  check(chips("#nv-apps") === "Discord|Zoom" && chips("#nr-apps") === never && !doc.querySelector("#savebar").hidden,
+    "adding an app here leaves Never record as it was and shows Save");
+  await pick("#nr-app-add", "teams");
+  check(chips("#nv-apps") === "Discord|Zoom" && chips("#nr-apps") === never + "|Teams", "adding one to Never record leaves this list as it was");
+  doc.querySelector('#nr-apps .vc-x[aria-label="Remove Teams"]').click(); await sleep(10);
+  doc.querySelector('#nv-apps .vc-x[aria-label="Remove Discord"]').click(); await sleep(10);
+  check(chips("#nv-apps") === "Zoom" && chips("#nr-apps") === never, "× here removes only this list's app");
+  let sent = null;
+  const api = window.__ecoscribe.api, orig = api.save_settings;
+  api.save_settings = async (x) => { sent = x; return { ...(await orig(x)), restarting: false }; };
+  doc.querySelector("#save").click(); await sleep(60);
+  check(JSON.stringify(sent) === '{"no_voice_apps":["zoom"]}', "Save sends only this list: " + JSON.stringify(sent));
+  check(doc.querySelector("#toast").textContent === "Saved." && errors.length === 0, "it saves without a restart: " + doc.querySelector("#toast").textContent);
+  const none = await load("page=ajustes&sec=meetings&never=0");
+  for (let i = 0; i < 40 && none.doc.querySelector("#nv-apps-empty").hidden; i++) await sleep(25);
+  check(!none.doc.querySelector("#nv-apps-empty").hidden && !none.doc.querySelector("#nv-apps .vc-chip"), "an empty list says None");
+}
+{ // Settings > Meetings: the list and the yes (dictado-8db4). Nothing is saved, and nothing goes, until the red button
+  const open = async (query, audio, transcripts, before) => {
+    const x = await load(`page=ajustes&sec=meetings&${query}`);
+    const { window, doc } = x, api = window.__ecoscribe.api, orig = api.save_settings;
+    for (let i = 0; i < 40 && !doc.querySelector("#f-keep-audio option"); i++) await sleep(25);
+    x.sent = [];
+    api.save_settings = async (v) => { x.sent.push(JSON.parse(JSON.stringify(v))); return orig(v); };
+    x.pick = (id, v) => { const s = doc.querySelector(id); s.value = v; s.dispatchEvent(new window.Event("change", { bubbles: true })); };
+    before?.(x);
+    if (audio) x.pick("#f-keep-audio", audio);
+    if (transcripts) x.pick("#f-keep-transcripts", transcripts);
+    x.press = async (id) => { doc.querySelector(id).click(); await sleep(60); };
+    x.ask = doc.querySelector("#keep-ask"); x.text = () => x.ask.textContent.replace(/\s+/g, " ").trim();
+    x.rows = (kind) => [...doc.querySelectorAll(`#keep-ask-list [data-kind="${kind}"] .keep-item`)];
+    if (audio || transcripts) await x.press("#save");
+    return x;
+  };
+  const size = (b) => (b < 1e9 ? `${Math.round(b / 1e6)} MB` : `${(b / 1e9).toFixed(1)} GB`);
+  {
+    const { window, doc, sent, ask, rows, press, text, errors } = await open("keep=0", "14");
+    check(!ask.hidden && doc.querySelectorAll('[role="dialog"]:not([hidden])').length === 1, "saving a first keep time opens one pop-up");
+    check(sent.length === 1 && !("keep_ok" in sent[0]) && !doc.querySelector("#savebar").hidden, "the save without a yes saved nothing");
+    const want = await window.__ecoscribe.api.keep_preview("14", "0"), n = want.audio.length, total = want.audio.reduce((s, m) => s + m.bytes, 0);
+    check(n > 3 && doc.querySelector("#keep-ask-sub").textContent.startsWith(`${n} recordings are older than 14 days and take ${size(total)}.`),
+      "a plain sentence with the count and the size: " + doc.querySelector("#keep-ask-sub").textContent);
+    check(/can't be undone/.test(text()) && /From now on.*by itself when it gets that old/.test(text()), "it says it can't be undone and that later ones go by themselves");
+    const got = rows("audio");
+    check(got.length === n && got.every((el, i) => el.querySelector(".keep-title").textContent === want.audio[i].title
+      && el.querySelector(".keep-date").textContent.includes(String(new Date(want.audio[i].created).getFullYear())) && el.querySelector(".keep-size").textContent === size(want.audio[i].bytes)),
+      "every item with its title, date and size: " + got[0].textContent.replace(/\s+/g, " "));
+    check(want.audio.every((m, i) => !i || want.audio[i - 1].created <= m.created), "the newest is last");
+    const yes = doc.querySelector("#keep-ask-yes");
+    check(yes.textContent === `Delete ${n} recordings` && yes.classList.contains("btn-danger"), "a red button says what it deletes and how many: " + yes.textContent);
+    check(doc.activeElement === doc.querySelector("#keep-ask-no") && doc.activeElement.textContent === "Keep them", "Keep them has the focus");
+    check(!doc.querySelector("#keep-ask-list").contains(yes) && !doc.querySelector("#keep-ask-list").contains(doc.activeElement), "the buttons sit outside the part that scrolls");
+    await press("#keep-ask-yes");
+    check(sent.length === 2 && JSON.stringify(sent[1].keep_ok) === JSON.stringify(want.yes) && want.yes.audio === 14 && sent[1].keep_audio_days === "14",
+      "the red button sends the yes, for the days the list showed: " + JSON.stringify(sent[1]));
+    check(ask.hidden && doc.querySelector("#savebar").hidden && doc.querySelector("#keep-pending").hidden && doc.querySelector("#f-keep-audio").value === "14", "then the keep time is saved and the pop-up is gone");
+    check(!/restart/.test(doc.querySelector("#toast").textContent) && errors.length === 0, "no restart, no errors: " + doc.querySelector("#toast").textContent);
+  }
+  for (const [how, act] of [["Keep them", (x) => x.doc.querySelector("#keep-ask-no").click()],
+    ["Escape", (x) => x.doc.activeElement.dispatchEvent(new x.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))],
+    ["a click outside", (x) => x.ask.dispatchEvent(new x.window.MouseEvent("click", { bubbles: true }))]]) {
+    const x = await open("keep=0", "14", "", ({ doc, window }) => {
+      const v = doc.querySelector("#f-my-name"); v.value = "Alex"; v.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    x.doc.querySelector(".upd-ask-box.keep-ask-box").click();
+    check(!x.ask.hidden, "a click inside the pop-up leaves it open");
+    act(x); await sleep(40);
+    check(x.ask.hidden && x.sent.length === 1 && !x.sent.some((s) => "keep_ok" in s), `${how} deletes nothing: no yes is sent`);
+    check(x.doc.querySelector("#f-keep-audio").value === "0", `${how} puts the picker back`);
+    check(x.doc.querySelector("#f-my-name").value === "Alex" && !x.doc.querySelector("#savebar").hidden, `${how} keeps the other unsaved changes`);
+    await x.press("#save");
+    check(x.sent.length === 2 && JSON.stringify(x.sent[1]) === '{"my_name":"Alex"}', `after ${how}, Save sends only the other change: ` + JSON.stringify(x.sent[1]));
+  }
+  {
+    const { doc, sent, rows, press, text } = await open("keep=0&old=0", "14");
+    const yes = doc.querySelector("#keep-ask-yes");
+    check(/^Nothing is that old yet/.test(doc.querySelector("#keep-ask-title").textContent) && rows("audio").length === 0, "with nothing due the pop-up says so");
+    check(doc.querySelector("#keep-ask-no").textContent === "Not now", "with nothing to keep, the other button says Not now");
+    check(!/delete/i.test(yes.textContent) && !yes.classList.contains("btn-danger"), "its button doesn't claim to delete anything now: " + yes.textContent);
+    check(/can't be undone/.test(text()) && /From now on/.test(text()) && doc.activeElement.id === "keep-ask-no", "it still says what happens from now on");
+    await press("#keep-ask-yes");
+    check(sent[1]?.keep_ok?.audio === 14, "the empty list's button sends its yes");
+  }
+  {
+    const { window, doc, sent, rows, press } = await open("keep=0", "14", "365");
+    const want = await window.__ecoscribe.api.keep_preview("14", "365"), a = want.audio.length, m = want.transcripts.length;
+    const heads = [...doc.querySelectorAll("#keep-ask-list h3")].map((h) => h.textContent);
+    check(doc.querySelectorAll('[role="dialog"]:not([hidden])').length === 1 && heads.length === 2 && rows("audio").length === a && rows("transcripts").length === m && a && m,
+      "both keep times at once: one pop-up with two headed groups: " + heads.join("|"));
+    check(/The whole meeting goes/.test(doc.querySelector('#keep-ask-list [data-kind="transcripts"]').textContent)
+      && !/The whole meeting goes/.test(doc.querySelector('#keep-ask-list [data-kind="audio"]').textContent), "the transcripts group says the whole meeting goes");
+    check(doc.querySelector("#keep-ask-yes").textContent === `Delete ${m} meetings and ${a} recordings`, "the button counts both: " + doc.querySelector("#keep-ask-yes").textContent);
+    await press("#keep-ask-yes");
+    check(sent[1].keep_ok.audio === 14 && sent[1].keep_ok.transcripts === 365, "one press says yes to both");
+  }
+  {
+    const { doc, rows, window } = await open("keep=0", "14", "", ({ window }) => {
+      const api = window.__ecoscribe.api, orig = api.save_settings;
+      api.save_settings = async (v) => { const r = await orig(v); if (r.keep) { r.keep.audio = r.keep.audio.slice(0, 1); r.keep.audio[0].title = '<img src=x onerror="window.__ran=1"><b>Bold</b>'; } return r; };
+    });
+    check(rows("audio")[0].querySelector(".keep-title").textContent === '<img src=x onerror="window.__ran=1"><b>Bold</b>' && !doc.querySelector("#keep-ask img, #keep-ask b") && !window.__ran,
+      "a title with HTML in it shows as typed");
+    check(doc.querySelector("#keep-ask-yes").textContent === "Delete 1 recording" && /^1 recording is older/.test(doc.querySelector("#keep-ask-sub").textContent), "one is one: " + doc.querySelector("#keep-ask-sub").textContent);
+  }
+  {
+    const x = await open("keep=pending");
+    await x.press("#keep-see");
+    check(!x.ask.hidden && x.rows("audio").length > 0 && x.sent.length === 0, "See the list opens the list for the days already set");
+    await x.press("#keep-ask-no");
+    check(x.ask.hidden && !x.doc.querySelector("#keep-pending").hidden && x.sent.length === 0 && x.doc.querySelector("#f-keep-audio").value === "14", "Keep them there leaves it waiting");
+    await x.press("#keep-see"); await x.press("#keep-ask-yes");
+    check(x.sent.length === 1 && x.sent[0].keep_ok.audio === 14 && x.doc.querySelector("#keep-pending").hidden, "the yes there takes the line away: " + JSON.stringify(x.sent[0]));
+  }
+  {
+    const longer = await open("", "30");
+    check(longer.ask.hidden && longer.sent.length === 1 && longer.doc.querySelector("#savebar").hidden, "a longer keep time saves without a question");
+    const off = await open("", "0");
+    check(off.ask.hidden && off.doc.querySelector("#savebar").hidden, "Forever saves without a question");
+    const shorter = await open("", "7");
+    check(!shorter.ask.hidden && /older than 7 days/.test(shorter.text()), "a shorter one asks");
+    const shot = await load("page=ajustes&sec=meetings&keep=list"); await sleep(300);
+    check(!shot.doc.querySelector("#keep-ask").hidden && shot.doc.querySelectorAll(".keep-item").length === 12, "keep=list opens the pop-up for a screenshot");
+  }
+}
+{ // the meeting page (dictado-8db4): voices from this meeting, the line about deleted audio, Delete's question
+  const M = "page=reuniones/2026-10-05_0915_planering";
+  const open = async (query) => {
+    const x = await load(query); await sleep(200);
+    x.item = x.doc.querySelector("#r-voices"); x.gone = x.doc.querySelector("#r-d-gone");
+    x.reopen = async (name = "2026-10-05_0915_planering") => { await x.window.__ecoscribe.show("reuniones"); await x.window.__ecoscribe.show("reuniones/" + name); await sleep(120); };
+    return x;
+  };
+  {
+    const { window, doc, item, reopen, errors } = await open(M);
+    const menu = item.closest("details");
+    check(menu.contains(doc.querySelector("#r-delete")) && item.querySelector(".menu-text").textContent === "Remember voices from this meeting", "the ··· menu has Remember voices from this meeting");
+    check(item.getAttribute("role") === "checkbox" && item.getAttribute("aria-checked") === "true" && !item.disabled && doc.querySelector("#r-voices-why").hidden, "it is ticked and can be pressed while voices are remembered");
+    let sent = null;
+    const api = window.__ecoscribe.api, orig = api.set_session_voices;
+    api.set_session_voices = async (...a) => { sent = a; return orig(...a); };
+    item.click(); await sleep(60);
+    check(JSON.stringify(sent) === '["2026-10-05_0915_planering",false]' && item.getAttribute("aria-checked") === "false", "pressing it saves it off: " + JSON.stringify(sent));
+    await reopen();
+    check(doc.querySelector("#r-voices").getAttribute("aria-checked") === "false" && !doc.querySelector("#r-voices").disabled, "still off after the page is opened again");
+    await reopen("2026-10-04_1600_kund");
+    check(doc.querySelector("#r-voices").getAttribute("aria-checked") === "true", "another meeting keeps its own");
+    await reopen(); doc.querySelector("#r-voices").click(); await sleep(60);
+    check(JSON.stringify(sent) === '["2026-10-05_0915_planering",true]' && doc.querySelector("#r-voices").getAttribute("aria-checked") === "true" && errors.length === 0, "pressing it again turns it on");
+    api.set_session_voices = async () => ({ ok: false, error: "It's off in Settings › Meetings." });
+    doc.querySelector("#r-voices").click(); await sleep(60);
+    check(doc.querySelector("#r-voices").getAttribute("aria-checked") === "true" && /off in Settings/.test(doc.querySelector("#toast").textContent), "a save that failed says so and leaves the tick");
+  }
+  for (const [q, why] of [["voices=all", "Remember voices is off in Settings"], ["voices=app", "Off for this app in Settings"]]) {
+    const { doc, item } = await open(`${M}&${q}`);
+    check(item.disabled && item.getAttribute("aria-checked") === "false" && !doc.querySelector("#r-voices-why").hidden && doc.querySelector("#r-voices-why").textContent === why,
+      `${q}: it can't be pressed and says why: ` + doc.querySelector("#r-voices-why").textContent);
+  }
+  {
+    const { window, doc, gone } = await open(`${M}&audio=deleted`);
+    check(!gone.hidden && /^Audio deleted on \d+ \w+ \d{4}, as set in Settings\.$/.test(gone.textContent), "audio a keep time deleted: one line with the date: " + gone.textContent);
+    let asked = ""; window.confirm = (t) => { asked = t; return false; };
+    doc.querySelector("#r-delete").click(); await sleep(60);
+    check(asked === "Delete this transcript? This can't be undone.", "Delete doesn't mention audio that isn't there: " + asked);
+  }
+  {
+    const none = await open(`${M}&audio=none`);
+    check(none.gone.hidden, "no audio for another reason: nothing is said");
+    const { window, doc, gone } = await open(M);
+    let asked = ""; window.confirm = (t) => { asked = t; return false; };
+    doc.querySelector("#r-delete").click(); await sleep(60);
+    check(gone.hidden && asked === "Delete this transcript and its audio? This can't be undone.", "with audio there is no line, and Delete mentions it: " + asked);
+    const api = window.__ecoscribe.api, orig = api.get_session;  // it goes while the page is open
+    api.get_session = async (n) => { const o = await orig(n); return { ...o, session: { ...o.session, audio: false, audio_removed: "2026-10-20T10:00:00" } }; };
+    doc.querySelector("#r-delete").click(); await sleep(60);
+    check(asked === "Delete this transcript? This can't be undone." && !gone.hidden, "audio that went while the page was open: the question and the line follow");
+  }
+  for (const [what, q] of [["a live meeting", "page=reuniones/2026-10-05_1400_retro&rec=1&audio=deleted"], ["a file being written down", "page=reuniones/2026-10-05_1130_podcast&audio=deleted"], ["a failed one", "page=reuniones/2026-10-03_1000_fallo&audio=deleted"]]) {
+    const { gone, doc } = await open(q);
+    check(gone.hidden && !doc.querySelector("#r-detail-view").hidden, `${what} says nothing about audio`);
+  }
+}
 { // Linux: a select opens a list drawn in the page (dictado-bbjb); Windows and the Mac keep the native one
   const { window, doc, errors } = await load("page=ajustes&sec=meetings&linux=1");
   for (let i = 0; i < 40 && !doc.querySelector("#f-meet-mode option"); i++) await sleep(25);

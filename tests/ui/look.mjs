@@ -38,6 +38,10 @@ const PAGES = {
   "reunion-etiqueta-serie": "page=reuniones/2026-10-04_1600_kund&tags=0&autotags=on&offer=1", "reunion-etiqueta-sugerida": "page=reuniones/2026-10-04_1600_kund&tags=0&autotags=on",
   "ajustes-etiquetas-auto": "page=ajustes&sec=meetings&autotags=1",
   "reunion-etiqueta-sin-auto": "page=reuniones/2026-10-04_1600_kund&tags=0", "reunion-etiqueta-sin-oferta": "page=reuniones/2026-10-04_1600_kund&tags=0&offer=1",
+  // keep times (dictado-8db4)
+  "ajustes-guardar-lista": "page=ajustes&sec=meetings&keep=list", "ajustes-guardar-lista-vacia": "page=ajustes&sec=meetings&keep=list&old=0",
+  "ajustes-guardar-sin-si": "page=ajustes&sec=meetings&keep=pending", "reunion-voces": "page=reuniones/2026-10-05_0915_planering&more=1&voices=app",
+  "reunion-sin-audio": "page=reuniones/2026-10-05_0915_planering&audio=deleted",
   "ajustes-etiquetas-apagadas": "page=ajustes&sec=meetings&autotags=off", "ajustes-etiquetas-pausadas": "page=ajustes&sec=meetings&autotags=paused",
 };
 

@@ -408,6 +408,20 @@ class Controller:
             self._next()
             self._publish()
 
+    def sweep(self, sweeper, also=(), reading=None) -> None:
+        """Call after poll(): one short step of the keep times (keep.Sweeper, dictado-8db4), the only thing that deletes a
+        meeting for its age. Under the lock, so no call starts and no job is queued in between; everything of ours in use
+        is left alone, and the folders in `also` (the summary worker's) and the ones `reading` () names (the search
+        index's) too. By folder name: a restored queue may spell the recordings folder another way."""
+        with self._lock:
+            if self._closed:
+                return
+            mine = [w["dir"] for w in (self.meeting, self.next_meeting, self.job) if w] + self.queue + self.later
+            try:
+                sweeper.tick({Path(d).name for d in [*mine, *also]}, reading)
+            except Exception:
+                log.exception("keep times: this step failed, nothing more is deleted in it")
+
     def levels(self) -> tuple[float, float] | None:
         """(mic, system) of the recording meeting from the worker's levels.json, or None
         when unknown (no meeting, no file yet, or stale: a stuck worker is not silence)."""

@@ -17,6 +17,23 @@ THRESHOLD = 0.55
 MIN_SPEECH_S = 8.0  # a voice heard for less than this is too thin to store or to match
 
 
+def off_because(mcfg, meta: dict) -> str | None:
+    """Why no voice is saved or recognised in this meeting (dictado-8db4), or None when it is: "all" the main switch,
+    "app" its app is on [meetings] no_voice_apps, "meeting" switched off on its own page. In that order: the main
+    switch wins over everything, the list over the meeting's own switch. `mcfg`: the [meetings] settings."""
+    if not mcfg.voice_memory:
+        return "all"
+    if mcfg.no_voice_apps and meta.get("app"):
+        from .detect import is_never  # the never-record list's matching: one app, one name
+        if is_never(meta["app"], mcfg.no_voice_apps):
+            return "app"
+    return "meeting" if meta.get("voice_memory") is False else None
+
+
+def on_for(mcfg, meta: dict) -> bool:
+    return off_because(mcfg, meta) is None
+
+
 def cosine(a, b) -> float:
     dot = sum(x * y for x, y in zip(a, b))
     na, nb = math.sqrt(sum(x * x for x in a)), math.sqrt(sum(y * y for y in b))

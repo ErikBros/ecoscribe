@@ -160,7 +160,18 @@ def _to_flac(src: Path, dst: Path) -> None:
         w.close()
 
 
-def run(session_dir: Path, run_addon=_run_addon, convert=_to_flac, memory: Path | None = None) -> int:
+def _drop_voices(d: Path) -> None:
+    """Voices are off for this call: none of its voices stay in its folder, an interrupted pass's included."""
+    for p in (d / "speakers.voices.json", d / "voices.json"):
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            log.exception("could not remove %s", p.name)
+
+
+def run(session_dir: Path, run_addon=_run_addon, convert=_to_flac, memory: Path | None = None, allowed=None) -> int:
+    """`memory`: the shared voices, None = voices are off. `allowed` () -> bool: asked again when the voices would be
+    saved, so a switch pressed while the pass runs still counts (dictado-8db4)."""
     d = Path(session_dir)
     tmp = d / "speakers-input.flac"  # next to audio/, never in it: audio_file() wants one source
     try:
@@ -188,6 +199,8 @@ def run(session_dir: Path, run_addon=_run_addon, convert=_to_flac, memory: Path 
         if n >= 2:
             sessions._write_json(path, tr)
         known = {}
+        if allowed is not None and not allowed():
+            memory = None
         try:
             known = _remember(d, out, turns, shown, memory)
         except Exception:
@@ -211,6 +224,8 @@ def run(session_dir: Path, run_addon=_run_addon, convert=_to_flac, memory: Path 
         return 1
     finally:
         tmp.unlink(missing_ok=True)
+        if memory is None or (allowed is not None and not allowed()):
+            _drop_voices(d)
 
 
 def main(session_dir: str) -> int:
@@ -218,6 +233,12 @@ def main(session_dir: str) -> int:
     from . import winutil
     d = Path(session_dir)
     winutil.setup_logging(d / "worker.log", logging.INFO)
-    from . import config, paths
-    cfg = config.load(paths.config_path())
-    return run(d, memory=paths.data_dir() / "voices.json" if cfg.meetings.voice_memory else None)
+    from . import config, paths, voices
+
+    def allowed() -> bool:  # the settings and the meeting's own switch as they are now
+        try:
+            return voices.on_for(config.load(paths.config_path()).meetings, sessions.read_meta(d))
+        except Exception:
+            log.exception("voice switches unreadable: no voice is saved")
+            return False
+    return run(d, run_addon=_run_addon, memory=paths.data_dir() / "voices.json", allowed=allowed)

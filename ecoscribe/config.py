@@ -175,6 +175,11 @@ class MeetingsCfg:
     auto_tags: bool = False  # dictado-ng5i.1: auto tags are opt-in; off until the user turns them on
     not_calls: list = field(default_factory=list)  # dictado-34y0: browser title words that mark a page as not a call
     not_call_apps: list = field(default_factory=list)  # dictado-p49p.2: call apps never recorded (signal, whatsapp...)
+    no_voice_apps: list = field(default_factory=list)  # dictado-8db4: apps whose calls save and recognise no voice
+    # dictado-8db4: how many days a finished meeting keeps its audio, and its transcript; 0 = forever. Nothing is
+    # deleted on these alone: keep.py also needs the yes given on the list in Settings for exactly these days
+    keep_audio_days: int = 0
+    keep_transcripts_days: int = 0
 
 
 @dataclass
@@ -245,9 +250,22 @@ def load(path: Path | None) -> Config:
         cfg.meetings.grace_s = 10
     if isinstance(cfg.meetings.not_call_apps, list):  # an older 'msteams' reads as Settings' 'teams' (dictado-p49p.7)
         cfg.meetings.not_call_apps = app_list(cfg.meetings.not_call_apps)
+    raw = cfg.meetings.no_voice_apps
+    cfg.meetings.no_voice_apps = app_list(raw if isinstance(raw, list) else [raw] if isinstance(raw, str) else [])
+    cfg.meetings.keep_audio_days = keep_days(cfg.meetings.keep_audio_days)
+    cfg.meetings.keep_transcripts_days = keep_days(cfg.meetings.keep_transcripts_days)
     from . import hotkeys  # lone keys (KEYS) or combos like "ctrl+l"
     cfg.hotkey.key = hotkeys.normalize(cfg.hotkey.key)  # raises ValueError with the reason
     return cfg
+
+
+KEEP_MOST_DAYS = 36500  # a hundred years; more than this is a typo
+
+
+def keep_days(value) -> int:
+    """A keep time in whole days (dictado-8db4); anything that isn't one (text, true, a decimal, a negative or a huge
+    number) reads as 0, forever: a slip in the settings file must never delete anything."""
+    return value if type(value) is int and 0 < value <= KEEP_MOST_DAYS else 0
 
 
 def word_list(raw, lower: bool = False, most: int = 40, longest: int = 60) -> list[str]:
