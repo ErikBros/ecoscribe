@@ -88,6 +88,27 @@ def test_live_lines_in_order_with_session_times(tmp_path):
     assert all("lag_s" in l for l in lines)
 
 
+class UnsureModel(FakeModel):
+    """Each clip: a clear segment, one Whisper was unsure of, one that repeats itself."""
+
+    def transcribe(self, audio, language=None, **kw):
+        dur = len(audio) / SR
+        return iter([
+            SimpleNamespace(start=0.0, end=1.0, text=" hej", avg_logprob=-0.2, compression_ratio=1.1),
+            SimpleNamespace(start=1.0, end=2.0, text=" случайные слова", avg_logprob=-1.8, compression_ratio=1.1),
+            SimpleNamespace(start=2.0, end=dur, text=" la la la la", avg_logprob=-0.3, compression_ratio=3.0),
+        ]), SimpleNamespace(duration=dur)
+
+
+def test_live_text_leaves_out_what_whisper_rejected_and_the_final_pass_does_not_change(tmp_path):
+    d, rc, _ = start(tmp_path, UnsureModel(), stop_after_chunks=1)
+    assert rc == 0
+    lines = [json.loads(l)["text"] for l in (d / "live.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert lines == ["hej"]
+    tr = json.loads((d / "transcript.json").read_text(encoding="utf-8"))
+    assert len(tr["segments"]) == 3
+
+
 def test_final_pass_labels_speakers_and_finishes(tmp_path):
     d, rc, rec = start(tmp_path, FakeModel())
     assert rc == 0 and rec.stopped == 1
