@@ -26,7 +26,7 @@ commands**. See [Dictation](dictation.md#languages) and
 
 | Setting | What it does |
 |---|---|
-| **Recording** | **When a call starts** (*Ask*, *Start by itself* or *Don't detect*), **Stop recording after the call ends** (5 seconds to 2 minutes), **Meeting language** (when the call app doesn't say) |
+| **Recording** | **When a call starts** (*Ask*, *Start by itself* or *Don't detect*), **Stop recording after the call ends** (5 seconds to 2 minutes), **Meeting languages** (the ones you can pick for a meeting or a file: **Add a language**, or × to take one off; the languages you dictate in stay as they are), **Meeting language** (when the call app doesn't say) |
 | **Never record** | **Apps** whose calls never record or ask, and **Pages and web apps**: words from a browser window's title. **Never for <App>** on the call box or the meeting pill adds an app here too; × on a chip takes it off, then **Save**. See [Meetings](meetings.md#taking-notes-in-a-call). |
 | **People** | **Your name** (your lines show it instead of "Me"), **Tell the other speakers apart**, **Remember voices**, **Forget all voices**. See [Meetings](meetings.md#who-said-what-speaker-add-on). |
 | **Calendar** | **Google Calendar > Connect**, or paste a **Calendar address**. See [Meetings](meetings.md#meeting-names-from-your-calendar). |

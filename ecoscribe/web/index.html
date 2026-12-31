@@ -488,7 +488,7 @@
           <div class="group-head"><h3>Languages you dictate in</h3><p class="muted">Ecoscribe picks among these each time. Wrong one? Hold <kbd id="lang-key">Right Ctrl</kbd> and press <kbd>L</kbd> for the next dictation.</p></div>
           <div class="lang-checks" id="f-languages" role="group" aria-label="Languages you dictate in"></div>
           <div class="lang-add-row"><select id="lang-add" aria-label="Add a language"></select>
-            <span class="muted small">Also used for meetings and files.</span></div>
+            <span class="muted small">Meetings and files have their own list, under Meetings.</span></div>
         </div>
 
         <div class="card group" data-sec="words">
@@ -536,6 +536,10 @@
           <label class="row"><span class="row-text"><span class="row-label">Stop recording after the call ends</span>
             <span class="muted small">Longer keeps one recording through a quick rejoin.</span></span>
             <select name="meet_end" id="f-meet-end"></select></label>
+          <div class="row"><span class="row-text"><span class="row-label" id="meet-langs-label">Meeting languages</span>  <!-- dictado-f9wr -->
+            <span class="muted small">The ones you can pick for a meeting or a file.</span>
+            <span class="lang-checks meet-langs" id="f-meet-langs" role="group" aria-labelledby="meet-langs-label"></span></span>
+            <select id="meet-lang-add" aria-label="Add a meeting language"></select></div>
           <label class="row"><span class="row-text"><span class="row-label">Meeting language</span>
             <span class="muted small">When the call app doesn't say.</span></span>
             <select name="meet_lang" id="f-meet-lang"></select></label>

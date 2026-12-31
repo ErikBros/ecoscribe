@@ -145,6 +145,7 @@ const DEMO_LANG_NAMES = { en: "English", sv: "Swedish", es: "Spanish", el: "Gree
 function demoApi() {
   const atParam = params.get("autotags");  // auto tags in the demo (dictado-ng5i.1): see `at` below
   const demoLangs = (params.get("langs") || "en").split(",").filter((c) => DEMO_LANG_NAMES[c]);  // ?langs=en,sv,es
+  const demoMeet = (params.get("mlangs") || demoLangs.join(",")).split(",").filter((c) => DEMO_LANG_NAMES[c]);  // ?mlangs=en,sv (dictado-f9wr)
   const now = new Date();
   const iso = (mins) => new Date(now - mins * 60000).toISOString().slice(0, 19);
   const dl = { running: false, error: null, models: {} };  // the demo model download
@@ -164,7 +165,7 @@ function demoApi() {
       size: 4.84e8, required: false, checked: false, ready: false }] : [])];
   let settings = {
     values: { hotkey: "rctrl", mic: "Anker PowerConf", languages: demoLangs.join(","), extra_languages: demoLangs.filter((c) => !["en", "sv"].includes(c)), sounds: true, overlay: true, live_text: true, insights: params.get("insights") === "1", speech_feedback: false, unmute: true, startup: true,
-      meet_mode: "prompt", meet_end: "10", meet_lang: demoLangs[0], on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", not_call_apps: params.get("never") === "0" ? [] : ["signal", "whatsapp"], not_calls: params.get("never") === "0" ? [] : ["Practice"], update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
+      meet_mode: "prompt", meet_end: "10", meet_lang: demoMeet[0], meet_langs: demoMeet, on_demand: true, speakers: true, vocabulary: "Göteborg\npyannote", voice_commands: params.get("styles") === "1" && params.get("vc") !== "0", self_corrections: false, command_mode: params.get("cm") === "1", command_key: params.get("cmkey") || "e", command_style_file: params.get("cmstyle") === "1" ? "C:/Users/you/Documents/writing-style.md" : "", voice_phrases: params.get("vp") === "1" ? { line: { en: ["new line", "next line"] }, enter: { en: ["send it", "press enter", "ship it"] } } : {}, voice_langs: params.get("vl") ? params.get("vl").split(",") : [], screen_names: true, read_inside_windows: false, hold_to_talk: false, numpad_enter: false, voice_memory: true, auto_tags: atParam === "1" || atParam === "on", not_call_apps: params.get("never") === "0" ? [] : ["signal", "whatsapp"], not_calls: params.get("never") === "0" ? [] : ["Practice"], update_check: true, auto_update: params.get("auto") === "1", theme: params.get("theme") || "system",
       export_dir: "C:/x/Downloads", export_default: true,
       snippets: [{ trigger: "my email", text: "alex@example.com" }], replacements: [{ heard: "poll request", write: "pull request" }],
       per_app_styles: params.get("styles") === "1",
@@ -183,8 +184,8 @@ function demoApi() {
       call_apps: [["discord", "Discord"], ["facetime", "FaceTime"], ["signal", "Signal"], ["slack", "Slack"], ["teams", "Teams"], ["telegram", "Telegram"], ["webex", "Webex"], ["whatsapp", "WhatsApp"], ["zoom", "Zoom"]].map(([value, label]) => ({ value, label })),
       themes: [{ value: "system", label: MAC ? "Match macOS" : "Match Windows" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
       meet_ends: [{ value: "5", label: "5 seconds" }, { value: "10", label: "10 seconds" }, { value: "15", label: "15 seconds" }, { value: "30", label: "30 seconds" }, { value: "60", label: "1 minute" }, { value: "120", label: "2 minutes" }],
-      meet_langs: [...demoLangs.map((c) => ({ value: c, label: DEMO_LANG_NAMES[c] })),  // only the user's (dictado-607)
-        ...(demoLangs.length > 1 ? [{ value: demoLangs.join(","), label: demoLangs.map((c) => DEMO_LANG_NAMES[c]).join(" + ") }] : []), { value: "auto", label: "Detect" }],
+      meet_langs: [...demoMeet.map((c) => ({ value: c, label: DEMO_LANG_NAMES[c] })),  // only the user's (dictado-607)
+        ...(demoMeet.length > 1 ? [{ value: demoMeet.join(","), label: demoMeet.map((c) => DEMO_LANG_NAMES[c]).join(" + ") }] : []), { value: "auto", label: "Detect" }],
     },
     can_startup: true,
     speakers_addon: params.get("addon") !== "0",
@@ -2085,11 +2086,15 @@ async function rDropped(paths) {  // from Python's drop handler: full paths of t
   if (!ok.length) { toast(MAC ? "Drag the file from Finder." : "Drag the file from Windows Explorer."); return; }
   await rImport(ok);
 }
+function fillMeetPickers() {  // Record meeting / files, and a recording meeting's language
+  const has = (c) => R_LANGS.some(([v]) => v === c), opts = R_LANGS.map(([value, label]) => ({ value, label }));
+  const stored = store("ecoscribe.r-lang");  // else Settings' meeting language; a stored one may have been removed
+  fillSelect($("#r-lang"), opts, has(stored) ? stored : has(R_DEFAULT) ? R_DEFAULT : R_LANGS[0][0]);
+  fillSelect($("#r-d-lang"), opts, $("#r-d-lang").value || R_LANGS[0][0]);
+}
 function rWire() {
+  fillMeetPickers();
   const sel = $("#r-lang");
-  for (const [c, n] of R_LANGS) { const o = document.createElement("option"); o.value = c; o.textContent = n; sel.append(o); }
-  sel.value = store("ecoscribe.r-lang") || R_DEFAULT;  // else Settings' meeting language
-  if (!sel.value) sel.value = R_LANGS[0][0];  // a stored language that was removed
   sel.onchange = () => store("ecoscribe.r-lang", sel.value);
   $("#r-start").onclick = rStart;
   $("#home-record").onclick = async () => { await show("reuniones"); rStart(); };  // Home's quick actions (dictado-6oe.3)
@@ -2106,7 +2111,6 @@ function rWire() {
   $("#r-segs").addEventListener("scroll", () => { if (atBottom($("#r-segs"))) $("#r-jump").hidden = true; });
   $("#r-jump").onclick = () => { const l = $("#r-segs"); l.scrollTop = l.scrollHeight; $("#r-jump").hidden = true; };
   const dl = $("#r-d-lang");
-  for (const [c, n] of R_LANGS) { const o = document.createElement("option"); o.value = c; o.textContent = n; dl.append(o); }
   dl.onchange = async () => {
     const out = await api.set_meeting_lang(dl.value);
     toast(out.ok ? `Now transcribing in ${dl.selectedOptions[0].textContent}. The final transcript uses it for the whole meeting.` : out.error || "Couldn't change the language.");
@@ -2434,7 +2438,9 @@ function formValues() {
     languages: $$("#f-languages input:checked").map((i) => i.value).join(",") || "en",
     extra_languages: [...extraLangs],
     sounds: $("#f-sounds").checked, overlay: $("#f-overlay").checked, live_text: $("#f-live-text").checked, insights: $("#f-insights").checked, speech_feedback: $("#f-speech-feedback").checked, unmute: $("#f-unmute").checked, startup: $("#f-startup").checked,
-    meet_mode: $("#f-meet-mode").value, meet_end: $("#f-meet-end").value, meet_lang: $("#f-meet-lang").value, on_demand: $("#f-on-demand").checked,
+    meet_mode: $("#f-meet-mode").value, meet_end: $("#f-meet-end").value, meet_lang: $("#f-meet-lang").value,
+    meet_langs: [...meetLangs],  // dictado-f9wr
+    on_demand: $("#f-on-demand").checked,
     speakers: $("#f-speakers").checked, voice_commands: $("#f-voice-commands").checked,
     voice_phrases: vcSaved(),  // dictado-67v
     voice_langs: vcLangs,  // dictado-gee5: [] = every language
@@ -2507,7 +2513,7 @@ function stylesState() {
 }
 // Languages you dictate in (dictado-ehs): English, plus the ones the user added from "Add a language".
 // dictado-607: a built-in language nobody ticked (Swedish) waits in the picker like any other, so the
-// card, the voice commands and the meeting lists show only the user's own languages.
+// card and the voice commands show only the user's own languages.
 let extraLangs = [], langNames = {}, baseLangs = ["en", "sv"], shownBase = [];
 function langCard(on) {
   const box = $("#f-languages");
@@ -2540,6 +2546,38 @@ function langCard(on) {
     langCard(checks); dirty();
   };
   phraseTables();
+}
+// Meeting languages (dictado-f9wr): what the call box, the tray and the Meetings page offer. A list of its own: a
+// language here never joins the dictation ones, so dictation stays on the fast model.
+let meetLangs = [], meetDefault = "";  // meetDefault: the saved one, also a mix typed into the file that isn't offered
+function meetOptions(langs) {  // like languages.meeting_options
+  const label = (c) => langNames[c] || c, mix = langs.length === 2 ? langs.map(label).join(" + ") : "Mixed: " + langs.map((c) => c.toUpperCase()).join(" · ");
+  return [...langs.map((c) => ({ value: c, label: label(c) })), ...(langs.length > 1 ? [{ value: langs.join(","), label: mix }] : []), { value: "auto", label: "Detect" }];
+}
+function fitMeetLang(code, langs) {  // like languages.fit_meeting_lang: the default stays one of the list
+  if (code === "auto") return code;
+  const kept = code.split(",").filter((c) => langs.includes(c));
+  return kept.length > 1 ? langs.join(",") : kept[0] || langs[0];
+}
+function meetCard() {
+  const change = (langs) => {
+    meetLangs = langs;
+    fillSelect($("#f-meet-lang"), meetOptions(langs), fitMeetLang($("#f-meet-lang").value || meetDefault, langs));
+    meetCard(); dirty();
+  };
+  $("#f-meet-langs").replaceChildren(...meetLangs.map((code) => {
+    const label = langNames[code] || code, chip = document.createElement("span"); chip.className = "lang-check"; chip.textContent = label;
+    if (meetLangs.length > 1) {  // at least one stays
+      const x = document.createElement("button"); x.type = "button"; x.className = "lang-x"; x.textContent = "×";
+      x.title = `Remove ${label}`; x.setAttribute("aria-label", x.title);
+      x.onclick = () => change(meetLangs.filter((c) => c !== code));
+      chip.append(x);
+    }
+    return chip;
+  }));
+  const add = $("#meet-lang-add"), rest = Object.entries(langNames).filter(([c]) => !meetLangs.includes(c)).sort((a, b) => a[1].localeCompare(b[1]));
+  add.replaceChildren(new Option("Add a language…", ""), ...rest.map(([c, l]) => new Option(l, c)));
+  add.onchange = () => { if (add.value) change([...meetLangs, add.value]); };
 }
 // The user's own languages (dictado-607): ticked or added in the card above.
 function myLangs() {
@@ -2820,6 +2858,7 @@ async function renderSettings() {
   baseLangs = s.options.base_languages || ["en", "sv"];
   shownBase = String(s.values.languages || "en").split(",").filter((c) => baseLangs.includes(c) && c !== "en");
   langCard(new Set(String(s.values.languages || "en").split(",")));
+  meetLangs = [...(s.values.meet_langs || ["en"])]; meetDefault = s.values.meet_lang || ""; meetCard();  // dictado-f9wr
   $("#lang-key").textContent = hotkeyLabel(s.values.hotkey || "rctrl");
   $("#f-sounds").checked = s.values.sounds; $("#f-overlay").checked = s.values.overlay; $("#f-live-text").checked = s.values.live_text !== false; $("#f-insights").checked = !!s.values.insights; $("#f-speech-feedback").checked = !!s.values.speech_feedback;
   $("#nav-insights").hidden = !s.values.insights;
@@ -2856,13 +2895,18 @@ async function save() {
   const v = formValues();
   const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => JSON.stringify(saved[k]) !== JSON.stringify(x)));
   let r;
-  try { r = await api.save_settings(changed); } catch (e) { r = { ok: false, error: String(e) }; }
+  try { r = await api.save_settings(changed, true); }  // true: from here the meeting list is saved, never following (dictado-f9wr)
+  catch (e) { r = { ok: false, error: String(e) }; }
   finally { btn.disabled = false; }
   if (!r.ok) { toast(`Couldn't save: ${r.error}`); return; }
   saved = v;
   $("#savebar").hidden = true;
   if ("insights" in changed) $("#nav-insights").hidden = !v.insights;
   if ("theme" in changed) applyTheme(v.theme);
+  if ("meet_langs" in changed || "meet_lang" in changed) {  // the Meetings page offers them at once
+    R_LANGS = [...$("#f-meet-lang").options].map((o) => [o.value, o.textContent]); R_DEFAULT = v.meet_lang;
+    fillMeetPickers();
+  }
   const needsRestart = Object.keys(changed).some((k) => k !== "startup" && k !== "insights" && k !== "theme" && k !== "auto_tags");
   toast(!needsRestart ? "Saved." : r.restarting ? "Saved. Ecoscribe restarts, a few seconds."
     : "Saved. It applies the next time Ecoscribe starts.");
