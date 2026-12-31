@@ -310,3 +310,91 @@ def test_a_rescan_never_reopens_a_device_it_turned_down(tmp_path):
     nodes["event1"].write_text("")  # unplugged, and something new got the same name
     h.scan()
     assert opened == [str(nodes["event1"])]
+
+
+@pytest.fixture
+def input_nodes(tmp_path, monkeypatch):
+    """A made-up /dev/input for the paste's modifier check: event0 is a keyboard, the rest are not. Yields the
+    module, the list of paths opened so far, the keys held on the keyboard, and replug(name)."""
+    from types import SimpleNamespace
+    from ecoscribe.platform.linux import keys
+    names = {"event0": "Test keyboard", "event1": "HDA HDMI", "event2": "Power Button"}
+    for n in names:
+        (tmp_path / n).write_text("")
+    opened, held = [], []
+
+    class D:
+        def __init__(self, path):
+            opened.append(path.rsplit("/", 1)[1])
+            self.name, self.closed, self.gone = names[opened[-1]], False, False
+            devices[opened[-1]] = self
+
+        def capabilities(self):
+            return {1: list(range(1, 128))} if self.name == "Test keyboard" else {1: [116]}
+
+        def active_keys(self):
+            if self.gone:
+                raise OSError(19, "No such device")
+            return list(held)
+
+        def close(self):
+            self.closed = True
+
+    devices: dict[str, D] = {}
+
+    def replug(name):
+        if name in devices:
+            devices[name].gone = True
+        (tmp_path / "new").write_text("")  # made while the old one exists: surely another inode
+        (tmp_path / "new").replace(tmp_path / name)
+
+    monkeypatch.setitem(sys.modules, "evdev", SimpleNamespace(InputDevice=D))
+    monkeypatch.setattr(keys, "glob", SimpleNamespace(glob=lambda _: [str(tmp_path / n) for n in names]))
+    monkeypatch.setattr(keys, "_seen", {}, raising=False)
+    return SimpleNamespace(keys=keys, names=names, opened=opened, held=held, devices=devices, replug=replug)
+
+
+def test_the_modifier_check_opens_each_input_device_once(input_nodes):
+    """dictado-xb5c: a paste asks twice, and each time every non-keyboard device was opened again (~0.2 s a time)."""
+    n = input_nodes
+    assert not n.keys.modifiers_down()
+    assert sorted(n.opened) == ["event0", "event1", "event2"]
+    n.opened.clear()
+    n.held.append(RCTRL)
+    assert n.keys.modifiers_down() and n.opened == []  # the held key is still read fresh, with nothing reopened
+    assert n.devices["event1"].closed and not n.devices["event0"].closed
+
+
+def test_the_modifier_check_looks_again_at_a_replugged_device(input_nodes):
+    n = input_nodes
+    n.keys.modifiers_down()
+    n.opened.clear()
+    n.replug("event1")
+    n.keys.modifiers_down()
+    assert n.opened == ["event1"]
+    n.opened.clear()
+    old = n.devices["event0"]
+    n.replug("event0")  # the keyboard itself, back under the same name
+    n.held.append(RCTRL)
+    assert n.keys.modifiers_down() and n.opened == ["event0"] and old.closed
+
+
+@pytest.mark.parametrize("uinput", [True, False])
+def test_the_input_devices_are_opened_at_start_not_at_the_first_paste(input_nodes, monkeypatch, uinput):
+    """Ecoscribe's own keyboard is one of them: made first, and looked at once udev has set its node's rights (which
+    changes the node)."""
+    n = input_nodes
+
+    def device():
+        if not uinput:
+            raise PermissionError("/dev/uinput")
+        n.names["event3"] = n.keys.PASTE_KEYBOARD
+        n.replug("event3")
+
+    monkeypatch.setattr(n.keys, "device", device)
+    monkeypatch.setattr(n.keys.time, "sleep", lambda s: n.replug("event3") if uinput else None)
+    assert n.keys.warm() is uinput
+    assert sorted(n.opened) == sorted(n.names)
+    n.opened.clear()
+    n.keys.modifiers_down()
+    assert n.opened == []

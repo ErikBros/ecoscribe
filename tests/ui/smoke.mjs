@@ -1120,6 +1120,22 @@ async function load(query) {
   check(items[0].querySelector(".h-text").textContent.startsWith("Could you"), "the new text replaces the old one");
   check(!doc.querySelector("#toast").hidden && doc.querySelector("#toast").textContent.includes("copied"), "says it's copied");
 }
+{ // a dictation the engine failed on: its recording waits for Retry (dictado-las5)
+  const { window, doc } = await load("page=historial&failed=1");
+  await sleep(200);
+  const first = () => [...doc.querySelectorAll("#history .h-item")].filter((li) => !li.classList.contains("h-meeting"))[0];
+  const btns = () => [...first().querySelectorAll(".h-btns > button, .h-retry > button")].map((b) => b.textContent);
+  check(first().querySelector(".h-text").textContent.includes("press Retry"), "it says the recording is kept");
+  check(btns().join() === "Retry ▾,Delete" && !first().querySelector(".h-tag-dark"), "only Retry and Delete: there is no text to copy, fix or paste");
+  first().querySelector(".h-retry button").click(); await sleep(150);
+  first().querySelectorAll(".h-menu-item")[0].click(); await sleep(250);
+  check(first().querySelector(".h-text").textContent.startsWith("The meeting room") && btns().join() === "Retry ▾,Copy,Edit,Delete", "after Retry it is a line like the others");
+}
+{ // ...and Home never shows it: there is no text to copy
+  const { doc } = await load("failed=1");
+  await sleep(200);
+  check([...doc.querySelectorAll("#recent-list .last-text")].every((p) => p.textContent.trim()), "no empty line under the latest dictations");
+}
 { // History > Delete with Undo (dictado-vfo)
   const { window, doc } = await load("page=historial&undo_ms=200");
   await sleep(200);

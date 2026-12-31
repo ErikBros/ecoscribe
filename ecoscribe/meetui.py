@@ -70,8 +70,12 @@ def _elapsed(started: str | None, now: float) -> str:
     return f"{h}:{rest // 60:02d}:{rest % 60:02d}" if h else f"{rest // 60}:{rest % 60:02d}"
 
 
-def meeting_view(state: dict, now: float, line: str | None, width: int = 44) -> dict | None:
-    """The meeting layer of the pill, or None when no meeting runs."""
+NO_MIC, NO_MIC_LINE = "No mic", "Only the others are recorded. Trying your mic again."
+
+
+def meeting_view(state: dict, now: float, line: str | None, width: int = 44, mic_off: bool = False) -> dict | None:
+    """The meeting layer of the pill, or None when no meeting runs. mic_off: the meeting records without the
+    user's mic, and the pill says so instead of the live line (dictado-swgc)."""
     m = (state or {}).get("meeting")
     if not m:
         return None
@@ -82,6 +86,8 @@ def meeting_view(state: dict, now: float, line: str | None, width: int = 44) -> 
         line = "…" + line[-(width - 1):].lstrip()
     t = _elapsed(m.get("started"), now)
     view = {"label": f"Taking notes {t}", "short": t, "line": line, "busy": False}
+    if mic_off:
+        view.update(label=f"{NO_MIC} · {t}", line=NO_MIC_LINE, nomic=NO_MIC)
     if never := never_label(m.get("app")):  # dictado-p49p.5: the open chip's button, while a known app's call records
         view["never"] = never
     return view

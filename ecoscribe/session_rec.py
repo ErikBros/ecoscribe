@@ -4,7 +4,8 @@ A pump (every 100 ms) reads both sources, writes mic.flac and system.flac as
 they come, and writes mix.flac for the span both tracks have reached; that
 same mixed span feeds the live chunker. If one source falls more than a second
 behind (stream died, device missing) it is padded with silence, so the mix and
-the live transcript never stall. The mic gate stays open for the whole session
+the live transcript never stall. A mic that can't open, or dies mid-meeting (dictado-wqq9), is tried again
+every few seconds and recorded from the moment it works (dictado-swgc). The mic gate stays open for the whole session
 (the user's mics are muted at volume 0) and is restored once at stop.
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ log = logging.getLogger(__name__)
 SR = 16000
 PUMP_S = 0.1
 MAX_LAG_S = 1.0
+RETRY_S = 3.0  # a mic that isn't recording is tried again this often, as dictation does (audio.Recorder)
 FLUSH_EVERY = 10  # pumps (~1 s): what a crash can lose
 
 
@@ -76,12 +78,30 @@ class MicSource:
             except Exception:
                 log.debug("mic close failed", exc_info=True)
 
+    def alive(self) -> bool:
+        """Its stream still runs. Not after the mic was unplugged or its driver gave up (dictado-wqq9)."""
+        try:
+            return self._stream is not None and bool(getattr(self._stream, "active", True))
+        except Exception:  # PortAudio no longer knows the stream
+            return False
+
     def switch(self, name: str) -> None:
         """Record `name` from now on (dictado-s1a): the meeting goes on, the pump pads the short gap."""
         import dataclasses
         self.stop()
         self.cfg = dataclasses.replace(self.cfg, device=name)
         self.start()
+
+    def refresh(self) -> None:
+        """Before another try: PortAudio lists the devices once, so a mic plugged in since then is only seen after
+        it starts over. Linux needs none of it (pick_mic asks PipeWire). Only while no stream of ours is open."""
+        if self.cfg.host == "PipeWire" or not hasattr(self.sd, "_initialize"):
+            return
+        try:
+            self.sd._terminate()
+        except Exception:
+            log.debug("PortAudio was not running", exc_info=True)
+        self.sd._initialize()
 
     def read(self) -> np.ndarray:
         with self._lock:
@@ -93,7 +113,7 @@ class MicSource:
 
 
 class _Silent:
-    device_name = "ninguno"
+    device_name = "no device"  # the meeting page: "It records no device, silent for 1:35"
 
     def start(self): pass
     def stop(self): pass
@@ -101,10 +121,18 @@ class _Silent:
     def level(self): return 0.0
 
 
+def _close(src) -> None:
+    try:
+        if src is not None:
+            src.stop()
+    except Exception:
+        log.debug("source close failed", exc_info=True)
+
+
 class SessionRecorder:
     def __init__(self, session_dir: Path, mic_factory: Callable, loop_factory: Callable, gate=None,
                  on_chunk: Callable[[float, np.ndarray], None] | None = None, threaded: bool = True,
-                 chunker: Chunker | None = None):
+                 chunker: Chunker | None = None, retry_s: float = RETRY_S):
         self.dir = Path(session_dir)
         self.mic_factory, self.loop_factory = mic_factory, loop_factory
         self.gate, self.on_chunk, self.threaded = gate, on_chunk, threaded
@@ -119,8 +147,13 @@ class SessionRecorder:
         self._stopped = False
         self._gate_open = False
         self._pumps = 0
+        self.retry_s = retry_s
+        self._opening = threading.Lock()  # one mic opened at a time: a retry or a switch
+        self._asked_mic = ""  # the mic a switch asked for that didn't open: tried before the usual one
+        self._mic_joined = False  # a mic came in mid-meeting: its first sound is put at its own time
 
     def _source(self, factory, kind: str, warning: str):
+        src = None
         try:
             src = factory()
             src.start()
@@ -128,7 +161,66 @@ class SessionRecorder:
         except Exception as e:
             log.warning("%s source failed: %s", kind, e)
             self.warnings.append(warning)
+            _close(src)
             return _Silent()
+
+    def _open_mic(self, name: str = "", fresh: bool = False):
+        """A new mic source, recording `name` ("" = the usual one), or None. Caller holds _opening."""
+        src = None
+        try:
+            src = self.mic_factory()
+            if fresh and hasattr(src, "refresh"):
+                src.refresh()
+            if name:
+                src.switch(name)
+            else:
+                src.start()
+            return src
+        except Exception as e:
+            log.debug("mic %s still doesn't open: %s", name or "(the usual one)", e)
+            _close(src)
+            return None
+
+    def _join_mic(self, src) -> bool:
+        """Record `src` from now on, unless the meeting stopped while it opened."""
+        with self._lock:
+            if not self._stop.is_set():
+                self.mic, self._mic_joined = src, True
+                return True
+        _close(src)
+        return False
+
+    def _mic_works(self) -> bool:
+        return not isinstance(self.mic, _Silent) and getattr(self.mic, "alive", lambda: True)()
+
+    def _drop_mic(self) -> None:
+        """The mic stopped working: record silence, as if it had never opened, until one opens. Caller holds _opening."""
+        with self._lock:
+            old, self.mic = self.mic, _Silent()
+        _close(old)
+
+    def retry_mic(self) -> bool:
+        """One more try at a mic that isn't recording. True when it records from now on."""
+        if self._mic_works() or self._stop.is_set():
+            return False
+        with self._opening:
+            if self._mic_works() or self._stop.is_set():
+                return False  # a switch got there first, or the meeting stopped
+            if not isinstance(self.mic, _Silent):
+                log.warning("the meeting's mic died: %s", getattr(self.mic, "device_name", ""))
+                self._drop_mic()
+            src = (self._asked_mic and self._open_mic(self._asked_mic, fresh=True)) or self._open_mic(fresh=True)
+            if not src or not self._join_mic(src):
+                return False
+        log.info("the meeting's mic works now: recording %s", getattr(src, "device_name", ""))
+        return True
+
+    def _retry_loop(self) -> None:
+        while not self._stop.wait(self.retry_s):
+            try:
+                self.retry_mic()
+            except Exception:
+                log.exception("mic retry failed")
 
     def start(self) -> None:
         audio = self.dir / "audio"
@@ -142,6 +234,7 @@ class SessionRecorder:
         if self.threaded:
             self._thread = threading.Thread(target=self._run, name="ecoscribe-session-rec", daemon=True)
             self._thread.start()
+            threading.Thread(target=self._retry_loop, name="ecoscribe-mic-retry", daemon=True).start()
 
     def _run(self) -> None:
         nxt = time.monotonic()
@@ -155,8 +248,14 @@ class SessionRecorder:
 
     def pump(self, final: bool = False) -> None:
         with self._lock:
-            for k, src in (("mic", self.mic), ("system", self.loop)):
-                block = src.read()
+            blocks = {"mic": self.mic.read(), "system": self.loop.read()}
+            if self._mic_joined and len(blocks["mic"]):
+                # The mic's track may be up to MAX_LAG_S behind: both blocks end now, so the gap goes before its sound
+                self._mic_joined = False
+                gap = (len(self._pend["system"]) + len(blocks["system"])) - (len(self._pend["mic"]) + len(blocks["mic"]))
+                if gap > 0:
+                    blocks["mic"] = np.concatenate([np.zeros(gap, np.float32), blocks["mic"]])
+            for k, block in blocks.items():
                 if len(block):
                     self._w[k].write(block)
                     self._pend[k] = np.concatenate([self._pend[k], block])
@@ -192,6 +291,10 @@ class SessionRecorder:
     def levels(self) -> tuple[float, float]:
         return (self.mic.level() if self.mic else 0.0, self.loop.level() if self.loop else 0.0)
 
+    def mic_off(self) -> bool:
+        """No mic is being recorded: it didn't open (dictado-swgc), or it died (dictado-wqq9)."""
+        return isinstance(self.mic, _Silent)
+
     def names(self) -> tuple[str, str]:
         """The devices recorded now: (mic, output), as Windows names them."""
         loop = getattr(self.loop, "device_name", "") or ""
@@ -199,7 +302,9 @@ class SessionRecorder:
 
     def switch(self, kind: str, name: str) -> bool:
         """Record `name` for `kind` ("mic" or "system") from now on, in the same meeting (dictado-s1a)."""
-        src = self.mic if kind == "mic" else self.loop
+        if kind == "mic" and name:
+            return self._switch_mic(name)
+        src = self.loop
         fn = getattr(src, "switch", None)
         if fn is None or not name:
             return False
@@ -210,6 +315,31 @@ class SessionRecorder:
         except Exception:
             log.exception("meeting %s couldn't switch to %s", kind, name)
             return False
+
+    def _switch_mic(self, name: str) -> bool:
+        if not self._opening.acquire(timeout=5):
+            log.warning("meeting mic: %s asked for while another is still opening", name)
+            return False
+        try:
+            self._asked_mic = name
+            if isinstance(self.mic, _Silent):  # it never opened: start on this one (dictado-swgc)
+                src = self._open_mic(name)
+                ok = src is not None and self._join_mic(src)
+            elif not hasattr(self.mic, "switch"):
+                return False
+            else:
+                try:
+                    self.mic.switch(name)
+                    with self._lock:
+                        ok = self._mic_joined = True
+                except Exception:
+                    log.exception("the mic didn't switch")
+                    self._drop_mic()  # its old device is closed by now: the retry brings one back
+                    ok = False
+        finally:
+            self._opening.release()
+        log.info("meeting mic %s %s", "switched to" if ok else "couldn't switch to", name)
+        return ok
 
     def stop(self) -> dict:
         if self._stopped:

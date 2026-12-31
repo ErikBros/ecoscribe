@@ -4,7 +4,7 @@
 // start/stop tones must not land on the "Others" track), in a private aggregate device clocked by
 // the current output device. stdout: one JSON header line {"rate", "channels", "device"}, then raw
 // interleaved float32 frames. Exits 0 when stdin closes (Ecoscribe went away), 3 when the default
-// output device changes (Ecoscribe starts a new one), 2 on a setup error (message on stderr).
+// output device or its sample rate changes (Ecoscribe starts a new one), 2 on a setup error (message on stderr).
 // Needs "Screen & System Audio Recording" (System Audio Recording Only) for the responsible app.
 //
 // Build: swiftc -O -o ecoscribe-systap systap.swift   (Ecoscribe does it on first use in a dev setup)
@@ -39,6 +39,13 @@ func getString(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector) -> Stri
     let st = AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &value)
     if st != noErr { return "" }
     return value?.takeRetainedValue() as String? ?? ""
+}
+
+func nominalRate(_ obj: AudioObjectID) -> Double {
+    var addr = address(kAudioDevicePropertyNominalSampleRate)
+    var rate = Float64(0)
+    var size = UInt32(MemoryLayout<Float64>.size)
+    return AudioObjectGetPropertyData(obj, &addr, 0, nil, &size, &rate) == noErr ? rate : 0
 }
 
 func processObject(pid: pid_t) -> AudioObjectID? {
@@ -128,7 +135,10 @@ st = AudioDeviceStart(agg, procID)
 if st != noErr { cleanup(); fail("device not started", st) }
 // The header only now: while macOS waits for the user's consent, IOProc creation above blocks and
 // Ecoscribe sees no header (it keeps the mic going and says which permission is missing).
-let header: [String: Any] = ["rate": fmt.mSampleRate, "channels": Int(fmt.mChannelsPerFrame), "device": outputName]
+// The rate is the aggregate device's, not the tap format's: the aggregate runs on the output device's clock,
+// and Bluetooth headphones drop to 24 kHz (or 16) while a call uses their mic, when the tap format still says 48.
+let running = nominalRate(agg)
+let header: [String: Any] = ["rate": running > 0 ? running : fmt.mSampleRate, "channels": Int(fmt.mChannelsPerFrame), "device": outputName]
 writer.sync {
     out.write(try! JSONSerialization.data(withJSONObject: header) + "\n".data(using: .utf8)!)
     started = true
@@ -139,6 +149,14 @@ var outAddr = address(kAudioHardwarePropertyDefaultOutputDevice)
 AudioObjectAddPropertyListenerBlock(system, &outAddr, DispatchQueue.main) { _, _ in
     if getID(system, kAudioHardwarePropertyDefaultOutputDevice) != output { cleanup(); exit(3) }
 }
+// The headphones' mic opens or closes mid-meeting: same device, new rate. The header no longer holds: start over.
+var rateAddr = address(kAudioDevicePropertyNominalSampleRate)
+let rateChanged: AudioObjectPropertyListenerBlock = { _, _ in
+    let now = nominalRate(agg)
+    if now > 0 && running > 0 && now != running { cleanup(); exit(3) }
+}
+AudioObjectAddPropertyListenerBlock(agg, &rateAddr, DispatchQueue.main, rateChanged)
+AudioObjectAddPropertyListenerBlock(output, &rateAddr, DispatchQueue.main, rateChanged)
 for sig in [SIGTERM, SIGINT] {
     signal(sig, SIG_IGN)
     let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)

@@ -18,7 +18,7 @@ log and recent crashes; no dictation or meeting text, no user name and no folder
 | "Command mode is off" | You pressed Right Ctrl + E: turn on Command mode in Settings > Dictation > With Claude. |
 | The meeting box never appears | Settings > Meetings must be on *Ask* or *Start by itself*. Some apps only take the mic once the call connects. Start it by hand from Home > **Record a meeting**. |
 | Meeting transcript only has "Me" | The computer's sound wasn't captured. During the call the meters next to Stop show it: when "hearing them" stays silent, press the **Record** button the warning offers. |
-| "Ecoscribe hears nothing from your mic" during a call | The call uses another mic: press **Record** + its name in the warning, or pick the mic in Settings. |
+| "Ecoscribe hears nothing from your mic" during a call | The call uses another mic: press **Record** + its name in the warning, or pick the mic in Settings. A mic that was off or busy when the recording started, or was unplugged during it, is tried again every few seconds and recorded once it works. |
 | The meeting pill is in the way | Drag it somewhere else; double-click puts it back. |
 | Installing an update says a meeting is recording | Stop the meeting first, wait for it to show Ready, then click Retry. Setup won't cut a recording. In the app, **Install now** says **Finish the call first** and works once the call ends. |
 | A new version says "The download stopped" | Home names the reason and when it tries again. Check the connection or free disk space, then press **Install now** to try at once. |

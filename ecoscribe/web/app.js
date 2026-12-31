@@ -199,6 +199,7 @@ function demoApi() {
       { what: "Claude applies the correction", en: '"no wait", "sorry I mean", "sorry I meant", "correction"', es: '"no perdón", "no espera", "perdón quise decir", "corrijo"', sv: '"nej förlåt", "nej vänta", "förlåt jag menar", "rättelse"', el: '"όχι συγγνώμη", "όχι περίμενε", "συγγνώμη εννοώ"' }],
   };
   const history = [
+    ...(params.get("failed") === "1" ? [{ ts: iso(1), text: "", pasted: false, failed: true, id: "d0", audio: true }] : []),  // dictado-las5: the engine failed on it
     ...(params.get("longdict") === "1" ? [{ ts: iso(1), text: "Okay, notes for the planning on Monday. First, the release: we said we'd ship the new export before the end of the month, but the review found two problems with how dates are written in other languages, so that moves a week. Second, the onboarding page: the copy is done, the pictures aren't, and nobody owns them yet, so let's pick someone on Monday. Third, the bug list is down to eleven, and four of those are the same crash on old laptops. Let's look at that one together before we split up the rest. And last, the offsite: the venue is booked, the train tickets aren't, so please do that this week. ", target: "notepad.exe", pasted: true, id: "dl1" }] : []),
     { ts: iso(2), text: "Can you check why the deploy failed last night and send me the logs before the standup? ", target: "WindowsTerminal.exe", pasted: true, id: "d1", audio: true },
     { ts: iso(14), text: "Sounds good, let's do Thursday at six. I'll bring the new shoes. ", target: "slack.exe", pasted: true, id: "d2", audio: true },
@@ -569,7 +570,8 @@ function demoApi() {
     retry_dictation: async (id, lang) => {  // the demo "hears" it again in the asked language
       const r = history.find((x) => x.id === id);
       if (!r) return { ok: false, error: "That dictation's audio isn't kept any more." };
-      r.text = lang === "sv" ? "Kan du kolla varför deployen misslyckades i går? " : r.text.replace("Can you", "Could you");
+      r.text = lang === "sv" ? "Kan du kolla varför deployen misslyckades i går? " : r.failed ? "The meeting room is free after two. " : r.text.replace("Can you", "Could you");
+      delete r.failed;
       r.lang = lang || "en"; r.retried = true;
       return { ok: true, text: r.text, lang: r.lang };
     },
@@ -1302,6 +1304,7 @@ async function renderInicio() {  // the dictate banner, today's numbers, recent 
   whatsNew();
   const h = await api.get_history(200, "");
   const today = new Date().toISOString().slice(0, 10);
+  h.items = h.items.filter((x) => !x.failed);  // no text to show or copy here: those wait in History (dictado-las5)
   const todays = h.items.filter((x) => String(x.ts || "").startsWith(today));
   $("#stat-today").textContent = fmtNum(h.stats.today_words);
   $("#stat-saved").textContent = `${Math.max(0, Math.round(h.stats.today_words / 40))} min`;  // typing runs about 40 words a minute
@@ -2189,6 +2192,7 @@ async function renderHistory() {
     const t = document.createElement("span"); t.className = "h-time"; t.textContent = timeOf(r.ts);
     const p = document.createElement("p");
     p.className = "h-text"; p.textContent = r.text.trim();
+    if (r.failed) { li.classList.add("h-failed"); p.classList.add("muted"); p.textContent = "No text from this dictation. Its recording is kept: press Retry."; }  // dictado-las5
     const meta = document.createElement("div");
     meta.className = "h-meta";
     const tag = (txt, cls = "") => { const b = document.createElement("span"); b.className = "h-tag " + cls; b.textContent = txt; meta.append(b); };
@@ -2200,19 +2204,21 @@ async function renderHistory() {
     }
     if (r.lang && !String(r.lang).includes("+")) tag(String(r.lang).toUpperCase(), "h-tag-line");
     if (appName(r.target)) tag(appName(r.target));
-    if (r.pasted === false) tag("Not pasted: copy it here", "h-tag-dark");
+    if (r.pasted === false && !r.failed) tag("Not pasted: copy it here", "h-tag-dark");
     if (r.retried) tag("Retried", "h-tag-blue");
     const btns = document.createElement("div");
     btns.className = "h-btns";
     if (r.audio && r.id) btns.append(retryButton(r, p));
-    const btn = document.createElement("button");
-    btn.className = "btn btn-ghost btn-sm h-copy"; btn.textContent = "Copy";
-    btn.onclick = () => copy(r.text, btn);
-    btns.append(btn);
-    const ed = document.createElement("button");  // dictado-1ph
-    ed.className = "btn btn-ghost btn-sm h-copy h-edit-btn"; ed.textContent = "Edit"; ed.title = "Fix the text; a name you fix can be learned";
-    ed.onclick = () => editDictation(r, li, p, btns);
-    btns.append(ed);
+    if (!r.failed) {  // no text yet: nothing to copy or fix
+      const btn = document.createElement("button");
+      btn.className = "btn btn-ghost btn-sm h-copy"; btn.textContent = "Copy";
+      btn.onclick = () => copy(r.text, btn);
+      btns.append(btn);
+      const ed = document.createElement("button");  // dictado-1ph
+      ed.className = "btn btn-ghost btn-sm h-copy h-edit-btn"; ed.textContent = "Edit"; ed.title = "Fix the text; a name you fix can be learned";
+      ed.onclick = () => editDictation(r, li, p, btns);
+      btns.append(ed);
+    }
     const del = document.createElement("button");  // dictado-vfo
     del.className = "btn btn-ghost btn-sm h-copy h-del"; del.textContent = "Delete"; del.title = "Delete this dictation";
     del.onclick = () => deleteDictation(r, li);
@@ -2330,11 +2336,13 @@ function retryButton(r, textEl) {
         ev.stopPropagation();
         menu.hidden = true;
         b.disabled = true; b.textContent = "Retrying…";
+        const wasFailed = r.failed;
         const res = await api.retry_dictation(r.id, code);
         b.disabled = false; b.textContent = "Retry ▾";
         if (!res.ok) { toast(res.error || "Couldn't retry it."); return; }
         r.text = res.text; textEl.textContent = res.text.trim();
         toast("Done: the new text is copied, paste it where you need it.");
+        if (wasFailed) renderHistory();  // it has text now: a line like the others
       };
       menu.append(it);
     }

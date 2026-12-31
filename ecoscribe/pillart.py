@@ -269,7 +269,15 @@ def glyph_image(name: str, box: int, size: float, color: str, width: float = 1.6
 
 
 def meeting_chip(view: dict) -> Image.Image:
-    """The meeting as it sits: a small chip, recording dot + timer."""
+    """The meeting as it sits: a small chip, recording dot + timer. Without a mic (dictado-swgc) a struck mic takes
+    the dot's place and the words come before the timer, the chip wider by them."""
+    if view.get("nomic"):
+        words = measure(view["nomic"], 13, 700)
+        a = Art(round(34 + words + 8 + measure(view["short"], 13) + 15), CH, CH / 2)
+        a.glyph("nomic", 20, CH / 2, 16, P.CLAY_BRIGHT)
+        a.text(34, CH / 2, view["nomic"], P.PAPER, 13, 700)
+        a.text(34 + words + 8, CH / 2, view["short"], P.AEGEAN_MUTED, 13)
+        return a.done()
     a = Art(CW, CH, CH / 2)
     a.dot(17, CH / 2, 5, P.AEGEAN_SOFT if view["busy"] else P.TILE)
     a.text(30, CH / 2, view.get("short") or view["label"], P.PAPER, 13)
@@ -308,7 +316,10 @@ def meeting_open(view: dict) -> Image.Image:
     box = never_box(view)
     r = MH / 2
     a = Art(MW if box is None else round(box[2]) + NEVER_END, MH, r)
-    a.dot(24, r, 6, P.AEGEAN_SOFT if view["busy"] else P.TILE)
+    if view.get("nomic"):
+        a.glyph("nomic", 24, r, 20, P.CLAY_BRIGHT)
+    else:
+        a.dot(24, r, 6, P.AEGEAN_SOFT if view["busy"] else P.TILE)
     if view["line"]:
         line = view["line"] if box is None else _fit_left(view["line"], 13, box[0] - LINE_GAP - 42)
         a.text(42, 18, view["label"], P.PAPER, 13.5, 700)

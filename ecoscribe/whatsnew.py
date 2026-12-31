@@ -24,6 +24,15 @@ FIRST_CARD = "1.28.0"  # the first version with this card: a copy without whatsn
 MAX_LINES = 6  # a card, not the release page: the rest is behind "All release notes"
 
 NOTES: dict[str, list[dict]] = {
+    "1.34.5": [
+        {"title": "Meetings on Bluetooth headphones", "text": "the other side of the call is written down properly when "
+         "the call also uses the headphones' microphone.", "only": "mac"},
+        {"title": "Saving a meeting always ends", "text": "live text no longer freezes part way and holds up the save.",
+         "only": "mac"},
+        {"title": "Never, from the box that asks", "text": "a button there stops Ecoscribe asking about that app again."},
+        {"title": "Updates reopen the window", "text": "an open window comes back on the new version, on the same page.",
+         "only": "linux"},
+    ],
     "1.34.4": [
         {"title": "Dictation always gives text", "text": "the speech engine starts even if the folder the app was "
          "opened from is gone.", "only": "linux"},

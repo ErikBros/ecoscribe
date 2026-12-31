@@ -96,6 +96,7 @@ SHOTS = {
     # tagging from the list (dictado-ng5i.2): Client call's tag box open with text, + Tag shown on the row above as on hover
     "reuniones-fila-abierta": "page=reuniones&rowtag=2026-10-04_1600_kund",
     "reuniones-fila-abierta-oscuro": "page=reuniones&rowtag=2026-10-04_1600_kund&theme=dark",
+    "historial-sin-texto": "page=historial&failed=1",  # dictado-las5: a dictation that gave no text, with its Retry
     "historial-editar": "page=historial&hedit=1", "historial-aprender": "page=historial&learn=1",
     "insights": "page=insights&insights=1",
     # dark mode (dictado-u9h)

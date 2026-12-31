@@ -564,7 +564,8 @@ class Api:
                 gate.restore()
 
     # ---------------- history ----------------
-    def _history_rows(self) -> list[dict]:
+    def _history_rows(self, failed: bool = False) -> list[dict]:
+        """The dictations with text; failed=True: also the ones the engine gave no text for (dictado-las5)."""
         rows = []
         try:
             with open(self._data_dir / "history.jsonl", encoding="utf-8") as f:
@@ -573,7 +574,7 @@ class Api:
                         r = json.loads(line)
                     except ValueError:
                         continue
-                    if isinstance(r, dict) and r.get("text"):
+                    if isinstance(r, dict) and (r.get("text") or (failed and r.get("failed"))):
                         rows.append(r)
         except FileNotFoundError:
             pass
@@ -588,14 +589,16 @@ class Api:
         return f"{st.st_mtime_ns}:{st.st_size}"
 
     def get_history(self, limit: int = 200, query: str = "") -> dict:
-        rows = self._history_rows()
+        listed = self._history_rows(failed=True)
+        rows = [r for r in listed if r.get("text")]
         today = time.strftime("%Y-%m-%d")
         words = lambda r: len(re.findall(r"\w+", r["text"]))  # noqa: E731
         stats = {"total": len(rows), "total_words": sum(map(words, rows)),
                  "today_words": sum(words(r) for r in rows if str(r.get("ts", "")).startswith(today))}
         q = query.strip().lower()
-        items = [r for r in reversed(rows) if not q or q in r["text"].lower()][:limit]
         kept = {f.stem for f in (self._data_dir / "recent").glob("*.wav")}  # Retry only where the audio still is
+        items = [r for r in reversed(listed) if (not q or q in (r.get("text") or "").lower())
+                 and (r.get("text") or r.get("id") in kept)][:limit]  # no text and no audio: nothing left to show
         items = [{**r, "audio": r.get("id") in kept} for r in items]
         return {"items": items, "stats": stats}
 

@@ -1,2 +1,2 @@
 """Ecoscribe: local voice dictation and meeting transcription for Windows and macOS."""
-__version__ = "1.34.4"
+__version__ = "1.34.5"
