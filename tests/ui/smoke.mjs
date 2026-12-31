@@ -1660,6 +1660,7 @@ async function load(query) {
     const { doc, sent, rows, press, text } = await open("keep=0&old=0", "14");
     const yes = doc.querySelector("#keep-ask-yes");
     check(/^Nothing is that old yet/.test(doc.querySelector("#keep-ask-title").textContent) && rows("audio").length === 0, "with nothing due the pop-up says so");
+    check(doc.querySelector("#keep-ask-no").textContent === "Not now", "with nothing to keep, the other button says Not now");
     check(!/delete/i.test(yes.textContent) && !yes.classList.contains("btn-danger"), "its button doesn't claim to delete anything now: " + yes.textContent);
     check(/can't be undone/.test(text()) && /From now on/.test(text()) && doc.activeElement.id === "keep-ask-no", "it still says what happens from now on");
     await press("#keep-ask-yes");

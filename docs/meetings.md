@@ -138,11 +138,12 @@ or 1 year:
 - **Keep transcripts for:** when a meeting or a file is older than this, all of it is deleted: transcript, notes and audio,
   the same as **Delete** on its page.
 
-**You see a list first.** When you save a new or shorter keep time, a pop-up lists what it would delete now, with title,
-date and size, and how many there are. Nothing is deleted, and the setting isn't saved, until you press the red button.
-**Keep them**, Escape or a click outside puts the setting back. After your yes, those go within a few minutes and later
-ones go by themselves as they get old enough, while Ecoscribe runs. It can't be undone. A longer keep time doesn't ask,
-and *Forever* stops it; turning it on again asks again.
+**You see a list first.** When you save a new or shorter keep time, a pop-up lists what it would delete now, with
+title, date and size, and how many there are. Nothing is deleted, and the setting isn't saved, until you press the red
+button. **Keep them**, Escape or a click outside puts the setting back. With nothing that old yet it asks once all the
+same: **Turn it on** or **Not now**. After your yes, those go within a few minutes and later ones go by themselves as
+they get old enough, while Ecoscribe runs. It can't be undone. A longer keep time doesn't ask, and *Forever* stops it;
+turning it on again asks again.
 
 **Never deleted by a keep time:**
 

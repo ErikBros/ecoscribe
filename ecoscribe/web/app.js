@@ -3106,6 +3106,7 @@ function keepAsk(k, yes, no) {
   }));
   $(".upd-ask-icon", box).classList.toggle("warn", full.length > 0);
   go.textContent = full.length ? `Delete ${what}` : "Turn it on";
+  $("#keep-ask-no").textContent = full.length ? "Keep them" : "Not now";  // an empty list has nothing to keep
   go.classList.toggle("btn-danger", full.length > 0); go.classList.toggle("btn-primary", !full.length);
   const close = (then) => {
     box.hidden = true; document.removeEventListener("keydown", esc, true);
