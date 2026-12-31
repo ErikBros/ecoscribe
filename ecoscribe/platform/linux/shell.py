@@ -542,7 +542,7 @@ class _PromptBox:
         y = max(y, PAD + TILE)
         self.chip = None
         if p.kind == "start":
-            cw = max(fm_x.horizontalAdvance(n) for _, n in meetui.LANGS) + 44
+            cw = max(fm_x.horizontalAdvance(n) for n in [meetui.lang_label(p.lang or "sv"), *(n for _, n in meetui.LANGS)]) + 44
             self.chip = (self.tx, y + 4, cw, 28)
             y += 28 + 12
         y += 10
@@ -650,7 +650,7 @@ class _PromptBox:
             p.drawRoundedRect(QtCore.QRectF(x, y, w, h), h / 2, h / 2)
             p.setPen(QtGui.QColor(P.PAPER))
             p.setFont(self.f_text)
-            name = dict(meetui.LANGS).get(self.owner.lang, "Swedish")
+            name = meetui.lang_label(self.owner.lang)
             p.drawText(QtCore.QRectF(x + 12, y, w - 24, h), int(QtCore.Qt.AlignmentFlag.AlignVCenter), name)
             p.setPen(QtGui.QColor(P.LINE))
             p.drawText(QtCore.QRectF(x + w - 24, y, 14, h), int(QtCore.Qt.AlignmentFlag.AlignCenter), "▾")

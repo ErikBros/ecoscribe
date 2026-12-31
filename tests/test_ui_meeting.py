@@ -345,3 +345,18 @@ def test_start_box_without_a_known_app_or_from_a_browser_has_two_buttons():
 def test_only_the_start_box_gets_the_never_button():
     for kind in ("end?", "done", "failed", "summary", "todos", "nomic", "cmdoff"):
         assert "nunca" not in [c for _l, c in meetui.Prompt(kind, "signal", None, 0.0).buttons], kind
+
+
+def test_prompt_and_tray_offer_the_meeting_languages():
+    """dictado-f9wr: the call prompt and the tray list the meeting languages, not the dictation ones."""
+    from ecoscribe import config
+    c = config.Config()
+    c.whisper.languages, c.whisper.extra_languages, c.meetings.languages = ["en", "es"], ["es"], ["en", "sv"]
+    try:
+        meetui.use_langs(c)
+        assert [code for code, _, _ in meetui.tray_lang_items("sv")] == ["en", "sv", "en,sv", "auto"]
+        assert meetui.lang_label("sv") == "Swedish" and meetui.lang_label("en,sv") == "English + Swedish"
+        assert meetui.lang_label("es") == "Spanish"  # one outside the list says its own name, never "Swedish"
+        assert meetui.lang_label("en,es") == "English + Spanish"
+    finally:
+        meetui.set_langs([])

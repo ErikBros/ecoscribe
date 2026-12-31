@@ -135,6 +135,25 @@ def test_prompt_box_answers_and_counts_down(root):
     assert answers == [("transcribir", "en")] and pw.box is None
 
 
+def test_prompt_chip_names_a_language_outside_the_list(root, monkeypatch):
+    """dictado-f9wr: an app's remembered mix the list no longer offers was drawn as "Swedish"."""
+    from ecoscribe import meetui
+    from ecoscribe.platform.linux import shell
+    monkeypatch.setattr(meetui, "LANGS", [("en", "English"), ("auto", "Detect")])
+    asked, real = [], meetui.lang_label
+    monkeypatch.setattr(meetui, "lang_label", lambda c: asked.append(real(c)) or real(c), raising=False)
+    pw = shell.PromptWindow(root, lambda *a: None)
+    pw.show(meetui.Prompt("start", "zoom", "en,es", time.monotonic()))
+    pump(root)
+    pw.box.w.grab()  # paints it
+    wide = pw.box.chip[2]
+    pw._answer("ahora_no")
+    assert set(asked) == {"English + Spanish"}
+    pw.show(meetui.Prompt("start", "zoom", "en", time.monotonic()))
+    assert wide > pw.box.chip[2]  # the longer name gets the room it needs
+    pw._answer("ahora_no")
+
+
 def _a_start_prompt(meetui):
     return meetui.Prompt("start", "zoom", "sv", time.monotonic())
 

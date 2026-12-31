@@ -720,8 +720,8 @@ class PromptWindow:
         y = max(y, pad + tile)
         self.lang, self.lang_chip = None, None
         if prompt.kind == "start":  # the language: a rounded chip that opens a menu
-            self.lang = dict(meetui.LANGS).get(prompt.lang or "sv", "Swedish")
-            cw = int(max(_text_width(n, 12, False) for _, n in meetui.LANGS)) + 44
+            self.lang = meetui.lang_label(prompt.lang or "sv")
+            cw = int(max(_text_width(n, 12, False) for n in [self.lang, *(n for _, n in meetui.LANGS)])) + 44
             chip = _Pressable.alloc().initWithFrame_(NSMakeRect(tx, y + 10, cw, 28)).setup(
                 self.lang, P.INK_2, P.PILL_OFF, self._lang_menu, chevron=True, bold=False)
             content.addSubview_(chip)
@@ -765,7 +765,7 @@ class PromptWindow:
 
     def _lang_code(self) -> str:
         names = {n: c for c, n in meetui.LANGS}
-        return names.get(self.lang or "", "sv")
+        return names.get(self.lang or "", (self.prompt and self.prompt.lang) or "sv")  # untouched: the prompt's own
 
     def _answer(self, choice: str) -> None:
         p = self.prompt

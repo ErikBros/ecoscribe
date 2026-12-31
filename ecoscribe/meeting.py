@@ -266,7 +266,7 @@ def main(session_dir: str) -> int:
         from .platform.linux.audio_route import call_devices
     else:
         from .platform.windows.audio_route import call_devices
-    from .languages import user_langs
+    from .languages import meeting_langs
     return run(d, full.transcribe, prompt=vocab_prompt(session_words(d, full.text.vocabulary)),
                replacements=dict(full.text.replacements), call_devices=call_devices,
-               my_langs=user_langs(full.whisper.languages, full.whisper.extra_languages, full.meetings.default_lang))
+               my_langs=meeting_langs(full))  # dictado-f9wr

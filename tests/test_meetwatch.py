@@ -490,3 +490,13 @@ def test_never_blocks_the_boxs_own_app_when_another_call_is_pending(tmp_path):
     w.pending = "slack"
     w.answer("nunca", app="signal")
     assert saved == ["signal"] and w.detector.never == ["signal"] and w.pending == "slack"
+
+
+def test_a_removed_meeting_language_is_not_remembered_for_an_app(tmp_path):
+    """dictado-f9wr: an app's last language counts only while it is in the saved meeting list."""
+    w, *_ = make(tmp_path, langs={"msteams": "el", "slack": "en,sv", "zoom": "auto", "signal": "en,el"})
+    assert w.lang_for("msteams") == "el"  # no saved list: as before
+    w.cfg.languages = ["en", "sv"]
+    assert w.lang_for("msteams") == "sv"  # Greek was removed: the default
+    assert w.lang_for("slack") == "en,sv" and w.lang_for("zoom") == "auto"
+    assert w.lang_for("signal") == "sv"

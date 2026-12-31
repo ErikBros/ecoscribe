@@ -126,7 +126,11 @@ class MeetWatch(threading.Thread):
             return None
 
     def lang_for(self, app: str | None) -> str:
-        return self._langs().get(app or "", self.cfg.default_lang) if app else self.cfg.default_lang
+        got = self._langs().get(app) if app else None
+        mine = self.cfg.languages  # the saved meeting list (dictado-f9wr): a language removed from it is forgotten here
+        if got and got != "auto" and isinstance(mine, list) and mine and any(c not in mine for c in got.split(",")):
+            got = None
+        return got or self.cfg.default_lang
 
     def remember(self, app: str | None, lang: str) -> None:
         if not app:
