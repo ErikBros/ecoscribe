@@ -6,7 +6,8 @@ quits, the script:
 
 1. waits for this version's processes to end, at most WAIT_S: after an Install now (relaunch) every one but the
    window (`--ui`), which shows the Installing screen meanwhile; at Quit every one;
-2. unpacks the tarball into the updates folder and runs its install.sh, which copies the new version beside this
+2. checks the tarball's SHA-256 against the signed one, unpacks it into the updates folder, checks that it is one
+   folder of the signed version (its name and its VERSION file) and only then runs its install.sh, which copies the new version beside this
    one and swaps the `current` link in one rename (this version stays as the one before); with
    ECOSCRIBE_LEAVE_WINDOW=1, so it leaves the window to step 3 (a hand-run install.sh reopens an open window on its
    page instead, dictado-uwga);
@@ -18,6 +19,7 @@ The new copy's start tells selfupdate.after_start whether it worked (the old ver
 from __future__ import annotations
 
 import logging
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -25,6 +27,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 WAIT_S = 120
 AFTER_UPDATE = "--after-update"  # selfupdate.AFTER_UPDATE
+_VERSION = re.compile(r"^Ecoscribe-(\d+\.\d+\.\d+)-linux-x86_64\.tar\.gz$")
 
 
 def installed_dir(exe: str | None = None) -> Path | None:
@@ -38,10 +41,16 @@ def installed_dir(exe: str | None = None) -> Path | None:
     return p.parent
 
 
-def script(tarball: Path, version_dir: Path, updates_dir: Path, relaunch: bool) -> str:
+def script(tarball: Path, version_dir: Path, updates_dir: Path, relaunch: bool, version: str | None = None,
+           sha256: str = "") -> str:
     """The sh script. This version's processes are found by their executable (/proc/<pid>/exe, which resolves the
-    `current` link the app was started through), never by their command line, which names the link."""
+    `current` link the app was started through), never by their command line, which names the link.
+    version and sha256: the signed ones, which selfupdate.run_installer always gives (without them the version is the
+    one in the tarball's name, and the hash isn't looked at again)."""
     q = shlex.quote
+    if version is None:
+        m = _VERSION.match(tarball.name)
+        version = m.group(1) if m else ""  # no version: nothing is installed
     current = version_dir.parent / "current" / "Ecoscribe"
     if relaunch:
         busy = "[ -n \"$(old_pids nowindow)\" ]"
@@ -56,6 +65,8 @@ nohup {q(str(current))} {AFTER_UPDATE} >/dev/null 2>&1 &'''
 tarball={q(str(tarball))}
 old={q(str(version_dir))}
 dest={q(str(unpacked))}
+version={q(version)}
+sha256={q(sha256)}
 exec >>{q(str(updates_dir / "install.log"))} 2>&1
 echo "$(date '+%F %T') installing $tarball"
 old_pids() {{  # all | nowindow | window: this version's processes, by the program they run
@@ -73,10 +84,16 @@ end_window() {{  # the old window (--ui), which showed the Installing screen
   while [ -n "$(old_pids window)" ] && [ $j -lt 10 ]; do sleep 0.5; j=$((j+1)); done
   for p in $(old_pids window); do kill -9 "$p"; done
 }}
+same_file() {{ [ -z "$sha256" ] || [ "$(sha256sum <"$tarball" | cut -d ' ' -f 1)" = "$sha256" ]; }}
+right_version() {{  # one folder, named after the version, and its VERSION file says the same
+  set -- "$dest"/Ecoscribe-*-linux-x86_64
+  [ -n "$version" ] && [ $# = 1 ] && [ "$1" = "$dest/Ecoscribe-$version-linux-x86_64" ] &&
+    [ "$(cat "$1/VERSION")" = "$version" ] || {{ echo "not version $version inside"; return 1; }}
+}}
 i=0
 while busy && [ $i -lt {WAIT_S} ]; do sleep 1; i=$((i+1)); done
 if busy; then echo "Ecoscribe still running after {WAIT_S} s: not installed"; else
-  rm -rf "$dest" && mkdir -p "$dest" && tar -xzf "$tarball" -C "$dest" && \\
+  rm -rf "$dest" && same_file && mkdir -p "$dest" && tar -xzf "$tarball" -C "$dest" && right_version && \\
     ECOSCRIBE_LEAVE_WINDOW=1 sh "$dest"/Ecoscribe-*-linux-x86_64/install.sh --no-start && echo "installed" || \\
     echo "not installed"
   rm -rf "$dest"
@@ -85,12 +102,13 @@ fi
 """
 
 
-def command(tarball: Path, updates_dir: Path, relaunch: bool, exe: str | None = None) -> list[str] | None:
+def command(tarball: Path, updates_dir: Path, relaunch: bool, exe: str | None = None, version: str | None = None,
+            sha256: str = "") -> list[str] | None:
     """["/bin/sh", <script>] to start detached, or None when this copy can't be replaced (not an install)."""
     d = installed_dir(exe)
     if d is None:
         log.warning("self-update: not an installed Ecoscribe (%s)", exe or sys.executable)
         return None
     s = Path(updates_dir) / "install.sh"
-    s.write_text(script(Path(tarball), d, Path(updates_dir), relaunch), encoding="utf-8")
+    s.write_text(script(Path(tarball), d, Path(updates_dir), relaunch, version, sha256), encoding="utf-8")
     return ["/bin/sh", str(s)]

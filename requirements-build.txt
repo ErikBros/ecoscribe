@@ -1,0 +1,4 @@
+# What the release builds need besides the app's own packages: PyInstaller, the same version on Linux and the Mac.
+# An input of requirements-linux.lock.txt and requirements-mac.lock.txt, which the release workflows install.
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.8

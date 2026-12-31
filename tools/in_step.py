@@ -11,7 +11,8 @@ the Mac. It prints at most 5 short lines; when everything is fine, one line:
 What it checks:
 1. Tickets: `bd dolt pull` works (else: run `bd sync` before any ticket work).
 2. Work waiting: open PRs with every check green, and PRs open more than a day.
-3. Downloads: recent releases without the Mac .dmg or the Linux tarball.
+3. Downloads: recent releases without the Mac .dmg or the Linux tarball, and Linux ones that still wait for their
+   signature file (tools/release.py X.Y.Z --sign; dictado-9zeo.5).
 4. Versions: the bd key-value pairs installed-linux and installed-mac ("1.25.2 2026-11-03T08:02", written by
    tools/record_install.py after an install, read with `bd kv list --json`) against the newest release. Until the
    old bd memories are forgotten, their copy memory.installed-<platform> counts when the plain key is missing.
@@ -48,6 +49,7 @@ PLATFORMS = ("linux", "mac")
 NAMES = {"linux": "Linux", "mac": "Mac"}
 MAX_LINES = 5
 RELEASES_LOOKED_AT = 10
+LAST_UNSIGNED = (1, 34, 5)  # Linux downloads have a signature file from the next version on
 VTAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 GREEN = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 TICKET_ID = re.compile(r"\bdictado-[a-z0-9]+(?:\.\d+)*\b")
@@ -151,6 +153,26 @@ def missing_downloads(releases: list[dict]) -> dict[str, list[str]]:
             out[p].append(r["tag"])
         out[p].reverse()  # oldest first reads naturally: v1.25.1, v1.25.2
     return out
+
+
+def unsigned(releases: list[dict]) -> list[str]:
+    """Releases whose Linux tarball is there without its signature file, newer than the newest one that has it."""
+    out = []
+    for r in app_releases(releases):
+        name = download_name("linux", r["tag"][1:])
+        if vtuple(r["tag"]) <= LAST_UNSIGNED or name + ".sig" in r.get("assets", []):
+            break
+        if name in r.get("assets", []):
+            out.append(r["tag"])
+    return out[::-1]
+
+
+def signature_line(releases: list[dict]) -> str | None:
+    tags = unsigned(releases)
+    if not tags:
+        return None
+    return (f"Linux copies aren't offered {', '.join(tags)} yet, no signature file: "
+            f"python3 tools/release.py {tags[-1][1:]} --sign.")
 
 
 def newest_version(releases: list[dict]) -> str | None:
@@ -286,9 +308,9 @@ def lines(f: Facts) -> list[str]:
         if line:
             out.append(line)
     if f.releases is not None:
-        line = downloads_line(f.releases)
-        if line:
-            out.append(line)
+        for line in (downloads_line(f.releases), signature_line(f.releases)):
+            if line:
+                out.append(line)
     if f.prs is not None:
         line = pr_line(f.prs, f.now)
         if line:

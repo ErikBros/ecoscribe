@@ -38,6 +38,8 @@ def parse(argv):
     ap.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)  # dictado-9zeo.1
     ap.add_argument("--audio-check", action="store_true", help="Linux: can a mic open through the system's sound? "
                     "exit 0 yes, 1 no (run after an install, dictado-diun)")
+    ap.add_argument("--signature-check", action="store_true", help="Linux: can this build check an update's signature? "
+                    "exit 0 yes, 1 no (run on every build, dictado-9zeo.5)")
     return ap.parse_args(argv)
 
 
@@ -429,6 +431,9 @@ def main(argv=None) -> int:
     if args.audio_check:  # after an install: a build that can't reach the system's sound never counts as installed
         from .audio import system_audio_check
         winutil.hard_exit(system_audio_check())
+    if args.signature_check:
+        from .update_sig import self_check
+        winutil.hard_exit(self_check())
     if args.supervise:  # the watchdog: restarts the background app after a crash (t0u.37)
         from .supervise import main as supervise_main
         winutil.hard_exit(supervise_main())

@@ -97,9 +97,8 @@ def test_pick_asset_refuses_anything_else(bad):
     assert selfupdate.pick_asset(release(**bad)) is None
 
 
-def test_pick_asset_without_a_digest_keeps_the_size_check():
-    a = selfupdate.pick_asset(release(asset={"digest": None}))
-    assert a and "sha256" not in a and a["size"] == len(BLOB)
+def test_pick_asset_without_a_digest_is_refused():
+    assert selfupdate.pick_asset(release(asset={"digest": None})) is None
 
 
 def test_daily_check_saves_the_installer(tmp_path):

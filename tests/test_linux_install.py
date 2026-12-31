@@ -106,8 +106,9 @@ def test_selfupdate_picks_the_linux_tarball():
     assert selfupdate.installer_name("1.2.3") == "Ecoscribe-1.2.3-linux-x86_64.tar.gz"  # this OS
     assert selfupdate.NAME.match("Ecoscribe-1.2.3-linux-x86_64.tar.gz")
     tag, name = "v1.2.3", "Ecoscribe-1.2.3-linux-x86_64.tar.gz"
-    rel = {"tag_name": tag, "assets": [{"name": name, "size": 300 * 1024 ** 2, "state": "uploaded",
-                                        "browser_download_url": selfupdate.download_url(tag, name)}]}
+    rel = {"tag_name": tag, "assets": [{"name": n, "size": size, "state": "uploaded", "digest": "sha256:" + "a" * 64,
+                                        "browser_download_url": selfupdate.download_url(tag, n)}
+                                       for n, size in ((name, 300 * 1024 ** 2), (name + ".sig", 400))]}
     assert selfupdate.pick_asset(rel)["name"] == name
     assert selfupdate.SUPPORTED
 

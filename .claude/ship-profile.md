@@ -59,7 +59,9 @@ root after `. tools/winpy.sh`, which defines `wpy`, `wtest` and `APP_W`. Every `
   `wpy "$APP_W\\tools\\build.py" --installer --install`, which runs the release gate and installs only when every
   line says PASS.
 - After a passing install: `python3 tools/release.py` makes the GitHub release (the What's new lines as notes, privacy
-  checked; the Mac .dmg is added by the Mac workflow), and the older Setup files in the build folder are deleted
+  checked; the Mac .dmg is added by the Mac workflow, the Linux tarball by the Linux one). When `linux-release` is done,
+  `python3 tools/release.py X.Y.Z --sign` adds the tarball's signature file (Linux copies offer the version only
+  then). The older Setup files in the build folder are deleted
   (standing yes; the delete goes through the guard's queue). Tell the Mac session about the new version with SendMessage.
 
 ## Verify live

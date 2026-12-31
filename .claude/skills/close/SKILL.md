@@ -69,7 +69,9 @@ meeting or file job: check for `--meeting` / `--transcribe` / `--speakers` proce
 On Windows, install only through `tools/build.py --installer --install`: the release gate
 (`tools/release_gate.py`) checks disk room, no live or queued meeting, version, unit tests and the built
 app's GPU selftest, installs only when all PASS, and prints the `Installed:` / `Running now:` lines.
-Release with `python3 tools/release.py X.Y.Z --notes FILE` on Windows; GitHub's `mac-release` run then builds and
+Release with `python3 tools/release.py X.Y.Z --notes FILE` on Linux, and once GitHub's `linux-release` run is done add
+the Linux download's signature file with `python3 tools/release.py X.Y.Z --sign` (Linux copies offer the version only
+then). GitHub's `mac-release` run then builds and
 attaches the .dmg (check it finished: `gh run list --workflow mac-release`; if it failed, re-run it, or build on the
 Mac and run `tools/release.py --platform mac`), and `nogpu-release` installs and times it on a GitHub machine without
 a GPU (`gh run list --workflow nogpu-release`; red means the 5 s clip went over its limit, the worker failed or hung,

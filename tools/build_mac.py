@@ -1,6 +1,11 @@
 """Build Ecoscribe.app and Ecoscribe-<version>.dmg on an Apple Silicon Mac.
 
-    python tools/build_mac.py [--no-dmg] [--identity NAME]
+    python tools/build_mac.py [--no-dmg] [--identity NAME]     steps 1 to 6
+    python tools/build_mac.py --unsigned                       steps 1 to 4: the app, not signed
+    python tools/build_mac.py --sign-only APP --identity NAME  steps 5 and 6 on a finished app
+
+The release run (.github/workflows/mac-release.yml) uses the last two in separate jobs: the one with the certificate
+installs no packages, so --sign-only needs only Python's own modules.
 
 1. ecoscribe-systap (the system-audio helper) with swiftc
 2. Ecoscribe.icns from icon.mark_image
@@ -154,6 +159,7 @@ def _is_macho(p: Path) -> bool:
 
 def dmg(app: Path) -> Path:
     out = OUT / f"Ecoscribe-{version()}.dmg"
+    OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "Ecoscribe"
         stage.mkdir()
@@ -166,15 +172,31 @@ def dmg(app: Path) -> Path:
     return out
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--no-dmg", action="store_true")
-    ap.add_argument("--identity", help="a code-signing identity already in your keychains (e.g. Developer ID)")
-    a = ap.parse_args(argv)
+def build_app() -> Path:
     helper = build_helper()
     build_icon()
     app = freeze()
     shutil.copy2(helper, app / "Contents" / "MacOS" / "ecoscribe-systap")
+    return app
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-dmg", action="store_true")
+    ap.add_argument("--identity", help="a code-signing identity already in your keychains (e.g. Developer ID)")
+    ap.add_argument("--unsigned", action="store_true", help="only build the app: no signature, no .dmg")
+    ap.add_argument("--sign-only", type=Path, metavar="APP", help="sign this finished app and make the .dmg")
+    a = ap.parse_args(argv)
+    if a.unsigned and (a.sign_only or a.identity):
+        ap.error("--unsigned builds only: no --sign-only, no --identity")
+    if a.sign_only and not a.identity:
+        ap.error("--sign-only needs --identity")
+    if a.sign_only and (a.sign_only.is_symlink() or not a.sign_only.is_dir()):
+        ap.error(f"{a.sign_only} is not an app folder")
+    app = a.sign_only or build_app()
+    if a.unsigned:
+        print(f"app, not signed: {app}")
+        return 0
     identity = a.identity or ensure_identity()
     print(f"signing with {identity}")
     sign(app, identity, None if a.identity else KEYCHAIN)
