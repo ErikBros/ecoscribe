@@ -1643,5 +1643,37 @@ async function load(query) {
     "on the open meeting: the app is back, Stop and Recording return");
   check(errors.length === 0, "no errors");
 }
+{ // dictado-gb25: with the search box focused the list is searched again only when the app stops or starts, not every second
+  const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(50); return f(); };
+  const { window, doc, errors } = await load("page=reuniones");
+  await until(() => !doc.querySelector("#r-now").hidden);
+  doc.querySelector("#r-search").focus();
+  const api = window.__ecoscribe.api, list = api.list_sessions;
+  let calls = 0;
+  api.list_sessions = async (q, t) => { calls += 1; return list(q, t); };
+  await sleep(2300);
+  check(calls === 0, "search box focused, nothing changed: the meetings aren't searched again: " + calls);
+  window.__demoState = "stopped";
+  await until(() => !doc.querySelector("#r-off").hidden);
+  await sleep(1200);
+  check(calls === 1, "the app stops: the rows are read once: " + calls);
+  check(errors.length === 0, "no errors");
+}
+{ // dictado-gb25: a row's tag box is open: the list isn't rebuilt, but the live card and the chips still follow the app
+  const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(50); return f(); };
+  const { window, doc, errors } = await load("page=reuniones");
+  await until(() => doc.querySelector("#r-list .r-row") && !doc.querySelector("#r-now").hidden);
+  const add = doc.querySelector("#r-list .r-row .r-row-tag-add");
+  add?.click(); await sleep(50);
+  const box = doc.activeElement;
+  check(box?.tagName === "INPUT" && !!box.closest("#r-list"), "a row's tag box is open and has focus");
+  box.value = "pla";
+  const recChip = () => doc.querySelector('#r-list .r-row[data-name="2026-10-05_1400_retro"] .r-chip')?.textContent;
+  window.__demoState = "stopped";
+  check(await until(() => doc.querySelector("#r-now").hidden && !doc.querySelector("#r-off").hidden && recChip() === "Paused"),
+    "tag box open: the app stops, the live card goes and the stopped card shows, rows Paused: " + recChip());
+  check(box.isConnected && doc.activeElement === box && box.value === "pla", "the open tag box keeps its text and focus");
+  check(errors.length === 0, "no errors");
+}
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);
