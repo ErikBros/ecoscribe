@@ -3,7 +3,7 @@
 ([All guides](README.md).) First stop for anything: Settings > General > Help > **Copy debug info for Claude** and paste
 it to Claude together with the [last section of this page](#for-your-claude-paste-this-section-when-asking-for-help).
 It holds the version, the settings you changed (word lists only as counts, calendar link removed), the end of every
-log and recent crashes; no dictation or meeting text, no user name and no folder paths.
+log and recent crashes; no dictation or meeting text, no meeting titles, no user name and no folder paths.
 
 ## Windows
 

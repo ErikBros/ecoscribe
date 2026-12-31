@@ -1459,7 +1459,7 @@ class Api:
         d = self._crash_dir(name)
         if d is None:
             return {"ok": False, "error": "Report not found"}
-        self._copy(debug_privacy.scrub(crash.for_claude(d), self._data_dir))
+        self._copy(debug_privacy.scrub(crash.for_claude(d), self._data_dir, root=self._root()))
         crash.mark_seen(d, "user")
         return {"ok": True}
 
@@ -1477,8 +1477,8 @@ class Api:
 
     def debug_info(self) -> str:
         """Settings > Troubleshooting > Copy debug info for Claude: everything to start debugging, and nothing
-        personal (dictado-4w7f.6): no user name or folder path, only the settings that differ from the defaults,
-        lists as counts."""
+        personal (dictado-4w7f.6): no user name or folder path, no meeting title, only the settings that differ from
+        the defaults, lists as counts."""
         from . import __version__, crash, debug_privacy
         d = self._data_dir
 
@@ -1505,8 +1505,11 @@ class Api:
         for name, n in logs:
             parts += [f"## {name} (last {n} lines)", "```", tail(name, n), "```", ""]
         for p in live[-2:]:
-            parts += [f"## {p.name}", "```", p.read_text(encoding="utf-8", errors="replace")[:5000], "```", ""]
-        return debug_privacy.scrub("\n".join(parts), d)
+            text = p.read_text(encoding="utf-8", errors="replace")
+            if len(text) > 5000:  # whole lines, as in crash.for_claude
+                text = text[:5000].rpartition("\n")[0]
+            parts += [f"## {p.name}", "```", text, "```", ""]
+        return debug_privacy.scrub("\n".join(parts), d, root=self._root())
 
     def copy_debug_info(self) -> dict:
         self._copy(self.debug_info())
