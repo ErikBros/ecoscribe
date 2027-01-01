@@ -107,3 +107,7 @@ with a note means rework and a new page. Logic-only PRs skip the gate.
 
 ## Speed
 none: no local page or API server to time: the window loads its pages from disk (`file://`, `ecoscribe/window.py`) and reaches Python through pywebview's in-process bridge, the MCP server runs over stdio (`ecoscribe --mcp`), and the only HTTP server is the one-shot 127.0.0.1 callback of the Google sign-in (`ecoscribe/gcal.py`).
+
+## Standards
+- Security standard: C, K, P and A: it ships to people, keeps private text on the computer and hands some of it to Claude. Not W, T or S: it serves no web page, controls no device and runs on no server.
+- Privacy standard: B and D: it keeps what its user says and writes. Not I or R: it manages no accounts and writes to no companies.
