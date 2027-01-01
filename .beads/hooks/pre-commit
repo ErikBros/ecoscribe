@@ -1,4 +1,11 @@
 #!/usr/bin/env sh
+# --- key check: no key or password goes into git ---
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact=100 --no-banner . >&2 || { echo "Not committed: this looks like a key or password." >&2; exit 1; }
+else
+  echo "key check skipped: gitleaks is not installed" >&2
+fi
+# --- end key check ---
 # --- BEGIN BEADS INTEGRATION v1.0.4 ---
 # This section is managed by beads. Do not remove these markers.
 if command -v bd >/dev/null 2>&1; then

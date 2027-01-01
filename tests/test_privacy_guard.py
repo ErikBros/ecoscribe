@@ -2,6 +2,7 @@
 or push. Invented text only: never a real dictation here."""
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -35,6 +36,39 @@ def test_only_added_lines_and_messages_count():
 def test_the_git_hooks_run_the_guard(hook):
     text = (REPO / ".beads" / "hooks" / hook).read_text(encoding="utf-8")
     assert f"tools/privacy_guard.py\" {hook}" in text
+
+
+@pytest.mark.skipif(not shutil.which("sh") or not shutil.which("git"), reason="no sh or git")
+def test_the_commit_hook_refuses_a_key_first_and_still_runs_the_rest(tmp_path):
+    """The whole pre-commit file on a scratch commit; bd and the two Python checks are stand-ins that note they ran."""
+    if not shutil.which("gitleaks"):
+        pytest.skip("gitleaks not installed here (CI runs it in pr-shape)")
+    ran, repo, hooks, programs = (tmp_path / n for n in ("ran.txt", "repo", "hooks", "bin"))
+    for folder in (repo / "tools", hooks, programs):
+        folder.mkdir(parents=True)
+    shutil.copy(REPO / ".beads" / "hooks" / "pre-commit", hooks / "pre-commit")
+    (programs / "bd").write_text(f'#!/bin/sh\necho bd >> "{ran}"\n', encoding="utf-8")
+    (programs / "bd").chmod(0o755)
+    for name in ("privacy_guard", "glossary_check"):
+        (repo / "tools" / f"{name}.py").write_text(f"open({str(ran)!r}, 'a').write('{name}\\n')\n", encoding="utf-8")
+    env = {**os.environ, "PATH": f"{programs}{os.pathsep}{os.environ['PATH']}"}
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", f"core.hooksPath={hooks}"]
+
+    def commit():
+        subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
+        return subprocess.run([*git, "commit", "-qm", "t"], cwd=repo, env=env, capture_output=True, text=True)
+
+    subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
+    key = "ghp_" + "q7Zk2Vx9Lm4Tn8Rb3Wc6Yd1Hf5Jg0PsAeUiO"  # invented, never a real one
+    (repo / "notes.txt").write_text(f"token = {key}\n", encoding="utf-8")
+    refused = commit()
+    assert refused.returncode != 0 and "looks like a key or password" in refused.stderr
+    assert key not in refused.stdout + refused.stderr
+    assert not ran.exists()  # refused before anything else
+    (repo / "notes.txt").write_text("nothing secret\n", encoding="utf-8")
+    passed = commit()
+    assert passed.returncode == 0, passed.stderr
+    assert ran.read_text(encoding="utf-8").split() == ["bd", "privacy_guard", "glossary_check"]
 
 
 def _gitleaks(tmp_path: Path, files: dict[str, str]) -> set[str]:
